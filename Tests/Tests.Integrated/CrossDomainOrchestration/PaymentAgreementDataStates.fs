@@ -70,6 +70,7 @@ let private createInput (name: string) (legs: Contracts.CreatePaymentAgreementFi
       activeBegin = Calendar.today().PlusDays(-30)
       activeEnd = None
       memo = None
+      gracePeriodInDays = None
       paymentAgreements = legs }
 
 let private createRoute (payload: string) = routeUiCommandForTesting "CashFlow" "CreateAgreement" [] payload
@@ -204,7 +205,7 @@ type PaymentAgreementDataStatesTests(fixture: TestDataFixture) =
                 let! period = ActivityPeriod.create (today.PlusDays(-30)) None ActivityPeriod.ConsideredAvailableBeforeBeginDate
                 let attempt =
                     AgreementOrchestration.constructNewAndPersist
-                        context agreementName Outgo Cadence.Daily { nextInstance = today } counterparty period None
+                        context agreementName Outgo Cadence.Daily { nextInstance = today } counterparty period None None
                         [ (legName, (DebitAccount.create debit), (CreditAccount.create credit), None, None, None) ]
                 let missingUuid = missing |> AccountId.value
                 let namesTheSide =

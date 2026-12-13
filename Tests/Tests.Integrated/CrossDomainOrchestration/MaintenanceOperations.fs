@@ -86,7 +86,7 @@ let private build (fixture: TestDataFixture) (context: Context.Context) (daily: 
             |> convertListOfResultsToResultsList
         let! agreement =
             AgreementOrchestration.constructNewAndPersist
-                context agreementName Outgo cadence { nextInstance = instanceDate } counterparty activityPeriod None legs
+                context agreementName Outgo cadence { nextInstance = instanceDate } counterparty activityPeriod None None legs
         let agreementId = agreement |> AgreementOrchestration.masterAgreement |> MasterAgreement.agreementID
         let legIds =
             legNames
@@ -240,6 +240,7 @@ let private noAgreementChange (name: string) : Contracts.UpdateAgreementInput =
       activeBeginUpdate = NoChange
       activeEndUpdate = NoChange
       memoUpdate = NoChange
+      gracePeriodInDaysUpdate = NoChange
       paymentAgreementUpdates = []
       newPaymentAgreements = [] }
 
@@ -270,6 +271,7 @@ let private agreementInput (name: string) (legs: Contracts.CreatePaymentAgreemen
       activeBegin = (Calendar.today ()).PlusYears(-1)
       activeEnd = None
       memo = None
+      gracePeriodInDays = None
       paymentAgreements = legs }
 
 let private stagedLineId (pointer: TransactionPointer) =

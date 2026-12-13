@@ -76,6 +76,7 @@ let private createInput (name: string) (cadenceType: Contracts.CadenceTypeContra
       activeBegin = Calendar.today().PlusDays(-30)
       activeEnd = None
       memo = None
+      gracePeriodInDays = None
       paymentAgreements = [ leg name ] }
 
 let private toNode (input: 'a) = input |> Json.toJson |> Result.map (fun json -> JsonNode.Parse(json))
@@ -94,6 +95,7 @@ let private noUpdate (name: string) : Contracts.UpdateAgreementInput =
       activeBeginUpdate = NoChange
       activeEndUpdate = NoChange
       memoUpdate = NoChange
+      gracePeriodInDaysUpdate = NoChange
       paymentAgreementUpdates = []
       newPaymentAgreements = [] }
 
@@ -164,7 +166,7 @@ type private Scenario(fixture: TestDataFixture, context: Context.Context) =
                 |> convertListOfResultsToResultsList
             return!
                 AgreementOrchestration.constructNewAndPersist
-                    context agreementName Outgo cadence { nextInstance = nextInstance } counterparty period None legComponents
+                    context agreementName Outgo cadence { nextInstance = nextInstance } counterparty period None None legComponents
         }
 
     member this.daily (name: string) (start: LocalDate) (endDate: LocalDate option) =
@@ -603,7 +605,8 @@ type MasterAgreementDataStatesTests(fixture: TestDataFixture) =
                           counterpartyUpdate = SetTo counterparty
                           activeBeginUpdate = NoChange
                           activeEndUpdate = NoChange
-                          memoUpdate = NoChange }
+                          memoUpdate = NoChange
+                          gracePeriodInDaysUpdate = NoChange }
                 let! stored = s.stored name
                 Assert.Equal<string>("Updated before its start", stored |> List.exactlyOne |> MasterAgreement.counterparty |> Counterparty.value)
             })
@@ -670,7 +673,8 @@ type MasterAgreementDataStatesTests(fixture: TestDataFixture) =
                                       counterpartyUpdate = NoChange
                                       activeBeginUpdate = SetTo(period |> ActivityPeriod.activeBegin)
                                       activeEndUpdate = SetTo(period |> ActivityPeriod.activeEnd)
-                                      memoUpdate = NoChange }
+                                      memoUpdate = NoChange
+                                      gracePeriodInDaysUpdate = NoChange }
                         })
                 let! before = storedNamed (fresh ()) name
                 let attempt = updateRoute { noUpdate name with counterpartyUpdate = SetTo "Changed after it ended" }
@@ -704,4 +708,49 @@ type MasterAgreementDataStatesTests(fixture: TestDataFixture) =
                 let! afterOne = s.stored name
                 Assert.Empty(afterNone)
                 Assert.Single(afterOne) |> ignore
+            })
+
+    // =========================================================================
+    // REQ-CF-2.28 — grace period in days
+    // =========================================================================
+
+    [<Theory>]
+    [<InlineData(0)>]
+    [<InlineData(365)>]
+    member _.``REQ-CF-2.28 REQ-CF-14.1 for each of 0 and 365, an agreement created with that grace period in days is stored with that grace period`` (days: int) =
+        let name = unique "CF-2.28 in range"
+        cleaningUp [ name ] (fun () ->
+            result {
+                let! json = { createInput name Contracts.Daily (today ()) with gracePeriodInDays = Some days } |> Json.toJson
+                let! _ = createRoute json
+                let! stored = storedNamed (fresh ()) name
+                Assert.Equal(Some days, stored |> List.exactlyOne |> MasterAgreement.gracePeriodInDays |> Option.map GracePeriodInDays.value)
+            })
+
+    [<Theory>]
+    [<InlineData(-1)>]
+    [<InlineData(366)>]
+    member _.``REQ-CF-2.28 for each of -1 and 366, creating an agreement with that grace period in days is rejected with a typed error naming the value and the bound it breaks, and no agreement is stored`` (days: int) =
+        let name = unique "CF-2.28 out of range"
+        cleaningUp [ name ] (fun () ->
+            result {
+                let! json = { createInput name Contracts.Daily (today ()) with gracePeriodInDays = Some days } |> Json.toJson
+                createRoute json
+                |> expectRefusal (function
+                    | AsError (CashFlowError.CashflowGracePeriodInDaysBelowMin(refused, 0)) -> days = -1 && refused = days
+                    | AsError (CashFlowError.CashflowGracePeriodInDaysExceededMax(refused, 365)) -> days = 366 && refused = days
+                    | _ -> false)
+                let! stored = storedNamed (fresh ()) name
+                Assert.Empty(stored)
+            })
+
+    [<Fact>]
+    member _.``REQ-CF-2.28 REQ-CF-14.1 an agreement created with a null grace period in days is stored with none`` () =
+        let name = unique "CF-2.28 none"
+        cleaningUp [ name ] (fun () ->
+            result {
+                let! json = { createInput name Contracts.Daily (today ()) with gracePeriodInDays = None } |> Json.toJson
+                let! _ = createRoute json
+                let! stored = storedNamed (fresh ()) name
+                Assert.Equal(None, stored |> List.exactlyOne |> MasterAgreement.gracePeriodInDays)
             })
