@@ -162,8 +162,14 @@ Used exactly as defined here throughout this spec.
 
 ## 3. Household configuration
 
-The household configuration is a file read at run time. Its location is supplied to the run, never
-written in source. Every value in it is stored with the Run (§13).
+The household configuration is a file read at run time. Its location is supplied to the run by
+the operator, as an argument or environment variable; no path to it, and no value from it, is
+written in source, configuration committed to the repository, or tests. Every value in it is
+stored with the Run (§13).
+
+The repository carries an anonymised exemplar configuration — invented Persons, balances, income
+and spending — which documents the format and is what tests use. The real configuration is never
+available to the build.
 
 ### General
 
