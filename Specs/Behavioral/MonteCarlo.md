@@ -284,17 +284,20 @@ available to the build.
 ## 4. Rules data
 
 Public law as year-keyed data, with the rule that carries each value forward into simulated years.
+Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarloRules.md`.
 
 - **REQ-MC-4.1** Every tax, benefit and premium parameter the simulator uses (federal brackets,
   deductions, capital-gains brackets, the net investment income tax, Social Security taxation
   thresholds, state rate and deduction, Social Security bend points, wage base, cost-of-living
   rule and claiming adjustments, RMD age and divisors, early-withdrawal rules, plan deferral and HSA contribution limits, ACA applicable
-  percentages and poverty line, benchmark premium by age, Medicare premiums and IRMAA tiers) is
+  percentages and poverty line, the benchmark premium's age curve, Medicare premiums and IRMAA
+  tiers, and the Trustees' payable-benefit fractions) is
   rules data: a value per year for the years law has set, and a projection rule for the years
   after.
 - **REQ-MC-4.2** A projection rule is one of: indexed by the Life's consumer-price inflation;
   indexed by consumer-price inflation less a configured gap (for chained-CPI indexing); indexed by
-  the Life's wage index; frozen at its last value; a scheduled value per year set in law; or grown
+  the Life's wage index (its consumer-price inflation plus the rules data's real-wage differential,
+  since a Future carries no wage series); frozen at its last value; a scheduled value per year set in law; or grown
   at a configured trend over inflation. Each carries its rounding rule. (2026-12-13)
   - *Why:* law indexes each threshold differently, and some it never indexes. Inflating everything
     by one factor was the previous simulator's approximation, and it is wrong at exactly the
@@ -399,7 +402,7 @@ Public law as year-keyed data, with the rule that carries each value forward int
   worker's own, is reduced for early claiming by the rules data's spousal schedule, and earns no
   credit for delay.
 - **REQ-MC-7.3** The FI test uses **payable** benefits: scheduled benefits multiplied by the
-  configured payable-fraction schedule by year (from the latest Trustees Report). Scheduled
+  rules data's payable-fraction schedule by year (from the latest Trustees Report). Scheduled
   benefits are reported beside them (REQ-MC-12.12). (Hobson's proposal; Dan, 2026-12-13: "Sure")
 - **REQ-MC-7.4** The Future's stock and bond series are total returns. In the brokerage, each
   asset class's monthly return is split into its income yield (REQ-MC-5.2) and a price return,
@@ -430,8 +433,8 @@ Public law as year-keyed data, with the rule that carries each value forward int
   bases — the additional tax on an early withdrawal is computed on income already counted, never
   added to it), qualified dividends and long-term gains stacked above ordinary income, short-term gains
   as ordinary income, the net investment income tax, the capital loss limit and carryforward, and
-  additional taxes on early withdrawals. State tax follows the rules data, which exempts Social
-  Security.
+  additional taxes on early withdrawals. State tax follows the rules data for the state the
+  household configuration names; a state the rules data does not carry fails the Run, naming it.
 - **REQ-MC-7.8** From the Retirement Date, the rental Property's net result each year is rent less its
   tagged Floor Lines (REQ-MC-3.15) other than loan principal, less its Loan's interest, less the
   year's depreciation. Depreciation is a configured schedule per asset — basis, start month and
@@ -465,8 +468,10 @@ Public law as year-keyed data, with the rule that carries each value forward int
 
 - **REQ-MC-8.1** Before the Retirement Date, healthcare is the employer's and is not modelled.
 - **REQ-MC-8.2** From the Retirement Date until a Person reaches 65, that Person is covered on the
-  ACA marketplace. The household's premium is the benchmark premium for each covered Person's age,
-  from the rules data, whose projection rule carries medical trend; it is not grown again. The
+  ACA marketplace. The household's premium is, for each covered Person, the configured age-21
+  benchmark premium for the household's rating area times the rules data's age-curve ratio for the
+  Person's age, grown by the configured medical trend. (The premium varies by county, so it is the
+  household's, not public law's.) The
   premium tax credit is computed from the year's ACA income (MAGI as the rules data defines it,
   which includes non-taxable Social Security), the year's applicable percentages, and the poverty
   line the rules data applies to that coverage year (the prior year's), for the tax household the
