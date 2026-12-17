@@ -322,7 +322,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-5.2** An Assumption Set names its source and date and gives: for stocks and bonds, an
   expected annual return (stating whether geometric or arithmetic), an annual volatility and an
   income yield; for cash, an expected annual return; for inflation, an expected annual rate, its
-  long-run annual volatility and its monthly persistence; and the correlations among the stock,
+  annual volatility (the volatility of a year's inflation, as forecasters publish it) and its
+  monthly persistence; and the correlations among the stock,
   bond and inflation draws. The real cash spread is cash's expected return less inflation's. A
   value the source does not publish is filled from a named other set and marked as filled.
   (2026-12-17)
@@ -330,7 +331,12 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   G a geometric annual mean and σ the annual volatility: the annual log variance is
   s² = ln(1 + σ²/(1 + A)²); the annual log mean is ln(1 + A) − s²/2, or ln(1 + G) for a geometric
   mean; the monthly log mean and log variance are the annual ones divided by 12. Inflation's
-  monthly shock variance is its long-run annual variance divided by 12, times (1 − persistence²).
+  monthly deviation has the stationary variance that makes a year's inflation (the sum of twelve
+  monthly rates) have the annual variance: with φ the persistence and σ the annual volatility,
+  v = σ² / (12 + 2·Σ_{k=1..11} (12 − k)·φ^k); the monthly shock variance is v·(1 − φ²).
+  - *Why:* persistent monthly deviations add up within a year. Treating the published annual
+    figure as twelve independent months would make simulated years' inflation swing about
+    1.7 times as much as the forecast says at historical persistence. (2026-12-17)
   A test generates enough months to measure each series' monthly log mean and log variance within
   a stated tolerance. (2026-12-17)
 - **REQ-MC-5.4** Future *n* of a Future set is generated from a seed determined by the set and
@@ -351,7 +357,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     from about 2000 to 2021. Which regime holds over a retirement is unknowable, so the date must
     survive both. (2026-12-13)
 - **REQ-MC-5.9** A historical replay is a single Future taken from monthly market history (stock
-  total return, intermediate government bond return, Treasury bill return, consumer prices)
+  total return, government bond total return, Treasury bill return, consumer prices; version 1's is
+  `Specs/Data/MarketHistory.csv`)
   starting in a configured month. Market history is an input file versioned with the Run.
   (Dan, 2026-12-14: "the sim can keep its own input file")
 
