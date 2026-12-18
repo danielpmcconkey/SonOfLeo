@@ -91,6 +91,8 @@ type MonteCarloError =
     | StartStateRouteMissing of string * string
     | StartStateRouteValueInvalid of string * string * string
     | TaxStateNotCarried of string * string
+    | WorkingLifeFutureTooShort of string * string * string
+    | WorkingLifeRulesValueUnsettled of string * int
 
     interface IAppError with
         member this.DomainName = nameof MonteCarloError
@@ -181,5 +183,7 @@ type MonteCarloError =
             | StartStateRouteMissing(domain, verb) -> $"The read route {domain} {verb} does not exist."
             | StartStateRouteValueInvalid(route, item, value) -> $"The {route} read returned {item} \"{value}\", which the simulator cannot read."
             | TaxStateNotCarried(state, carried) -> $"The household configuration names state {state}, which the rules data does not carry; it carries {carried}."
+            | WorkingLifeFutureTooShort(from, through, covered) -> $"A Projection Life needs a Future from {from} through {through}; this one covers {covered}."
+            | WorkingLifeRulesValueUnsettled(row, year) -> $"Rules row {row} has no value for {year} on this Future, which working life needs."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError

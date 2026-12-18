@@ -54,6 +54,15 @@
     <Compile Include="AcaCredit.fs" />
     <Compile Include="OutOfPocket.fs" />
     <Compile Include="Hsa.fs" />
+    <Compile Include="LifeState.fs" />
+    <Compile Include="BrokerageSale.fs" />
+    <Compile Include="Deferrals.fs" />
+    <Compile Include="AnnualEmployerContribution.fs" />
+    <Compile Include="Grants.fs" />
+    <Compile Include="Proceeds.fs" />
+    <Compile Include="InitialState.fs" />
+    <Compile Include="WorkingLife.fs" />
+    <Compile Include="ProjectionLife.fs" />
   </ItemGroup>
 
   <ItemGroup>
