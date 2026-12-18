@@ -9,11 +9,11 @@ open Xunit
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Available Requirement and Total Requirement in today's dollars under the deciding Assumption Set`` () =
+let ``REQ-MC-14.1 the reported Available and Total Requirement of each candidate under the deciding set are the Requirements the search found for that candidate, in today's dollars`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Available Requirement and Total Requirement under every other Assumption Set in the Run, beside the deciding set's`` () =
+let ``REQ-MC-14.1 REQ-MC-12.11 each other Assumption Set's reported Requirements are that set's own, not the deciding set's repeated under its label`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -25,15 +25,15 @@ let ``REQ-MC-14.1 a candidate unreachable under one Assumption Set keeps its Req
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Projected Split, its available funds and locked funds in today's dollars, under each Assumption Set`` () =
+let ``REQ-MC-14.1 REQ-MC-12.3 the reported Projected Split's available and locked funds under each Assumption Set are that set's own, in today's dollars, not another set's`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 at a candidate's Available Requirement the report gives the bankruptcy share under each configured correlation value`` () =
+let ``REQ-MC-14.1 the reported bankruptcy share at a candidate's Available Requirement under each correlation value is the share of that set's Retirement Lives at that Requirement and correlation that go bankrupt`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 at a candidate's Total Requirement the report gives the bankruptcy share under each configured correlation value`` () =
+let ``REQ-MC-14.1 the reported bankruptcy share at a candidate's Total Requirement under each correlation value is the share of that set's Retirement Lives at that Requirement and correlation that go bankrupt`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -41,7 +41,15 @@ let ``REQ-MC-14.1 each reported bankruptcy share carries its standard error, the
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 at each of a candidate's two Requirements the report gives the Stress-free share with its standard error under each configured correlation value`` () =
+let ``REQ-MC-14.1 the reported Stress-free share at a candidate's Available Requirement under each correlation value is the share of that set's Retirement Lives at that Requirement and correlation that are Stress-free`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.1 the reported Stress-free share at a candidate's Total Requirement under each correlation value is the share of that set's Retirement Lives at that Requirement and correlation that are Stress-free`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-12.6 each reported Stress-free share carries its standard error, the square root of p times one minus p over N`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -53,7 +61,7 @@ let ``REQ-MC-14.1 when no Life at a Requirement is bankrupt the median Years Sho
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 at each Requirement and correlation value the report gives each replay by its start month with whether it passed`` () =
+let ``REQ-MC-14.1 REQ-MC-12.7 at each Requirement and correlation value the report gives every replay start month whose history covers the candidate's window, each with that replay's own pass or fail`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -61,7 +69,7 @@ let ``REQ-MC-14.1 a replay start month whose history does not cover the candidat
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 at each Requirement and correlation value the report gives the bankruptcy and Stress-free shares on the validation Future set and on the test Future set, each under its own label`` () =
+let ``REQ-MC-14.1 REQ-MC-12.6 at each Requirement and correlation value the validation-set and test-set shares are each computed from that Future set's Lives alone, not one set's figure printed under both labels`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -69,19 +77,27 @@ let ``REQ-MC-14.1 an unreachable candidate has no shares, Years Short or replay 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Requirement with scheduled rather than payable Social Security under the deciding set`` () =
+let ``REQ-MC-14.1 under every Assumption Set in the Run, not only the deciding set, the report gives at each Requirement and correlation value that set's own bankruptcy share with standard error, Stress-free share, median Years Short, replay results and validation and test figures`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Requirement with the spouse's income stream included under the deciding set`` () =
+let ``REQ-MC-12.4 REQ-MC-14.1 the report lists every grid amount that fails above a passing one`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Requirement under each alternate rules set, one per alternate set, under the deciding set`` () =
+let ``REQ-MC-14.1 REQ-MC-12.12 the scheduled-Social-Security sensitivity Requirement is computed from Lives run with scheduled benefits, and differs from the base Requirement when scheduled and payable benefits differ`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.1 the report gives each candidate's Requirement with parameter uncertainty on under the deciding set`` () =
+let ``REQ-MC-14.1 REQ-MC-12.12 the spouse-income sensitivity Requirement is computed from Lives that include the spouse's income stream, not the base Requirement relabelled`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-12.12 each alternate-rules-set Requirement is computed under that rules set, one per alternate set, not the base Requirement repeated`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-12.12 the parameter-uncertainty sensitivity Requirement is computed from Lives drawn with parameter uncertainty on, not the base Requirement relabelled`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -101,11 +117,11 @@ let ``REQ-MC-14.2 an unreachable candidate has no Requirement point on the chart
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.2 the chart gives at each candidate the 10th, 25th, 50th, 75th and 90th percentiles of available funds of the deciding set's Projection Lives on the test Future set`` () =
+let ``REQ-MC-14.2 the chart's Pth-percentile available-funds point at each candidate is the Pth percentile of the available funds of the deciding set's Projection Lives on the test Future set, for P of 10, 25, 50, 75 and 90`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.2 the chart gives at each candidate the 10th, 25th, 50th, 75th and 90th percentiles of countable wealth of the deciding set's Projection Lives on the test Future set`` () =
+let ``REQ-MC-14.2 the chart's Pth-percentile countable-wealth point at each candidate is the Pth percentile of the countable wealth of the deciding set's Projection Lives on the test Future set, for P of 10, 25, 50, 75 and 90`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -113,7 +129,7 @@ let ``REQ-MC-14.2 the chart's percentiles are taken over the test Future set's P
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.2 the chart's percentiles are taken over the Projection Lives under the first configured correlation value, not the second`` () =
+let ``REQ-MC-14.2 REQ-MC-12.3 the chart's percentiles are taken over the Projection Lives under the first configured correlation value, not the second`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -152,16 +168,24 @@ let ``REQ-MC-14.3 the report names the first candidate by which at least three q
 let ``REQ-MC-14.3 when the share crossed never reaches three quarters the report names no three-quarters candidate and says so`` () =
     Assert.Fail "placeholder: not yet written"
 
+[<Fact>]
+let ``REQ-MC-14.3 when the share crossed never reaches a quarter the report names no quarter, half or three-quarters candidate and says so`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.3 when the share crossed reaches a quarter but never half the report names the quarter candidate and no half or three-quarters candidate`` () =
+    Assert.Fail "placeholder: not yet written"
+
 // =============================================================================
 // REQ-MC-14.4 — the position check
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-14.4 the report gives the Start State's available funds and countable wealth in today's dollars beside each candidate's Requirement`` () =
+let ``REQ-MC-14.4 REQ-MC-12.9 the Start State's reported available funds and countable wealth equal the Start State's, in today's dollars, beside each candidate's Requirement`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.4 the report names the earliest candidate whose Requirement the Start State already meets`` () =
+let ``REQ-MC-14.4 REQ-MC-12.9 REQ-MC-12.5 the report names the earliest candidate whose Available Requirement the Start State's available funds meet and whose Total Requirement its countable wealth meets`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -169,7 +193,7 @@ let ``REQ-MC-14.4 when the Start State meets no candidate's Requirement the repo
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.4 when the first of the month after the as-of date is a candidate the report gives whether retiring on it passes, on the validation and on the test set, under each Assumption Set and each correlation value`` () =
+let ``REQ-MC-14.4 REQ-MC-12.10 REQ-MC-12.2 the reported present-position verdict on each Future set, Assumption Set and correlation value is pass exactly when its bankruptcy share is at most the maximum failure rate, its Stress-free share at least the stress-free share and every replay passes, with no two-standard-error allowance`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -201,6 +225,14 @@ let ``REQ-MC-14.5 the year-end chart's Retirement Lives are those of the test Fu
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-14.5 the year-end chart's Retirement Lives are the deciding set's, not another set's`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.5 each Life's countable wealth on the year-end chart is deflated to today's dollars by that Life's own inflation at that year end`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-14.5 a bankrupt Life counts as zero countable wealth at every year end from its bankruptcy on`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -225,11 +257,15 @@ let ``REQ-MC-14.5 when no candidate is reachable there is no year-end chart and 
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-14.7 the report prints each FI-test threshold the Run used with its value: the maximum failure rate, the stress-free share, the Funded Ratio minimum and the drawdown depth`` () =
+let ``REQ-MC-14.7 the report prints every FI-test threshold the Run used, with the value used, including the maximum failure rate, the stress-free share, the Funded Ratio minimum and the drawdown depth`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-14.7 the report prints every household configuration parameter the Run used with the value used`` () =
+let ``REQ-MC-14.7 the report prints every parameter the Run used, the household configuration's and the Run's alike, with the value used`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.7 the report prints every Run parameter the Run used, including the number of Lives, the Horizon, the correlation values and the candidate range, with the value used`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -274,4 +310,12 @@ let ``REQ-MC-14.8 a Start State with every account's snapshot and every Roth acc
 
 [<Fact>]
 let ``REQ-MC-14.8 a rules data row not marked as an assumption is not named as an assumption`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.8 an Assumption Set value taken from the set itself is not named as filled`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-2.8 REQ-MC-14.8 the report names each Investment Account left out of the Portfolio because none of its owners is the primary Person or the spouse`` () =
     Assert.Fail "placeholder: not yet written"
