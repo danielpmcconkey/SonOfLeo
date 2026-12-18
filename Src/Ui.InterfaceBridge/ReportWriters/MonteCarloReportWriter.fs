@@ -4,6 +4,7 @@ open System
 open System.Globalization
 open System.Net
 open System.Text.Json
+open System.Text.Json.Nodes
 open NodaTime
 open NodaTime.Text
 open App.Utility.IAppError
@@ -58,6 +59,14 @@ let private percentPrecise (share: float) = (share * 100.0).ToString("0.###", in
 let private plusMinus (standardError: float) = "± " + (standardError * 100.0).ToString("0.0", invariant)
 
 let private number (value: float) = value.ToString("0.####", invariant)
+
+let private count (value: int) = value.ToString("#,0", invariant)
+
+let private oneDecimal (value: float) = value.ToString("0.0", invariant)
+
+let private twoDecimals (value: float) = value.ToString("0.00", invariant)
+
+let private years (value: float) = if value = 1.0 then "1 year" else $"{number value} years"
 
 let private coordinate (value: float) = value.ToString("0.#", invariant)
 
@@ -448,11 +457,11 @@ let private panelsSvg (label: string) (count: int) (ticks: (int * string * strin
 let private legend (items: (string * string) list) : string =
     let swatch (kind: string) =
         match kind with
-        | "requirement" -> "<svg width=\"30\" height=\"12\"><line class=\"requirement\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
-        | "median" -> "<svg width=\"30\" height=\"12\"><line class=\"median\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
-        | "path" -> "<svg width=\"30\" height=\"12\"><line class=\"path\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
-        | "milestone" -> "<svg width=\"14\" height=\"14\"><circle class=\"milestone\" cx=\"7\" cy=\"7\" r=\"5\" /></svg>"
-        | other -> $"<svg width=\"18\" height=\"12\"><rect class=\"{other}\" x=\"0\" y=\"0\" width=\"18\" height=\"12\" rx=\"2\" /></svg>"
+        | "requirement" -> "<svg aria-hidden=\"true\" width=\"30\" height=\"12\"><line class=\"requirement\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
+        | "median" -> "<svg aria-hidden=\"true\" width=\"30\" height=\"12\"><line class=\"median\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
+        | "path" -> "<svg aria-hidden=\"true\" width=\"30\" height=\"12\"><line class=\"path\" x1=\"1\" x2=\"29\" y1=\"6\" y2=\"6\" /></svg>"
+        | "milestone" -> "<svg aria-hidden=\"true\" width=\"14\" height=\"14\"><circle class=\"milestone\" cx=\"7\" cy=\"7\" r=\"5\" /></svg>"
+        | other -> $"<svg aria-hidden=\"true\" width=\"18\" height=\"12\"><rect class=\"{other}\" x=\"0\" y=\"0\" width=\"18\" height=\"12\" rx=\"2\" /></svg>"
     let keys = items |> List.map (fun (kind, text) -> $"<span class=\"key\">{swatch kind}{text}</span>") |> String.concat ""
     $"<div class=\"legend\">{keys}</div>"
 
@@ -485,7 +494,7 @@ let private howToRead (view: View) : string =
               $"<b>A candidate month</b> is a month in which {encode view.primaryName} might stop work for good. The test tries every month from {monthText (List.head view.candidates)} to {monthText (List.last view.candidates)}."
               "<b>Available funds</b> are what you could withdraw in that month with no early-withdrawal penalty: household cash, the brokerage, Roth IRA contributions, the last employer plan from the year you turn 55 (when the plan allows it), and every account once its owner is 59½. <b>Countable wealth</b> is every investment account and household cash, except the HSA."
               "<b>The Requirement</b> for a month has two figures: the <b>Available Requirement</b> (how much must be reachable then) and the <b>Total Requirement</b> (how much you need in all). Meeting both means retiring that month passes the test. A month with no passing amount up to the grid's ceiling is <b>unreachable</b>."
-              $"<b>Passing</b> means: across {t.lives:N0} simulated futures, at most {percent t.maxFailureRate} run out of money before age {horizon} (\"ran out\", or bankrupt), at least {percent t.minStressFreeShare} are stress-free, and every historical replay passes. It is checked under both stock–bond correlations ({correlationsText}), and the larger amount is the Requirement."
+              $"<b>Passing</b> means: across {count t.lives} simulated futures, at most {percent t.maxFailureRate} run out of money before age {horizon} (\"ran out\", or bankrupt), at least {percent t.minStressFreeShare} are stress-free, and every historical replay passes. It is checked under both stock–bond correlations ({correlationsText}), and the larger amount is the Requirement."
               $"<b>Stress-free</b>: never ran out, never had to sell stocks while they were more than {percent t.drawdownDepth} below their peak, and the Funded Ratio (what you hold against what you still need to spend) never fell below {number t.fundedRatioMinimum}."
               "<b>Validation and test futures.</b> The Requirement is found on one batch of simulated futures (validation) and rechecked on a fresh batch it never saw (test). Each share has a standard error (±, in percentage points); a test figure is flagged only when it misses its threshold by more than two of them."
               $"<b>Forecasts</b> (Assumption Sets) are published long-run return forecasts. The curve uses the one your configuration names as deciding, <b>{encode view.deciding}</b>; the others are shown beside it." ])
@@ -537,33 +546,34 @@ let private curveSection (view: View) : string =
     let countableFive = months |> List.map (fiveAt snd) |> Array.ofList
     let availableRequirement = months |> List.map (fun m -> requirementAmount view (keyOf view group m AvailableSearch) |> Option.map float) |> Array.ofList
     let totalRequirement = months |> List.map (fun m -> requirementAmount view (keyOf view group m TotalSearch) |> Option.map float) |> Array.ofList
-    let unreachable =
+    // Each panel is shaded where its own search found no Requirement.
+    let unreachable (search: SearchKind) =
         months
         |> List.map (fun m ->
-            match view.requirements.TryFind(keyOf view group m AvailableSearch), view.requirements.TryFind(keyOf view group m TotalSearch) with
-            | Some a, Some t -> a.amountToday.IsNone || t.amountToday.IsNone
-            | _ -> false)
+            match view.requirements.TryFind(keyOf view group m search) with
+            | Some r -> r.amountToday.IsNone
+            | None -> false)
         |> Array.ofList
     let tip (requirementName: string) (requirement: float option[]) (five: float option list[]) (i: int) =
         let req = requirement.[i] |> Option.map dollars |> Option.defaultValue "unreachable"
         let p = fiveText five.[i]
         $"{monthText months.[i]} (age {ageAt view months.[i]})\n{requirementName}: {req}\nSimulated futures: 10th {p.[0]} · 25th {p.[1]} · median {p.[2]} · 75th {p.[3]} · 90th {p.[4]}"
-    let panel (title: string) (requirementName: string) (requirement: float option[]) (five: float option list[]) =
+    let panel (title: string) (search: SearchKind) (requirementName: string) (requirement: float option[]) (five: float option list[]) =
         let outer, inner, median = bandsOf five
         { title = title
           outer = outer
           inner = inner
           median = median
           requirement = requirement
-          shaded = unreachable
+          shaded = unreachable search
           tips = Array.init months.Length (tip requirementName requirement five) }
     let svg =
         panelsSvg
-            "The Requirement against your projected money, by candidate retirement month"
+            "The Requirement against your projected money, by candidate retirement month, in today's dollars"
             months.Length
             (monthTicks view months)
-            [ panel "Money you could reach (available funds) against the Available Requirement" "Available Requirement" availableRequirement availableFive
-              panel "All countable wealth against the Total Requirement" "Total Requirement" totalRequirement countableFive ]
+            [ panel "Money you could reach (available funds) against the Available Requirement, today's dollars" AvailableSearch "Available Requirement" availableRequirement availableFive
+              panel "All countable wealth against the Total Requirement, today's dollars" TotalSearch "Total Requirement" totalRequirement countableFive ]
     let legendHtml =
         legend
             [ "requirement", "Requirement (the line to clear)"
@@ -588,7 +598,7 @@ let private curveSection (view: View) : string =
         "curve"
         "The curve: what you need against what you are likely to have"
         (paragraph
-            $"For each month you might retire (along the bottom, with {encode view.primaryName}'s age), the black line is how much you need then under the {encode view.deciding} forecast. The blue bands are where your own money is projected to be by then, across {lives.Length:N0} simulated futures (the test set, first correlation), if you keep working until that month. Where the black line runs inside or below the bands, many futures already have enough. Hover over the chart for each month's figures."
+            $"For each month you might retire (along the bottom, with {encode view.primaryName}'s age), the black line is how much you need then under the {encode view.deciding} forecast. The blue bands are where your own money is projected to be by then, across {count lives.Length} simulated futures (the test set, first correlation), if you keep working until that month. Where the black line runs inside or below the bands, many futures already have enough. Hover over the chart for each month's figures."
          + legendHtml
          + svg
          + details "Show the numbers" numbers)
@@ -723,8 +733,10 @@ let private retirementSection (view: View) : string =
     let choice = chartChoice view
     let chartFor (month: Month.Month) (intro: string) =
         let lives =
+            let scopeIds = decidingScopeIds view
             view.report.stored.retirementLives
-            |> List.filter (fun (l: StoredRetirementLife.RetirementLife) -> l.purpose = TotalRequirementChart && l.candidate = month)
+            |> List.filter (fun (l: StoredRetirementLife.RetirementLife) ->
+                l.purpose = TotalRequirementChart && l.candidate = month && scopeIds.Contains l.scopeId && l.futureSet = Test)
             |> List.sortBy _.n
         let requirement = requirementAmount view (keyOf view (decidingGroup view) month TotalSearch)
         if lives.IsEmpty then
@@ -773,8 +785,8 @@ let private retirementSection (view: View) : string =
                     (years |> List.mapi (fun i year -> [ string year; string (year - birthYear) ] @ fiveText five.[i] @ [ $"{ranOut.[i]} of {lives.Length}" ]))
             let startText =
                 match requirement with
-                | Some amount -> $"Each of the {lives.Length:N0} futures (test set, first correlation) starts with the Total Requirement, {today amount}, split as projected."
-                | None -> $"Each of the {lives.Length:N0} futures (test set, first correlation) starts at that month's Total Requirement."
+                | Some amount -> $"Each of the {count lives.Length} futures (test set, first correlation) starts with the Total Requirement, {today amount}, split as projected."
+                | None -> $"Each of the {count lives.Length} futures (test set, first correlation) starts at that month's Total Requirement."
             paragraph intro
             + paragraph (startText + " A future that runs out of money counts as zero from then on.")
             + legend [ "median", "Middle future (median)"; "band-inner", "Middle half (25th–75th)"; "band-outer", "8 in 10 futures (10th–90th)" ]
@@ -818,16 +830,16 @@ let private replayText (replay: StoredReplay.ReplayResult) : string =
         let ratio =
             match replay.fundedRatioAtWindowEnd with
             | FullyFunded -> "fully funded"
-            | Ratio value -> $"Funded Ratio {value:F2}"
+            | Ratio value -> $"Funded Ratio {twoDecimals value}"
         $"<span class=\"pass\">✓</span> {start} ({ratio} at window end)"
     else
         match replay.bankruptcy with
-        | Some b -> $"<span class=\"fail\">✗</span> {start} (ran out {monthText b.month}, {b.yearsShort:F1} yrs short)"
+        | Some b -> $"<span class=\"fail\">✗</span> {start} (ran out {monthText b.month}, {oneDecimal b.yearsShort} yrs short)"
         | None ->
             let ratio =
                 match replay.fundedRatioAtWindowEnd with
                 | FullyFunded -> "fully funded"
-                | Ratio value -> $"Funded Ratio {value:F2}"
+                | Ratio value -> $"Funded Ratio {twoDecimals value}"
             $"<span class=\"fail\">✗</span> {start} ({ratio} at window end, below the minimum)"
 
 let private candidateMeasurements (view: View) (group: Group) (month: Month.Month) : string =
@@ -963,7 +975,7 @@ let private approximationSection (view: View) : string =
                 let survived = life.bankruptcy.IsNone && life.stressFree
                 let ranOut =
                     match life.bankruptcy with
-                    | Some b -> $"yes, {b.yearsShort:F1} yrs short"
+                    | Some b -> $"yes, {oneDecimal b.yearsShort} yrs short"
                     | None -> "no"
                 let agreement = if meets = survived then "agree" else "<span class=\"flag\">⚠ disagree</span>"
                 meets <> survived,
@@ -984,7 +996,7 @@ let private approximationSection (view: View) : string =
             paragraph
                 "The Requirement is a shortcut: it tests money in the projected proportion of available to locked. To check it, at each month the 10th, 50th and 90th percentile futures of your working years are retired exactly as they stand. They should agree: a future that meets the Requirement should usually come through stress-free, and one that falls short should usually not."
             + paragraph $"<b>{disagreements}</b> of {rows.Length} retirements disagree with the Requirement."
-            + details "Show each retirement" (table "num" [ "Month"; "Percentile"; "Available"; "Countable"; "Meets the Requirement"; "Ran out of money"; "Stress-free"; "" ] (rows |> List.map snd))
+            + details "Show each retirement" (table "num" [ "Month"; "Percentile"; "Available"; "Countable"; "Meets the Requirement"; "Ran out of money"; "Stress-free"; "Agrees?" ] (rows |> List.map snd))
     section "approximation" "Checking the shortcut" body
 
 let private treatmentLabel (treatment: StartState.TaxTreatment) =
@@ -1048,6 +1060,8 @@ let private portfolioSection (view: View) : string =
          + table "num" [ "Account"; "Kind and owner"; "Value" ] allRows
          + excludedText)
 
+let private stockBondLabel = "Correlation: stocks and bonds"
+
 let private assumptionItems (set: AssumptionSet.AssumptionSet) : (string * AssumptionSet.AssumptionValue * bool) list =
     [ "Stocks: expected return", set.stocks.expectedReturn, true
       "Stocks: volatility", set.stocks.volatility, true
@@ -1060,7 +1074,7 @@ let private assumptionItems (set: AssumptionSet.AssumptionSet) : (string * Assum
       "Inflation volatility", set.inflationVolatility, true
       "Inflation persistence", set.inflationPersistence, false
       "Real cash spread", set.realCashSpread, true
-      "Correlation: stocks and bonds", set.correlations.stockBond, false
+      stockBondLabel, set.correlations.stockBond, false
       "Correlation: stocks and inflation", set.correlations.stockInflation, false
       "Correlation: bonds and inflation", set.correlations.bondInflation, false ]
 
@@ -1070,6 +1084,15 @@ let private assumptionValueText (value: AssumptionSet.AssumptionValue) (isRate: 
     | Some AssumptionSet.Geometric -> shown + " (geometric)"
     | Some AssumptionSet.Arithmetic -> shown + " (arithmetic)"
     | None -> shown
+
+// The value a Run used for an Assumption Set item, and a note when that is not the set's own: every set is run under the
+// configuration's stock–bond correlations, never under its own.
+let private usedAssumption (view: View) (label: string) (value: AssumptionSet.AssumptionValue) (isRate: bool) : string * string =
+    if label = stockBondLabel then
+        view.correlations |> List.map correlationText |> String.concat ", ",
+        $"The set's own value, {assumptionValueText value isRate}, is not used: the configuration's stock–bond correlations replace it."
+    else
+        assumptionValueText value isRate, ""
 
 // Every leaf of the configuration as supplied, by its path.
 let private configurationLeaves (json: string) : (string * string) list =
@@ -1088,7 +1111,7 @@ let private configurationLeaves (json: string) : (string * string) list =
     try
         use document = JsonDocument.Parse json
         walk "" document.RootElement
-    with _ ->
+    with :? JsonException ->
         [ "(configuration)", json ]
 
 let private usedSection (view: View) : string =
@@ -1114,59 +1137,127 @@ let private usedSection (view: View) : string =
           "Rules data version", run.rulesDataVersion
           "Alternate rules sets", (if run.alternateRules.IsEmpty then "none" else run.alternateRules |> List.map _.version |> String.concat ", ")
           "Market history version", $"{run.marketHistoryVersion} (SHA-256 {run.marketHistorySha256})"
-          "Future sets", (run.futureSets |> List.map (fun f -> $"{futureSetText f.futureSet}: {f.lives:N0} futures") |> String.concat "; ")
+          "Future sets", (run.futureSets |> List.map (fun f -> $"{futureSetText f.futureSet}: {count f.lives} futures") |> String.concat "; ")
           "Policy", $"{run.policy.policy.name} version {run.policy.policy.version}"
-          "Policy parameters", (if run.policy.parameters.IsEmpty then "none" else run.policy.parameters |> List.map (fun (name, value) -> $"{name} = {number value}") |> String.concat "; ") ]
+          "Policy parameters", "" ]
         |> List.map (fun (label, value) -> label, encode value)
+    let policyParameterText (name: string, value: float) =
+        let plain =
+            match name with
+            | "cashBucketYears" -> Some("Cash bucket", years value)
+            | "bondBucketYears" -> Some("Bond bucket", years value)
+            | "acaCapMargin" -> Some("ACA cap margin", dollars value)
+            | "bracketFillTopRate" -> Some("Bracket the bracket fill reaches", percentPrecise value)
+            | "rothConversions" -> Some("Roth conversions", yesNo (value <> 0.0))
+            | "rollRothEmployerPlanAtRetirement" -> Some("Roll the Roth employer plan at retirement", yesNo (value <> 0.0))
+            | _ -> None
+        match plain with
+        | Some(label, shown) -> $"{encode label}: {shown} <small class=\"key\">{encode name}</small>"
+        | None -> $"{encode name}: {number value}"
+    let runRows =
+        runRows
+        |> List.map (fun (label, value) ->
+            if label = "Policy parameters" then
+                label,
+                (if run.policy.parameters.IsEmpty then "none"
+                 else run.policy.parameters |> List.map policyParameterText |> String.concat "; ")
+            else
+                label, value)
+    // The configuration as supplied, to tell a value it set from one the reader filled with a default.
+    let supplied =
+        try
+            Some(JsonNode.Parse run.householdConfig)
+        with :? JsonException ->
+            None
+    let isSupplied (path: string list) =
+        let rec find (node: JsonNode) (path: string list) =
+            if isNull node then false
+            else
+                match node, path with
+                | _, [] -> true
+                | (:? JsonObject as o), name :: rest -> find o.[name] rest
+                | _ -> false
+        supplied |> Option.exists (fun root -> find root path)
+    let defaultMark = " <span class=\"muted\">(default)</span>"
+    let orDefault (path: string list) (shown: string) = if isSupplied path then shown else shown + defaultMark
     let configuredOrRules (configured: float option) (used: float) =
         match configured with
         | Some _ -> percentPrecise used
-        | None -> percentPrecise used + " <span class=\"muted\">(from the rules data; not configured)</span>"
+        | None -> percentPrecise used + " <span class=\"muted\">(default: from the rules data)</span>"
     let searchStartText =
         let start = HouseholdConfig.searchStart view.report.household
         match t.searchStart with
         | Some _ -> monthText start
         | None -> monthText start + " <span class=\"muted\">(default: the first month on or after the 55th birthday)</span>"
+    let carried = c.carriedFromWorkingLife
+    let carriedRow (label: string) (name: string) (amount: float<usd>) =
+        label, $"carriedFromWorkingLife.{name}", orDefault [ "carriedFromWorkingLife"; name ] (dollars (float amount))
+    let acaHouseholdText =
+        let listed =
+            c.healthcare.acaTaxHouseholdByYear
+            |> Map.toList
+            |> List.map (fun (year, size) -> $"{year}: {count size}")
+        let fallback = $"{count HouseholdConfig.defaultTaxHouseholdSize} in every year" + (if listed.IsEmpty then "" else " not listed")
+        (if listed.IsEmpty then "" else (listed |> String.concat ", ") + "; ") + fallback + defaultMark
+    let vestingText =
+        match c.employment.grants |> Option.bind _.annual with
+        | Some annual -> orDefault [ "employment"; "grants"; "annual"; "vestYears" ] (years (float annual.vestYears))
+        | None -> "no annual grant"
+    let futureEarningsText =
+        let shown =
+            match c.socialSecurity.primaryFutureEarnings with
+            | WageBase -> "the Social Security wage base each year"
+            | AmountToday amount -> today amount + " a year"
+        orDefault [ "socialSecurity"; "primary"; "futureEarnings" ] shown
     let parameterRows =
-        [ "Most futures allowed to run out of money", percentPrecise t.maxFailureRate
-          "Fewest futures that must be stress-free", percentPrecise t.minStressFreeShare
-          "Stock–bond correlations tested", t.correlations |> List.map correlationText |> String.concat ", "
-          "Deciding forecast", encode t.decidingAssumptionSet
-          "Forecasts run", t.assumptionSets |> List.map encode |> String.concat ", "
-          "First candidate month", searchStartText
-          "Last candidate month", monthText t.searchEnd
-          "Grid step", today t.gridStep
-          "Grid ceiling", today t.gridCeiling
-          "Simulated futures per set", $"{t.lives:N0}"
-          "Historical replay start months", t.replays.startMonths |> List.map monthText |> String.concat ", "
-          "Replay minimum window", $"{t.replays.minimumWindowYears} years"
-          "Real discount rate (Funded Ratio)", percentPrecise t.realDiscountRate
-          "Tax rate on tax-deferred withdrawals (Funded Ratio)", percentPrecise t.withdrawalTaxRate
-          "Fall from the stock peak that makes a sale forced", percentPrecise t.drawdownDepth
-          "Funded Ratio minimum (K)", number t.fundedRatioMinimum
-          "Fat tails", yesNo t.fatTails
-          "Fat-tail degrees of freedom", number t.degreesOfFreedom
-          "Parameter uncertainty, stocks (standard deviation)", percentPrecise t.parameterUncertaintySd.stocks
-          "Parameter uncertainty, bonds (standard deviation)", percentPrecise t.parameterUncertaintySd.bonds
-          "Inflation at the as-of date", percentPrecise e.inflationAtAsOf
-          "Chained-CPI gap", percentPrecise settings.chainedGap
-          "Medical trend over inflation", configuredOrRules e.medicalTrendOverCpi settings.medicalTrend
-          "Real-wage differential", configuredOrRules e.realWageDifferential settings.realWageDifferential
-          "Policy", encode p.name
-          "Cash bucket", $"{number p.cashBucketYears} years"
-          "Bond bucket", $"{number p.bondBucketYears} years"
-          "ACA cap margin", dollars (float p.acaCapMargin)
-          "Bracket the bracket fill reaches", percentPrecise p.bracketFillTopRate
-          "Roth conversions", yesNo p.rothConversions
-          "Roll the Roth employer plan at retirement", yesNo p.rollRothEmployerPlanAtRetirement
-          "Take-home rate", percentPrecise c.employment.takeHomeRate
-          "Service start with the employer", dateText c.employment.serviceStart
-          "HSA coverage", (match c.healthcare.hsaCoverage with
-                           | SelfOnly -> "self-only"
-                           | Family -> "family")
-          "Age-21 benchmark marketplace premium (monthly, today's dollars)", today c.healthcare.benchmarkPremiumAge21Today
-          "Horizon age", string c.horizonAge
-          "State", encode c.state ]
+        [ "Most futures allowed to run out of money", "test.maxFailureRate", percentPrecise t.maxFailureRate
+          "Fewest futures that must be stress-free", "test.minStressFreeShare", percentPrecise t.minStressFreeShare
+          "Stock–bond correlations tested", "test.correlations", t.correlations |> List.map correlationText |> String.concat ", "
+          "Deciding forecast", "test.decidingAssumptionSet", encode t.decidingAssumptionSet
+          "Forecasts run", "test.assumptionSets", t.assumptionSets |> List.map encode |> String.concat ", "
+          "First candidate month", "test.searchStart", searchStartText
+          "Last candidate month", "test.searchEnd", monthText t.searchEnd
+          "Grid step", "test.gridStep", today t.gridStep
+          "Grid ceiling", "test.gridCeiling", today t.gridCeiling
+          "Simulated futures per set", "test.lives", count t.lives
+          "Historical replay start months", "test.replays.startMonths", t.replays.startMonths |> List.map monthText |> String.concat ", "
+          "Replay minimum window", "test.replays.minimumWindowYears", years (float t.replays.minimumWindowYears)
+          "Real discount rate (Funded Ratio)", "test.realDiscountRate", percentPrecise t.realDiscountRate
+          "Tax rate on tax-deferred withdrawals (Funded Ratio)", "test.withdrawalTaxRate", percentPrecise t.withdrawalTaxRate
+          "Fall from the stock peak that makes a sale forced", "test.drawdownDepth", percentPrecise t.drawdownDepth
+          "Funded Ratio minimum (K)", "test.fundedRatioMinimum", number t.fundedRatioMinimum
+          "Fat tails", "test.fatTails", yesNo t.fatTails
+          "Fat-tail degrees of freedom", "test.degreesOfFreedom", orDefault [ "test"; "degreesOfFreedom" ] (number t.degreesOfFreedom)
+          "Parameter uncertainty, stocks (standard deviation)", "test.parameterUncertaintySd.stocks", percentPrecise t.parameterUncertaintySd.stocks
+          "Parameter uncertainty, bonds (standard deviation)", "test.parameterUncertaintySd.bonds", percentPrecise t.parameterUncertaintySd.bonds
+          "Inflation at the as-of date", "economy.inflationAtAsOf", percentPrecise e.inflationAtAsOf
+          "Chained-CPI gap", "economy.chainedCpiGap", orDefault [ "economy"; "chainedCpiGap" ] (percentPrecise settings.chainedGap)
+          "Medical trend over inflation", "economy.medicalTrendOverCpi", configuredOrRules e.medicalTrendOverCpi settings.medicalTrend
+          "Real-wage differential", "economy.realWageDifferential", configuredOrRules e.realWageDifferential settings.realWageDifferential
+          "Policy", "policy.name", encode p.name
+          "Cash bucket", "policy.cashBucketYears", years p.cashBucketYears
+          "Bond bucket", "policy.bondBucketYears", years p.bondBucketYears
+          "ACA cap margin", "policy.acaCapMargin", dollars (float p.acaCapMargin)
+          "Bracket the bracket fill reaches", "policy.bracketFillTopRate", percentPrecise p.bracketFillTopRate
+          "Roth conversions", "policy.rothConversions", yesNo p.rothConversions
+          "Roll the Roth employer plan at retirement", "policy.rollRothEmployerPlanAtRetirement", yesNo p.rollRothEmployerPlanAtRetirement
+          "Take-home rate", "employment.takeHomeRate", percentPrecise c.employment.takeHomeRate
+          "Service start with the employer", "employment.serviceStart", dateText c.employment.serviceStart
+          "Share of the bonus deferred to the employer plan", "employment.employerPlan.bonusDeferralPercent", orDefault [ "employment"; "employerPlan"; "bonusDeferralPercent" ] (percentPrecise c.employment.employerPlan.bonusDeferralPercent)
+          "Years for each annual grant to vest", "employment.grants.annual.vestYears", vestingText
+          "Future Social Security earnings of the primary Person", "socialSecurity.primary.futureEarnings", futureEarningsText
+          carriedRow "Suspended rental losses carried from working life" "suspendedRentalLosses" carried.suspendedRentalLosses
+          carriedRow "Capital loss carried forward from working life" "capitalLossCarryforward" carried.capitalLossCarryforward
+          carriedRow "Unreimbursed HSA expenses carried from working life" "hsaUnreimbursedExpenses" carried.hsaUnreimbursedExpenses
+          "HSA coverage", "healthcare.hsaCoverage", (match c.healthcare.hsaCoverage with
+                                                    | SelfOnly -> "self-only"
+                                                    | Family -> "family")
+          "Age-21 benchmark marketplace premium (monthly, today's dollars)", "healthcare.benchmarkPremiumAge21Today", today c.healthcare.benchmarkPremiumAge21Today
+          "ACA tax household size", "healthcare.acaTaxHouseholdByYear", acaHouseholdText
+          "Horizon age", "horizonAge", count c.horizonAge
+          "State", "state", encode c.state ]
+    let parameterTable =
+        table "kv" [ "Item"; "Value" ] (parameterRows |> List.map (fun (label, key, value) -> [ $"{encode label} <small class=\"key\">{encode key}</small>"; value ]))
     let setTables =
         view.report.assumptionSets
         |> List.map (fun set ->
@@ -1179,10 +1270,11 @@ let private usedSection (view: View) : string =
             + note (encode $"Source: {set.source}{asOf}{period}")
             + table
                 "kv"
-                [ "Value"; "Used"; "Filled from" ]
+                [ "Value"; "Used"; "Filled from"; "Note" ]
                 (assumptionItems set
                  |> List.map (fun (label, value, isRate) ->
-                     [ encode label; assumptionValueText value isRate; value.filledFrom |> Option.map encode |> Option.defaultValue "" ])))
+                     let used, usedNote = usedAssumption view label value isRate
+                     [ encode label; used; value.filledFrom |> Option.map encode |> Option.defaultValue ""; encode usedNote ])))
         |> String.concat ""
     let leaves = configurationLeaves run.householdConfig
     section
@@ -1190,7 +1282,7 @@ let private usedSection (view: View) : string =
         "Everything the Run used"
         (keyValueTable runRows
          + "<h3>Thresholds and parameters</h3>"
-         + keyValueTable parameterRows
+         + parameterTable
          + "<h3>Forecasts (Assumption Sets)</h3>"
          + setTables
          + "<h3>The household configuration as supplied</h3>"
@@ -1228,7 +1320,9 @@ let private filledSection (view: View) : string =
             |> List.choose (fun (label, value, isRate) ->
                 value.filledFrom
                 |> Option.map (fun source ->
-                    [ encode set.name; encode label; assumptionValueText value isRate; encode source; value.note |> Option.map encode |> Option.defaultValue "" ])))
+                    let used, usedNote = usedAssumption view label value isRate
+                    let notes = [ value.note |> Option.defaultValue ""; usedNote ] |> List.filter ((<>) "") |> String.concat " "
+                    [ encode set.name; encode label; used; encode source; encode notes ])))
     let uncheckedRows (rules: RulesData.RulesData) =
         let version = RulesData.version rules |> Option.defaultValue "(no version)"
         let rows =
@@ -1316,6 +1410,9 @@ let private specificCss =
       { ordinal = 140
         declarator = ".note"
         definition = "font-size: 0.85rem;" }
+      { ordinal = 145
+        declarator = "small.key"
+        definition = "color: var(--ink-light); font-size: 0.72rem; font-family: ui-monospace, monospace; margin-left: 0.3rem;" }
       { ordinal = 150
         declarator = ".pass"
         definition = "color: #006c10; font-weight: 500;" }

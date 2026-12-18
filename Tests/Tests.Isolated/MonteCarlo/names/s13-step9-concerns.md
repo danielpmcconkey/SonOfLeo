@@ -72,3 +72,14 @@ spouse` (slice ruling 1): written and passing. No other `s*-carried.md` carries 
 Noticed, no name claims it (no change made): the "Gaps in what was read from your books" table also lists brokerage
 holdings with no reported lots ("taken as bought on the as-of date"). REQ-MC-2.6's rule for lots is not a value REQ-MC-14.8
 asks to be named; harmless.
+
+## Build lead's ruling (fixer, 2026-12-18)
+
+The three duplicate names above are withdrawn and their placeholders deleted from `Report.fs`; slice 11's tests hold
+their claims:
+
+- `REQ-MC-14.1 the reported median Years Short is the median over the bankrupt Lives only, a Life that reaches the
+  Horizon not counting as zero` (held by Search.fs, the REQ-MC-12.6 REQ-MC-14.1 median Years Short name).
+- `REQ-MC-14.3 a Life that crossed at an earlier candidate counts as crossed at every later candidate` and
+  `REQ-MC-14.3 a Life that meets no candidate's Requirement counts as crossed at no candidate` (held by
+  PathAndPosition.fs's REQ-MC-12.8 crossing names).

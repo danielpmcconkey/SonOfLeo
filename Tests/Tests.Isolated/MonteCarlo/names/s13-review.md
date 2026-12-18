@@ -32,3 +32,18 @@ hand working, never from the writer.
 
 Not reported, already ruled: the overridden-correlation failure (s13-failures.md) and the three placeholder names
 (s13-step9-concerns.md).
+
+## Disposition (fixer, 2026-12-18)
+
+| Id | Disposition |
+|---|---|
+| s13-failures | Fixed. Each set's "Correlation: stocks and bonds" row gives as used the configuration's two values; a new "Note" column says the set's own value is not used and gives it. The failing test now passes. |
+| CR-1 | Fixed. Every `:N0`, `:F1`, `:F2` replaced by invariant helpers (`count`, `oneDecimal`, `twoDecimals`); the Horizon age too. New test writes the same Run under the invariant culture and under de-DE and requires identical text and "1,000". |
+| CR-2 | Fixed. "Thresholds and parameters" now prints the bonus deferral, the annual grant's vesting, the primary Person's future Social Security earnings, the three carried amounts and the ACA tax household size; each value the supplied configuration leaves out (degrees of freedom, chained-CPI gap and these) is marked "(default)"; the rules-data defaults read "(default: from the rules data)". Three new tests: the ACA default, five other defaults marked, configured values not marked. |
+| CR-3 | Fixed with s13-failures: the filled table's Used cell gives the overriding values and its Note says the filled value is not used. New test. |
+| CR-4 | Fixed. Each curve panel is shaded where its own search is unreachable. Not separately tested (presentation). |
+| CR-5 | Fixed. Both panel titles end "today's dollars", and the chart's aria-label says "in today's dollars". |
+| CR-6 | Fixed. Every row of "Thresholds and parameters" has its plain label with the configuration key in small text after (`<small class="key">`); policy parameters stored on the Run are given plain labels with the key after (unknown names stay raw); years print "1 year" / "4 years". Rules row ids are kept (the review calls them acceptable for audit). The configuration-as-supplied table stays raw by design. |
+| CR-7 | Fixed. The shortcut-check table's last column is headed "Agrees?"; every legend swatch `<svg>` has `aria-hidden="true"`. |
+| CR-8 | Fixed. `configurationLeaves` catches `JsonException` only; the new default check parses the same way. |
+| AR-1 | Fixed. The year-end chart selects stored Lives by purpose, candidate, the deciding scope ids and `futureSet = Test`. New test with stray Lives of another set, correlation and Future set. |

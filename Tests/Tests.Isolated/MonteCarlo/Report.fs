@@ -1,6 +1,7 @@
 module Tests.Isolated.MonteCarlo.Report
 
 open System
+open System.Globalization
 open System.Net
 open System.Security.Cryptography
 open System.Text
@@ -445,10 +446,6 @@ let ``REQ-MC-14.1 REQ-MC-12.6 each reported Stress-free share carries its standa
     Assert.Equal<string list>([ "80.0% ± 1.3"; "74.0% ± 1.4"; "82.0% ± 1.2"; "88.0% ± 1.0" ], actual)
 
 [<Fact>]
-let ``REQ-MC-14.1 the reported median Years Short is the median over the bankrupt Lives only, a Life that reaches the Horizon not counting as zero`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
 let ``REQ-MC-14.1 when no Life at a Requirement is bankrupt the median Years Short is reported as none, not zero`` () =
     // At the Available Requirement under −0.3 on validation no Life is bankrupt (share 0, median stored as 0); the row
     // beside it has a bankrupt share and a median of 4.5 years.
@@ -809,14 +806,6 @@ let ``REQ-MC-14.3 the report gives for each candidate the share of the deciding 
         t.rows |> List.map (fun r -> monthCell r.[0], r.[1]))
 
 [<Fact>]
-let ``REQ-MC-14.3 a Life that crossed at an earlier candidate counts as crossed at every later candidate`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-14.3 a Life that meets no candidate's Requirement counts as crossed at no candidate`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
 let ``REQ-MC-14.3 the report names the first candidate by which at least a quarter of the Lives have crossed, a share of exactly a quarter counting`` () =
     // N = 1,000: 249 of 1,000 by July, 250 by August (exactly a quarter).
     let html = withPath [ 0.249; 0.25; 0.3; 0.5 ] |> write
@@ -1067,6 +1056,28 @@ let ``REQ-MC-14.5 a bankrupt Life counts its own countable wealth at each year e
         yearEndRows html |> List.truncate 1)
 
 [<Fact>]
+let ``REQ-MC-14.5 the year-end chart leaves out any stored chart Life of another Assumption Set, correlation value or Future set at the same candidate`` () =
+    // Beside the deciding set's five test-set Lives under the first correlation, the store holds three more chart Lives
+    // at August, each holding 10,000,000 at every year end: one of J.P. Morgan's, one under the second correlation and
+    // one of the validation set. The percentiles are the five Lives' alone, as in the percentile name above.
+    let lives = yearEndLivesAt c2 (fun _ -> 1.0) noBankruptcy
+    let strays =
+        [ scopeIdOf Main rules jpm corr1, Test; scopeIdOf Main rules deciding corr2, Test; scopeIdOf Main rules deciding corr1, Validation ]
+        |> List.mapi (fun i (scopeId, futureSet) ->
+            { lives.Head with
+                retirementLifeId = guidOf $"stray|{i}"
+                scopeId = scopeId
+                futureSet = futureSet
+                n = 6 + i
+                yearEnds = lives.Head.yearEnds |> List.map (fun y -> { y with countableWealth = 10000000.0<usd> }) })
+    let html = yearEndRun [ 0.2; 0.5; 0.7 ] (lives @ strays) |> write
+    Assert.Equal<(string * string list) list>(
+        [ "2031", [ "$140,000"; "$200,000"; "$300,000"; "$400,000"; "$460,000" ]
+          "2032", [ "$150,000"; "$210,000"; "$310,000"; "$410,000"; "$470,000" ]
+          "2033", [ "$160,000"; "$220,000"; "$320,000"; "$420,000"; "$480,000" ] ],
+        yearEndRows html)
+
+[<Fact>]
 let ``REQ-MC-14.5 when half the Lives never cross the year-end chart is for the latest reachable candidate and the report says so`` () =
     // At most 30 % cross; every candidate is reachable, the latest September.
     let html = yearEndRun [ 0.1; 0.2; 0.3 ] (yearEndLivesAt c3 (fun _ -> 1.0) noBankruptcy) |> write
@@ -1096,8 +1107,10 @@ let ``REQ-MC-14.5 when no candidate is reachable there is no year-end chart and 
 // REQ-MC-14.7 — values used
 // =============================================================================
 
+/// A table of the values used, by its items' plain labels (the configuration key printed small after each is dropped).
 let private usedTable (heading: string) (html: string) : Map<string, string> =
-    let t = html |> sectionOf "used" |> chunk "h3" heading |> tablesOf |> List.head
+    let withoutKeys = Regex.Replace(html, "<small class=\"key\">.*?</small>", "")
+    let t = withoutKeys |> sectionOf "used" |> chunk "h3" heading |> tablesOf |> List.head
     t.rows |> List.map (fun r -> r.[0], r.[1]) |> Map.ofList
 
 let private parameters (html: string) = usedTable "Thresholds and parameters" html
@@ -1158,6 +1171,86 @@ let ``REQ-MC-14.7 a parameter the configuration omitted is printed with the defa
     // birthday: born 14 June 1975, 55 on 14 June 2030, so 1 July 2030.
     let p = storedRun () |> write |> parameters
     Assert.Equal<string list>([ "Jul 2030" ], monthsIn p.["First candidate month"])
+
+// The exemplar's configuration with the given items taken out.
+let private configurationWithout (paths: string list list) : string =
+    let root = JsonNode.Parse(Exemplar.json ())
+    for path in paths do
+        let parent = path |> List.take (path.Length - 1) |> List.fold (fun (node: JsonNode) name -> node.[name]) root
+        parent.AsObject().Remove(List.last path) |> ignore
+    root.ToJsonString()
+
+// The report of the invented stored Run for a household read from the given configuration, the Run holding it as
+// supplied.
+let private writeConfigured (json: string) : string =
+    let household =
+        match StartState.create Exemplar.asOf Exemplar.persons Exemplar.investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties with
+        | Error problems -> failwith $"{problems}"
+        | Ok s -> json |> MonteCarloHouseholdConverters.readHouseholdConfig s |> orFail
+    { reportOf { storedRun () with run = { header () with householdConfig = json } } with household = household }
+    |> MonteCarloReportWriter.write
+
+// Items the reader defaults when the configuration leaves them out.
+let private defaultedItems =
+    [ "Share of the bonus deferred to the employer plan"
+      "Years for each annual grant to vest"
+      "Suspended rental losses carried from working life"
+      "Capital loss carried forward from working life"
+      "Unreimbursed HSA expenses carried from working life"
+      "Fat-tail degrees of freedom"
+      "Chained-CPI gap" ]
+
+[<Fact>]
+let ``REQ-MC-14.7 the ACA tax household size the configuration omitted is printed at the default the Run used, the two Persons in every year, marked default`` () =
+    // The exemplar gives no tax household by year: the default is the two Persons in every year.
+    let p = storedRun () |> write |> parameters
+    Assert.Equal("2 in every year (default)", p.["ACA tax household size"])
+
+[<Fact>]
+let ``REQ-MC-14.7 each value the configuration omitted is printed at the default the Run used, marked default, among them the bonus deferral, the annual grant's vesting, the amounts carried from working life, the fat-tail degrees of freedom and the chained-CPI gap`` () =
+    // The exemplar with those items taken out. The spec's defaults: bonus deferral zero, vesting in 3 years, each carried
+    // amount zero, 5 degrees of freedom, a chained-CPI gap of 0.2 percentage points.
+    let json =
+        configurationWithout
+            [ [ "employment"; "employerPlan"; "bonusDeferralPercent" ]
+              [ "employment"; "grants"; "annual"; "vestYears" ]
+              [ "carriedFromWorkingLife" ]
+              [ "test"; "degreesOfFreedom" ]
+              [ "economy"; "chainedCpiGap" ] ]
+    let p = writeConfigured json |> parameters
+    Assert.Equal<string list>(
+        [ "0% (default)"; "3 years (default)"; "$0 (default)"; "$0 (default)"; "$0 (default)"; "5 (default)"; "0.2% (default)" ],
+        defaultedItems |> List.map (fun item -> p.[item]))
+
+[<Fact>]
+let ``REQ-MC-14.7 a value the configuration set is printed as configured, not marked default`` () =
+    // The exemplar sets each: bonus deferral 10 %, vesting in 3 years, suspended rental losses 8,000, capital loss
+    // carryforward 0, unreimbursed HSA expenses 4,500, 5 degrees of freedom, a chained-CPI gap of 0.2 percentage points.
+    let p = storedRun () |> write |> parameters
+    Assert.Equal<string list>(
+        [ "10%"; "3 years"; "$8,000"; "$0"; "$4,500"; "5"; "0.2%" ],
+        defaultedItems |> List.map (fun item -> p.[item]))
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-14.7 the report is written in one fixed format whatever the culture of the machine that writes it`` () =
+    // A Run with measures, replays (Funded Ratios, years short) and a year-end chart, written under the invariant culture
+    // and again under German, where one thousand reads 1.000 and two and a half 2,5: the two reports are the same text,
+    // and the count of Lives reads 1,000.
+    let stored =
+        { yearEndRun [ 0.2; 0.5; 0.7 ] (yearEndLivesAt c2 (fun _ -> 1.0) life5Bankrupt) with
+            requirementMeasures = measuresAtJuly
+            replayResults = replaysAtJuly }
+    let writeUnder (culture: CultureInfo) =
+        let saved = CultureInfo.CurrentCulture
+        CultureInfo.CurrentCulture <- culture
+        try
+            write stored
+        finally
+            CultureInfo.CurrentCulture <- saved
+    let invariant = writeUnder CultureInfo.InvariantCulture
+    let german = writeUnder (CultureInfo "de-DE")
+    Assert.Equal("1,000", (german |> parameters).["Simulated futures per set"])
+    Assert.Equal(invariant, german)
 
 let private setsJson =
     lazy (EmbeddedData.assumptionSetsJson () |> Result.defaultWith (fun e -> failwith $"{e}") |> JsonNode.Parse)
@@ -1236,6 +1329,14 @@ let ``REQ-MC-14.7 a correlation the configuration overrode is printed at the ove
     let html = storedRun () |> write
     let usedValues = setNames |> List.map (fun name -> name, (setTableRows name html).["Correlation: stocks and bonds"].Head |> numbersIn)
     Assert.Equal<(string * float list) list>(setNames |> List.map (fun name -> name, [ -0.3; 0.3 ]), usedValues)
+
+[<Fact>]
+let ``REQ-MC-14.7 REQ-MC-14.8 a filled stock–bond correlation the configuration overrode is listed as filled at the overriding values the Run used, not the filled one`` () =
+    // Vanguard's stock–bond correlation is filled from Historical (0.03); the configuration's −0.3 and +0.3 replace it.
+    let html = storedRun () |> write
+    let t = html |> sectionOf "filled" |> tableWithHeader "Filled from"
+    let row = t.rows |> List.find (fun r -> r.[0] = "Vanguard" && r.[1] = "Correlation: stocks and bonds")
+    Assert.Equal<float list>([ -0.3; 0.3 ], numbersIn row.[2])
 
 // =============================================================================
 // REQ-MC-14.8 — values filled and assumptions

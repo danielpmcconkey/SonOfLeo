@@ -104,3 +104,24 @@ After the round-1 run, the stock–bond correlation was taken out of `REQ-MC-14.
 Assumption Set in the Run with its set's source and date` (the Run never uses it); its perturbation (rates × 10 instead
 of × 100) was run again on the edited test and failed: `Assert.Equal() Failure: Collections differ`, actual
 `[("Vanguard", "Stocks: expected return", "0.5700000000000001"), …]`.
+
+## Fixer (2026-12-18)
+
+Each test the fixer added or changed was run against a perturbed Src (`MonteCarloReportWriter.fs`), then the Src was
+restored and every report test passed. Round A perturbed several places at once, each reaching a different test; round
+B separately perturbed the culture and the default mark, so that the culture test's failure is its own.
+
+| Test | Round | Perturbation (Src) | Failure seen |
+|---|---|---|---|
+| `REQ-MC-14.7 the report prints every FI-test threshold the Run used, with the value used, including the maximum failure rate, the stress-free share, the Funded Ratio minimum and the drawdown depth` (helper `usedTable` changed: drops the small configuration key) | A | maximum failure rate printed as `t.maxFailureRate + 0.01` | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.7 the report prints every Run parameter the Run used, including the number of Lives, the Horizon, the correlation values and the candidate range, with the value used` (helper changed) | A | Lives printed as `t.lives + 1` | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.7 a parameter the configuration omitted is printed with the default the Run used` (helper changed) | A | default search start printed a month late | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.7 the ACA tax household size the configuration omitted is printed at the default the Run used, the two Persons in every year, marked default` (new) | A | default size printed as 3 | Assert.Equal() Failure: Strings differ |
+| `REQ-MC-14.7 each value the configuration omitted is printed at the default the Run used, marked default, among them the bonus deferral, the annual grant's vesting, the amounts carried from working life, the fat-tail degrees of freedom and the chained-CPI gap` (new) | A | `orDefault` never adds "(default)" | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.7 a value the configuration set is printed as configured, not marked default` (new) | B | `orDefault` always adds "(default)" | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.1 REQ-MC-14.7 the report is written in one fixed format whatever the culture of the machine that writes it` (new) | B | "How to read" counts Lives with `{t.lives:N0}` (current culture) again | Assert.Equal() Failure: Strings differ, actual `···"</b> means: across 1.000 simulated future"···` |
+| `REQ-MC-14.7 REQ-MC-14.8 a filled stock–bond correlation the configuration overrode is listed as filled at the overriding values the Run used, not the filled one` (new) | A | the filled table's Used cell gives the filled value again | Assert.Equal() Failure: Collections differ |
+| `REQ-MC-14.5 the year-end chart leaves out any stored chart Life of another Assumption Set, correlation value or Future set at the same candidate` (new) | A | the chart's Lives selected by purpose and candidate only (the scope and Future set filters removed) | Assert.Equal() Failure: Collections differ |
+
+`REQ-MC-14.7 a correlation the configuration overrode is printed at the overriding value the Run used, not the published
+one` was seen to fail against the Src (above) and now passes on the fixed Src.
