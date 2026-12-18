@@ -19,6 +19,10 @@ let ``REQ-MC-12.1 a configured search start replaces the 55th-birthday default a
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-12.1 with no search start configured the default comes from the primary Person's 55th birthday, not the spouse's`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-12.2 a candidate passes when the bankrupt share equals the maximum failure rate, the Stress-free share equals the configured share and every replay passes`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -59,6 +63,10 @@ let ``REQ-MC-12.3 the median Life is chosen by countable wealth deflated by each
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-12.3 the charts are drawn from the deciding set's Projection Lives under the first correlation value`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-12.4 every Available Requirement tested pair holds the locked amount at the Projected Split's locked funds and varies only the available amount`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -75,7 +83,11 @@ let ``REQ-MC-12.4 when the Projected Split is zero every Total Requirement teste
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 the grid runs from zero in the configured step and tests the ceiling itself when the step does not divide it`` () =
+let ``REQ-MC-12.4 the grid amounts are every multiple of the configured step from zero up to the ceiling and none above it`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 when the step does not divide the ceiling the ceiling itself is a grid amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -99,15 +111,27 @@ let ``REQ-MC-12.4 a grid amount failing below every passing amount is not report
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-12.4 a grid amount failing above a passing one under the second correlation value only is reported`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-12.4 each tested pair under the second correlation value takes the same Projected Split as under the first`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 the Available Requirement is the larger of the two correlation values' when the second correlation value's is larger`` () =
+let ``REQ-MC-12.4 the Available Requirement is the first correlation value's when that one is larger`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 the Total Requirement is the larger of the two correlation values' when the first correlation value's is larger`` () =
+let ``REQ-MC-12.4 the Available Requirement is the second correlation value's when that one is larger`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 the Total Requirement is the first correlation value's when that one is larger`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 the Total Requirement is the second correlation value's when that one is larger`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -123,11 +147,11 @@ let ``REQ-MC-12.6 the Requirement is searched on the validation Future set: chan
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.6 at the Available Requirement and at the Total Requirement the test set's bankrupt and Stress-free shares are reported beside the validation set's`` () =
+let ``REQ-MC-12.6 at each Requirement the reported test-set shares are those of the test Future set's Lives, differing from the validation shares when the two sets' outcomes differ`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.6 the test set's shares are measured under both correlation values`` () =
+let ``REQ-MC-12.6 at each Requirement the test set's bankrupt and Stress-free shares are reported under each correlation value, each from that value's own test-set Lives`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -155,9 +179,17 @@ let ``REQ-MC-12.6 a test Stress-free share below the configured share by exactly
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-12.6 a test share missing its threshold by more than two standard errors under the first correlation value only is reported as failing`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-12.6 a test share missing its threshold by more than two standard errors under the second correlation value only is reported as failing`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-12.6 REQ-MC-14.1 the median Years Short is the inclusive-interpolation median over the bankrupt Lives only, Lives reaching the Horizon left out`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.6 REQ-MC-14.1 with no bankrupt Life the median Years Short is reported as none, not zero`` () =
     Assert.Fail "placeholder: not yet written"

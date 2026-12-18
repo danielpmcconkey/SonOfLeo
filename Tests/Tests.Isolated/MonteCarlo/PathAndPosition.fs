@@ -39,7 +39,7 @@ let ``REQ-MC-12.8 the share crossed by a candidate counts every Life that crosse
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.8 the path is drawn from the deciding set's test-set Projection Lives under the first correlation value only`` () =
+let ``REQ-MC-12.8 the path's crossing shares change when only the deciding set's test-set Lives under the first correlation value change, and not when any other set's Lives change`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

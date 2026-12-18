@@ -15,6 +15,10 @@ let ``REQ-MC-12.7 a replay start month whose history covers one month less than 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-12.7 a replay start month whose history covers the window cut short at the Horizon, though less than the configured minimum window, gives a replay`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-12.7 a replay starts from the state at the candidate of the validation median Life by countable wealth, rescaled to the tested pair`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -63,9 +67,9 @@ let ``REQ-MC-12.7 when the Horizon comes before the window's end the window ends
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.7 a replay lives on past the window's end and records the months after it`` () =
+let ``REQ-MC-12.7 a replay's recorded Life continues past the window's end until history runs out or the Horizon, whichever comes first`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.7 a replay under an Assumption Set measures its Funded Ratio at that set's expected inflation, two sets with different expected inflation asking for different rates`` () =
+let ``REQ-MC-12.7 the same replay judged under two Assumption Sets with different expected inflation gets, under each, the Funded Ratio computed at that set's expected inflation`` () =
     Assert.Fail "placeholder: not yet written"

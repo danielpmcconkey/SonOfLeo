@@ -3,7 +3,7 @@ module Tests.Isolated.MonteCarlo.Percentile
 open Xunit
 
 [<Fact>]
-let ``REQ-MC-12.3 of 1,000 Lives ranked by countable wealth the median Life is rank 500 and the 10th percentile Life rank 100`` () =
+let ``REQ-MC-12.3 the p-th percentile Life of N Lives ranked by countable wealth is rank the ceiling of p times N over 100, so of 1,000 the median is rank 500 and the 10th percentile rank 100`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
