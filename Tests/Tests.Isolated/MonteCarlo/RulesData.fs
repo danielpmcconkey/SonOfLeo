@@ -23,7 +23,7 @@ let ``REQ-MC-4.2 REQ-MC-4.3 the HSA self-only and family limits project by Chain
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 the investment income tax, Social Security taxation and passive-loss thresholds, the capital-loss limit and the HSA catch-up keep their law values in every simulated year`` () =
+let ``REQ-MC-4.2 the investment income tax, Social Security taxation and passive-loss thresholds, the capital-loss limit and the HSA catch-up keep their law values in every simulated year whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -31,23 +31,27 @@ let ``REQ-MC-4.2 the senior deduction is 6,000 per person through 2028 and zero 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 the North Carolina rate follows its schedule to 2.99% in 2033 and stays 2.99% after, and its standard deduction never changes`` () =
+let ``REQ-MC-4.2 the North Carolina rate is its law-scheduled rate in each year through 2033 and 2.99% in every later year, whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 the ACA applicable-percentage table for every year after 2027 is the 2027 table`` () =
+let ``REQ-MC-4.2 the North Carolina standard deduction keeps its law value in every simulated year whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 each household size's poverty guideline projects from its own 2026 value by CPI growth, rounded to $10`` () =
+let ``REQ-MC-4.2 the ACA applicable-percentage table for every year after 2027 is the 2027 table whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 each Medicare premium, deductible and the Part D cap projects from its 2027 value by the configured medical trend over the Life's inflation`` () =
+let ``REQ-MC-4.2 each household size's poverty guideline projects from its own 2026 value by CPI growth, rounded to the nearest $10`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 the payable-benefit fraction is 100% through 2033, 83% in 2034, linear between listed years and 65% after 2100`` () =
+let ``REQ-MC-4.2 each Medicare premium, deductible and the Part D cap projects from its 2027 value by F × (1 + medical trend)^t, premiums rounded to $0.10 and the rest to the cent`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.2 the payable-benefit fraction is 100% through 2033, 83% in 2034, linear between listed years and 65% after 2100, whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -67,7 +71,7 @@ let ``REQ-MC-4.3 the 2026 and 2027 bend points and wage base are the published v
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the bend points for an eligibility year after 2027 are 180 and 1,085 × projected AWI two years before ÷ 9,779.44, to the nearest dollar with $0.50 rounding up`` () =
+let ``REQ-MC-4.3 the first and second bend points for an eligibility year after 2027 are 180 and 1,085, each × projected AWI two years before ÷ 9,779.44, to the nearest dollar with $0.50 rounding up`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -79,11 +83,23 @@ let ``REQ-MC-4.3 the wage base stays at the prior year's base when the formula g
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 each projected single IRMAA threshold below the top is its 2027 value by CPI growth to the nearest $1,000, and the MFJ threshold is exactly twice it`` () =
+let ``REQ-MC-4.3 each projected single IRMAA threshold below the top is its 2027 value by CPI growth to the nearest $1,000`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the single top IRMAA threshold is 500,000 through 2027 and grows by CPI from 2028`` () =
+let ``REQ-MC-4.3 each MFJ IRMAA threshold below the top is exactly twice the projected single threshold`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 the 2027 MFJ IRMAA thresholds are the published values, not twice the single`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 the single top IRMAA threshold is 500,000 through 2027 and from 2028 is its 2027 value by CPI growth to the nearest $1,000`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 the MFJ top IRMAA threshold is 750,000 through 2027 and from 2028 is 750,000 grown by CPI from 2027 to the nearest $1,000, not twice the single top`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -104,4 +120,16 @@ let ``REQ-MC-4.3 the cost-of-living adjustment is the Life's inflation over the 
 
 [<Fact>]
 let ``REQ-MC-4.3 the cost-of-living adjustment is zero when the Life's prices fell over the twelve months to September`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 the months of the cost-of-living adjustment's twelve months to September that fall before the as-of date grow at the configured as-of inflation rate`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 a row stating its own period is grown over that period, not the span ending January 1 of Y`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 a row the rules data marks with no derivation is projected from its own last value even where another row's projection would give it`` () =
     Assert.Fail "placeholder: not yet written"

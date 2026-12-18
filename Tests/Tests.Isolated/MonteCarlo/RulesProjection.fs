@@ -19,7 +19,7 @@ let ``REQ-MC-4.2 a Chained value grows by F ÷ (1 + gap)^t over t years at the c
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 a Chained value uses a gap of 0.2 points a year when the configuration states no gap`` () =
+let ``REQ-MC-4.2 REQ-MC-3.22 a Chained value with no configured gap grows by F ÷ 1.002^t`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -27,7 +27,7 @@ let ``REQ-MC-4.2 a Wage value grows by F × (1 + differential)^t over t years at
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.2 a Wage value grows at the configured real-wage differential, not the rules data's, when the configuration states one`` () =
+let ``REQ-MC-4.2 REQ-MC-3.22 a Wage value grows at the configured real-wage differential, not the rules data's, when the configuration states one`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -59,11 +59,11 @@ let ``REQ-MC-4.3 the value for year Y after the last law-set year L is the year-
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the Life's inflation during year Y itself leaves the year-Y projected value unchanged`` () =
+let ``REQ-MC-4.3 the year-Y projected value is the same under two Lives that differ only in inflation during year Y`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 a value projected several years past L is the year-L value rounded once, and differs from rounding the value again each year where that would drift`` () =
+let ``REQ-MC-4.3 a value projected past L equals the year-L value times the whole span's index growth, rounded once, in a case where rounding each year's value would give a different result`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -75,13 +75,25 @@ let ``REQ-MC-4.3 a span straddling the as-of date grows at the as-of inflation r
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the chained gap still reduces growth over the part of the span before the as-of date`` () =
+let ``REQ-MC-4.3 a Chained value over a span wholly before the as-of date grows by (1 + as-of rate)^t ÷ (1 + gap)^t`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the real-wage differential still adds to growth over the part of the span before the as-of date`` () =
+let ``REQ-MC-4.3 a Chained value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, ÷ (1 + gap)^t over the whole span`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-4.3 the configured trend still adds to growth over the part of the span before the as-of date`` () =
+let ``REQ-MC-4.3 a Wage value over a span wholly before the as-of date grows by (1 + as-of rate)^t × (1 + differential)^t`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 a Wage value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, × (1 + differential)^t over the whole span`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 a Trend value over a span wholly before the as-of date grows by (1 + as-of rate)^t × (1 + trend)^t`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-4.3 a Trend value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, × (1 + trend)^t over the whole span`` () =
     Assert.Fail "placeholder: not yet written"
