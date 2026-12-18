@@ -16,18 +16,18 @@ let private getConnectionStringConfig () : Result<string, IAppError> =
         return configVal
     }
 
-let private confirmConfigDoesntContainConnectionString (configVal: string) : Result<unit, IAppError> =
+let internal confirmConfigDoesntContainConnectionString (configVal: string) : Result<unit, IAppError> =
     let doesContain = configVal.Contains(";") || configVal.Contains("Host=")
     match doesContain with
     | true -> Error DalConnectionStringEnvVarContainsConnectionString
     | false -> Ok()
 
-let private getRawConnectionString (envVarName: string) : Result<string, IAppError> =
+let internal getRawConnectionString (envVarName: string) : Result<string, IAppError> =
     match Environment.GetEnvironmentVariable envVarName |> Option.ofObj with
     | Some x -> Ok x
     | None -> Error(DalEnvVarNotSet envVarName)
 
-let private getValidConnectionString (raw: string) : Result<string, IAppError> =
+let internal getValidConnectionString (raw: string) : Result<string, IAppError> =
     let trimmed = raw.Trim()
     if String.IsNullOrWhiteSpace(trimmed) then
         Error(DalConnectionStringIsEmpty)
