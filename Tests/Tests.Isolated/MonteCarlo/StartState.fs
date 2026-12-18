@@ -3,10 +3,6 @@ module Tests.Isolated.MonteCarlo.StartState
 open Xunit
 
 [<Fact>]
-let ``REQ-MC-2.1 an active Investment Account with no snapshot on or before the as-of date is in the Start State with a value of zero and no lines`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
 let ``REQ-MC-2.4 for each of stocks, bonds and cash, a line whose Security's Benchmark the mapping assigns to that class is held in that class`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -23,7 +19,7 @@ let ``REQ-MC-2.4 a line whose Security has no Benchmark and whose investment typ
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-2.4 a line whose Security's Benchmark the mapping does not assign fails the Run naming the account and the Security even when its investment type is mapped`` () =
+let ``REQ-MC-2.4 a line whose Security's Benchmark the mapping does not assign fails the Run before any Life is simulated with an error naming the account and the Security even when its investment type is mapped`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -63,7 +59,7 @@ let ``REQ-MC-2.6 a taxable line with no reported cost basis fails the Run before
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-2.6 a tax-deferred line with no reported cost basis does not fail the Run`` () =
+let ``REQ-MC-2.6 for each non-taxable tax treatment, a line with no reported cost basis does not fail the Run`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -92,6 +88,10 @@ let ``REQ-MC-2.8 for each kind, an account of that kind whose tax treatment agre
 
 [<Fact>]
 let ``REQ-MC-2.8 two taxable accounts both of kind brokerage are one brokerage holding every line of both`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-2.8 the brokerage is one account for the policy, the buckets and tax: neither of two taxable accounts is carried as an account apart from the brokerage`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

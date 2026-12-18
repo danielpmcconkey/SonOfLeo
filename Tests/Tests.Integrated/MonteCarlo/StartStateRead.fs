@@ -32,7 +32,7 @@ type StartStateReadTests(fixture: TestDataFixture) =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-2.1 an active Investment Account with no snapshot on or before the as-of date is in the Start State with a value of zero`` () =
+    member _.``REQ-MC-2.1 an active Investment Account with no snapshot on or before the as-of date is counted at zero`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]

@@ -11,15 +11,15 @@ let ``REQ-MC-3.13 a fixed-nominal Floor Line is charged exactly its configured a
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.13 a Floor Line starting before the Retirement Date is first charged in the Retirement Date's month and never before`` () =
+let ``REQ-MC-3.13 a Floor Line starting before the Retirement Date is first charged in the Retirement Date's month, and in no month before it`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.13 a Floor Line starting on a date after the Retirement Date is first charged in its start month and not in the month before`` () =
+let ``REQ-MC-3.13 a Floor Line starting on a date after the Retirement Date is first charged in its start month, and in no month before it`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.13 a Floor Line whose start is the Retirement Date is first charged in the Retirement Date's month`` () =
+let ``REQ-MC-3.13 a Floor Line whose start is the Retirement Date is first charged in the Retirement Date's month, and in no month before it`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -43,6 +43,10 @@ let ``REQ-MC-3.15 a Floor Line tagged as a rental Property's expense is that Pro
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-3.15 REQ-MC-3.16 for each of a Floor Line's rental tag and a Loan's financed Property, naming a Property that is not in the Start State or is not a rental fails the Run before any Life is simulated with an error naming that Property`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-3.16 each month's Loan interest is the outstanding balance times one twelfth of the annual rate, and the balance falls by the payment less that interest`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -59,7 +63,15 @@ let ``REQ-MC-3.16 a Loan is charged in the month of the payment that brings its 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.16 a Loan amortises before the Retirement Date, so its balance at the Retirement Date is the schedule's balance after every earlier payment and its first charge is in the Retirement Date's month`` () =
+let ``REQ-MC-3.16 a Loan's final payment is the lesser of its monthly payment and its balance plus that month's interest`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.16 a Loan's balance at the Retirement Date is the schedule's balance after every payment before it`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.16 a Loan whose next payment month precedes the Retirement Date is first charged in the Retirement Date's month`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -72,6 +84,10 @@ let ``REQ-MC-3.16 a Loan naming a rental Property is carried as financing that P
 
 [<Fact>]
 let ``REQ-MC-3.18 no rent is received in any month before the Retirement Date`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.18 no rental cost, neither a rental-tagged Floor Line nor the rental's Loan payment, is charged in any month before the Retirement Date`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

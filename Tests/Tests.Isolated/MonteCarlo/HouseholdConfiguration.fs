@@ -3,11 +3,11 @@ module Tests.Isolated.MonteCarlo.HouseholdConfiguration
 open Xunit
 
 [<Fact>]
-let ``REQ-MC-3.1 the exemplar household configuration is accepted with no error`` () =
+let ``REQ-MC-3.1 the exemplar household configuration is accepted, and every item the Run uses is the exemplar's value for it`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.1 for each of the primary Person, the spouse, the Horizon age and the number of Lives, a configuration missing that required item fails the Run before any Life is simulated with an error naming the missing item`` () =
+let ``REQ-MC-3.1 for each required item of the household configuration, a configuration missing it fails the Run before any Life is simulated with an error naming that item`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -39,7 +39,7 @@ let ``REQ-MC-3.2 the primary Person's and the spouse's birthdates in the Run are
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.1 REQ-MC-3.2 a configuration giving a birthdate for the primary Person fails the Run as an unrecognised item naming the birthdate`` () =
+let ``REQ-MC-3.1 REQ-MC-3.2 a configuration giving a birthdate for the primary Person fails the Run before any Life is simulated as an unrecognised item naming the birthdate`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -51,11 +51,11 @@ let ``REQ-MC-3.21 for each of the rental's suspended losses, the capital loss ca
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 for each configured policy and test parameter without a default, the value the Run uses is the value the configuration gives, and changing it in the configuration changes the value used`` () =
+let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.1 REQ-MC-3.22 for each policy and test parameter without a default, a configuration omitting it fails the Run before any Life is simulated with an error naming the parameter`` () =
+let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -67,7 +67,7 @@ let ``REQ-MC-3.22 with no medical trend given, the medical trend over consumer p
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 a given medical trend replaces the rules data's Part B trend`` () =
+let ``REQ-MC-3.22 a given medical trend is the value used, replacing the rules data's Part B trend`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -75,11 +75,15 @@ let ``REQ-MC-3.22 with no chained-CPI gap given, the gap is 0.2 percentage point
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 with no as-of inflation rate given, the inflation rate at the as-of date is the 12-month CPI-U change of the latest month in the market history before the as-of date's month`` () =
+let ``REQ-MC-3.22 a given chained-CPI gap is the value used, replacing the 0.2 percentage-point default`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 a given as-of inflation rate replaces the market-history default`` () =
+let ``REQ-MC-3.1 REQ-MC-3.22 a configuration giving no inflation rate at the as-of date fails the Run before any Life is simulated with an error naming that item`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 the given inflation rate at the as-of date is the value used, and changing it in the configuration changes the value used`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -95,7 +99,7 @@ let ``REQ-MC-3.22 a fat-tail degrees of freedom below 2 fails the Run before any
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 a fat-tail degrees of freedom of 3 is accepted and is the value used`` () =
+let ``REQ-MC-3.22 a fat-tail degrees of freedom just above 2 (such as 2.5) is accepted and is the value used`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -103,5 +107,9 @@ let ``REQ-MC-3.22 with no real-wage differential given, the real-wage differenti
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.22 a given real-wage differential overrides the rules data's`` () =
+let ``REQ-MC-3.22 a given real-wage differential is the value used, replacing the rules data's`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.3 REQ-MC-3.22 the configured age-21 benchmark marketplace premium is in the as-of date's dollars, grown by the Life's inflation from the as-of date`` () =
     Assert.Fail "placeholder: not yet written"
