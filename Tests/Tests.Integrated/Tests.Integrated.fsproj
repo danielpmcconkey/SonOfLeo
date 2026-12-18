@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Src\Business.FinancialServices.MonteCarloResults\Business.FinancialServices.MonteCarloResults.fsproj" />
     <ProjectReference Include="..\..\Src\Ui.ReportCli\Ui.ReportCli.fsproj" />
     <ProjectReference Include="..\..\Src\Ui.OperatorCli\Ui.OperatorCli.fsproj" />
     <ProjectReference Include="..\Tests.Helpers\Tests.Helpers.fsproj" />

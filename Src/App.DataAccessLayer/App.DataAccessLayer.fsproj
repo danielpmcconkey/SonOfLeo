@@ -14,6 +14,7 @@
     <Compile Include="ExecuteReader.fs" />
     <Compile Include="ExecuteScalar.fs" />
     <Compile Include="ExecuteNonQuery.fs" />
+    <Compile Include="SimulationResults.fs" />
     <Compile Include="LookupCache.fs" />
   </ItemGroup>
 

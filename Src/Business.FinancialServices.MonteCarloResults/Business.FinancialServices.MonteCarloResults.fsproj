@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Business.FinancialServices.MonteCarloResults</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="MonteCarloResultsError.fs" />
+    <Compile Include="ResultsContext.fs" />
+    <Compile Include="ResultsComponent.fs" />
+    <Compile Include="ResultsRows.fs" />
+    <Compile Include="Run.fs" />
+    <Compile Include="RunScope.fs" />
+    <Compile Include="ProjectionLife.fs" />
+    <Compile Include="ProjectedSplit.fs" />
+    <Compile Include="GridPoint.fs" />
+    <Compile Include="Requirement.fs" />
+    <Compile Include="RequirementMeasure.fs" />
+    <Compile Include="ReplayResult.fs" />
+    <Compile Include="RetirementLife.fs" />
+    <Compile Include="PresentPosition.fs" />
+    <Compile Include="PositionCheck.fs" />
+    <Compile Include="HouseholdPath.fs" />
+    <Compile Include="StoredRun.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NodaTime" Version="3.3.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\App.Utility\App.Utility.fsproj" />
+    <ProjectReference Include="..\App.DataAccessLayer\App.DataAccessLayer.fsproj" />
+    <ProjectReference Include="..\Business.FinancialServices.MonteCarlo\Business.FinancialServices.MonteCarlo.fsproj" />
+  </ItemGroup>
+
+</Project>

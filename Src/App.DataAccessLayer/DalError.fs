@@ -23,6 +23,8 @@ type DalError =
     | DalLongUnboxingReturnedNull
     | DalNoOp of string * int
     | DalResultantRowsDidntMatchExpectation of string * int
+    | DalResultsConnectionStringConfigRetrievalError of string
+    | DalResultsConnectionStringEnvVarSettingIsEmpty
     | DalStringUnboxingReturnedNull
     
     interface IAppError with
@@ -50,6 +52,9 @@ type DalError =
             | DalLongUnboxingReturnedNull -> "Long unboxing returned DB null"
             | DalNoOp(expected, actual) -> $"Resultant rows was ExactlyOne and the result set returned zero rows. Expected {expected}. Actual {actual}."
             | DalResultantRowsDidntMatchExpectation(expected, actual) -> $"Resultant rows didn't match expectation. Expected {expected}. Actual {actual}."
+            | DalResultsConnectionStringConfigRetrievalError s -> $"Error reading the config for the results database's connection string. Message: {s}"
+            | DalResultsConnectionStringEnvVarSettingIsEmpty ->
+                "The SimulationResultsConnectionStringEnvVar setting in appsettings.json is empty. It must name the environment variable that holds the results database's connection string."
             | DalStringUnboxingReturnedNull -> "String unboxing returned DB null"
 
 let toMessage (e: DalError) = (e :> IAppError).ToMessage()
