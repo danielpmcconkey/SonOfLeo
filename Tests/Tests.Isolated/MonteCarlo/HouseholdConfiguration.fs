@@ -18,6 +18,7 @@ open Tests.Helpers.Railroad
 open Tests.Helpers.MonteCarloExemplar
 
 module Projection = Business.FinancialServices.MonteCarlo.RulesProjection
+module Stubs = Tests.Isolated.MonteCarlo.FiTestStubs
 
 // The household configuration read and checked (REQ-MC-3.1, 3.2, 3.21, 3.22), on the exemplar
 // configuration (Tests.Helpers/MonteCarlo/household.exemplar.json) and invented variants of it.
@@ -557,9 +558,27 @@ let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thre
         paths |> List.map (fun path -> path, [ HouseholdItemMissing path ]),
         paths |> List.map (fun path -> path, edited [ remove path ] |> read |> problemsOf))
 
-[<Fact(Skip = "carried to slice 11: the Future sets are first built for the financial independence test there")>]
+[<Fact>]
 let ``REQ-MC-3.22 the configured number of Lives is the number of Lives in each Future set`` () =
-    Assert.Fail "placeholder: not yet written"
+    // test.lives set to 1,200 and read into the FI test's inputs, narrowed to one candidate, one Assumption Set and a
+    // four-point grid so stand-in Lives (slice 11) run quickly. Each Future set's Projection Lives are n = 1 to 1,200.
+    result {
+        let! h = edited [ put "test.lives" "1200" ] |> read
+        let! fromConfig = FiTest.inputsFrom h "current" [] (Stubs.inventedHistory 1200) |> Result.mapError toAppError
+        let inputs =
+            { Stubs.oneCandidate with
+                household = h
+                lives = fromConfig.lives }
+        let stub = Stubs.StubRunner(Stubs.defaultProjection inputs.candidates, Stubs.passesFrom 0.0)
+        let! _ = FiTest.run inputs stub 2 FiTest.LongestFirst |> Result.mapError toAppError
+        let numbers =
+            stub.Projections
+            |> List.groupBy (fun r -> r.scope, r.futureSet)
+            |> List.map (fun (_, rs) -> rs |> List.map (fun r -> r.n) |> List.sort)
+            |> List.distinct
+        Assert.Equal<int list list>([ [ 1..1200 ] ], numbers)
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.22 with no medical trend given, the medical trend over consumer prices is the rules data's Part B trend`` () =

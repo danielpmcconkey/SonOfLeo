@@ -1,63 +1,175 @@
 module Tests.Isolated.MonteCarlo.PathAndPosition
 
 open Xunit
+open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.SharedContracts
+open Business.FinancialServices.MonteCarlo.FiTest
+open Business.FinancialServices.MonteCarlo.Requirement
+open Tests.Isolated.MonteCarlo.FiTestStubs
+
+// Meeting a Requirement (REQ-MC-12.5), the household's path (REQ-MC-12.8) and the position check (REQ-MC-12.9), on
+// invented positions, invented Projection Life records and the exemplar household's Start State. Expected values are
+// worked by hand in the comments.
+
+let private usd (amount: float) : float<usdToday> = amount * 1.0<usdToday>
+
+let private requirement (available: float) (total: float) : CandidateRequirement =
+    { availableRequirement = Reachable(usd available)
+      totalRequirement = Reachable(usd total) }
+
+let private unreachable: CandidateRequirement =
+    { availableRequirement = Unreachable
+      totalRequirement = Unreachable }
+
+let private position (available: float) (countable: float) : TodayPosition =
+    { availableToday = usd available
+      countableToday = usd countable }
+
+// =============================================================================
+// REQ-MC-12.5 — meeting a Requirement
+// =============================================================================
 
 [<Fact>]
 let ``REQ-MC-12.5 a position whose available funds equal the Available Requirement and whose countable wealth equals the Total Requirement meets it`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.True(meets (requirement 500000.0 1200000.0) (position 500000.0 1200000.0))
 
 [<Fact>]
 let ``REQ-MC-12.5 a position one cent short of the Available Requirement does not meet it, its countable wealth above the Total Requirement`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.False(meets (requirement 500000.0 1200000.0) (position 499999.99 1300000.0))
 
 [<Fact>]
 let ``REQ-MC-12.5 a position one cent short of the Total Requirement does not meet it, its available funds above the Available Requirement`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.False(meets (requirement 500000.0 1200000.0) (position 600000.0 1199999.99))
 
 [<Fact>]
 let ``REQ-MC-12.5 no position meets an unreachable candidate`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Equal<bool list>(
+        [ false; false; false ],
+        [ position 0.0 0.0; position 1e12 1e12; position 5e6 5e6 ] |> List.map (meets unreachable))
+
+// =============================================================================
+// REQ-MC-12.8 — the household's path
+// =============================================================================
+
+let private three = [| m 2030 7; m 2030 8; m 2030 9 |]
+
+// A Projection Life's nominal funds at the three candidates, with its cumulative inflation (the same at each).
+let private life (available: float list) (countable: float list) (inflation: float) : ProjectionRecord =
+    { firstCandidate = three.[0]
+      availableFunds = available |> List.map (fun a -> a * 1.0<usd>) |> List.toArray
+      countableWealth = countable |> List.map (fun c -> c * 1.0<usd>) |> List.toArray
+      cumulativeInflation = Array.create 3 inflation
+      snapshot = SnapshotHandle 0 }
+
+// Every candidate's Requirement: 100 available, 400 total.
+let private everyRequirement = Array.create 3 (requirement 100.0 400.0)
+
+let private crossings (records: ProjectionRecord list) =
+    HouseholdPath.crossings three everyRequirement (records |> List.toArray) |> Array.toList
 
 [<Fact>]
 let ``REQ-MC-12.8 a Life crosses at the first candidate whose Requirement its available funds and countable wealth meet`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Available 50, 150, 150 with 500 countable: first met at the second candidate (index 1).
+    Assert.Equal<int option list>([ Some 1 ], crossings [ life [ 50.0; 150.0; 150.0 ] [ 500.0; 500.0; 500.0 ] 1.0 ])
 
 [<Fact>]
 let ``REQ-MC-12.8 a Life meeting the Requirement at one candidate and missing it at the next still crosses at the first`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Available 150, 50, 150: met at the first candidate, missed at the second.
+    let records = [| life [ 150.0; 50.0; 150.0 ] [ 500.0; 500.0; 500.0 ] 1.0 |]
+    let path = HouseholdPath.compute three everyRequirement records
+    Assert.Equal<int option list>([ Some 0 ], path.crossings |> Array.toList)
+    Assert.Equal<float list>([ 1.0; 1.0; 1.0 ], path.sharesCrossed |> Array.toList)
 
 [<Fact>]
 let ``REQ-MC-12.8 a Life's funds are deflated by its own cumulative inflation, so of two Lives with the same nominal funds only the one with less inflation crosses`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Both hold 200 available and 800 countable, nominal. Inflation 1: 200 and 800 today, meeting 100 and 400.
+    // Inflation 3: 66.67 and 266.67 today, meeting neither.
+    let nominal inflation = life [ 200.0; 200.0; 200.0 ] [ 800.0; 800.0; 800.0 ] inflation
+    Assert.Equal<int option list>([ Some 0; None ], crossings [ nominal 1.0; nominal 3.0 ])
 
 [<Fact>]
 let ``REQ-MC-12.8 a Life meeting no candidate's Requirement does not cross`` () =
-    Assert.Fail "placeholder: not yet written"
+    // 500 available every month but 300 countable, short of 400.
+    Assert.Equal<int option list>([ None ], crossings [ life [ 500.0; 500.0; 500.0 ] [ 300.0; 300.0; 300.0 ] 1.0 ])
 
 [<Fact>]
 let ``REQ-MC-12.8 the share crossed by a candidate counts every Life that crossed at or before it, over all N Lives`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Four Lives crossing at the first, the second, never, and the third candidate: 1/4, 2/4, 3/4.
+    let records =
+        [| life [ 100.0; 100.0; 100.0 ] [ 400.0; 400.0; 400.0 ] 1.0
+           life [ 0.0; 100.0; 100.0 ] [ 400.0; 400.0; 400.0 ] 1.0
+           life [ 0.0; 0.0; 0.0 ] [ 400.0; 400.0; 400.0 ] 1.0
+           life [ 0.0; 0.0; 100.0 ] [ 400.0; 400.0; 400.0 ] 1.0 |]
+    let path = HouseholdPath.compute three everyRequirement records
+    Assert.Equal<float list>([ 0.25; 0.5; 0.75 ], path.sharesCrossed |> Array.toList)
 
 [<Fact>]
 let ``REQ-MC-12.8 the path's crossing shares change when only the deciding set's test-set Lives under the first correlation value change, and not when any other set's Lives change`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Two sets, A deciding. Lives pass from a tested amount of 200, so the curve at 2030-07 is 200 available and 200
+    // total whatever the Projected Split. Every Projection Life holds 100 available of 400: none crosses. One Life set at
+    // a time is changed so that Lives n ≤ 300 hold 250 available of 400, which meets the curve.
+    let inputs = { oneCandidate with assumptionSets = [ "A"; "B" ] }
+    let cs = inputs.candidates
+    let sharesWhenChanged (changed: ProjectionRequest -> bool) =
+        let projection (r: ProjectionRequest) =
+            if changed r && r.n <= 300 then flatRecord cs 250.0 400.0 1.0 else flatRecord cs 100.0 400.0 1.0
+        let result, _ = runWith inputs projection (passesFrom 200.0)
+        result.householdPath.sharesCrossed |> Array.toList
+    let first = inputs.firstCorrelation
+    Assert.Equal<float list>([ 0.3 ], sharesWhenChanged (fun r -> r.scope.assumptionSet = "A" && r.futureSet = Test && r.scope.stockBondCorrelation = first))
+    Assert.Equal<float list>([ 0.0 ], sharesWhenChanged (fun r -> r.scope.assumptionSet = "B" && r.futureSet = Test && r.scope.stockBondCorrelation = first))
+    Assert.Equal<float list>([ 0.0 ], sharesWhenChanged (fun r -> r.scope.assumptionSet = "A" && r.futureSet = Test && r.scope.stockBondCorrelation <> first))
+    Assert.Equal<float list>([ 0.0 ], sharesWhenChanged (fun r -> r.scope.assumptionSet = "A" && r.futureSet = Validation))
+
+// =============================================================================
+// REQ-MC-12.9 — the position check, on the exemplar household
+// =============================================================================
+
+// The exemplar's Start State (Tests.Helpers/MonteCarlo/MonteCarloExemplar.fs), by hand:
+//   household cash: checking 18,000 + savings 42,000 − credit card 2,300 = 57,700
+//   brokerages 270,000 + 100,000 (always available); 401k 500,000 (the primary Person's last plan, which permits
+//   partial withdrawals: available from the year the primary turns 55, 2030); Roth 401k 50,000 (basis 38,000, rolled
+//   into the Roth IRA at retirement); Rollover IRA 150,000; Roth IRA 90,000 (basis 45,000); spouse's IRA 80,000;
+//   spouse's Roth IRA 30,000 (no basis given: zero); HSA 25,000 (not countable).
+//   Countable wealth: 57,700 + 370,000 + 500,000 + 50,000 + 150,000 + 90,000 + 80,000 + 30,000 = 1,327,700.
+//   Primary born 1975-06-14 is 59½ on 2034-12-14, so from 2035-01; spouse born 1978-09-03 is 59½ on 2038-03-03, so
+//   from 2038-04 (a Person's age in a month is their age on its first day).
+//   Available, 2030-07 to 2034-12: 57,700 + 370,000 + 500,000 + 38,000 + 45,000 = 1,010,700.
+//   From 2035-01: the primary's Roth 401k (50,000), Rollover IRA (150,000) and Roth IRA (90,000) whole: 1,217,700.
+//   From 2038-04: the spouse's IRA and Roth IRA too: 1,327,700.
+let private checkAt (candidates: Month.Month list) (requirements: CandidateRequirement list) =
+    PositionCheck.compute household.Value (candidates |> List.toArray) (requirements |> List.toArray)
+
+let private positions (check: PositionCheck.PositionCheck) =
+    check.byCandidate |> List.map (fun c -> float c.position.availableToday, float c.position.countableToday)
 
 [<Fact>]
 let ``REQ-MC-12.9 the position check names the earliest candidate whose Requirement the Start State's available funds and countable wealth meet`` () =
-    Assert.Fail "placeholder: not yet written"
+    // 2030-07 asks one dollar more available than the Start State has; 2030-08 and 2030-09 ask exactly what it has.
+    let check =
+        checkAt [ m 2030 7; m 2030 8; m 2030 9 ] [ requirement 1010701.0 0.0; requirement 1010700.0 1327700.0; requirement 0.0 0.0 ]
+    Assert.Equal(Some(m 2030 8), check.earliestMet)
 
 [<Fact>]
 let ``REQ-MC-12.9 when the Start State meets no candidate's Requirement the position check names no candidate`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Total Requirements one dollar above countable wealth, and one candidate unreachable.
+    let check = checkAt [ m 2030 7; m 2030 8 ] [ requirement 0.0 1327701.0; unreachable ]
+    Assert.Equal(None, check.earliestMet)
 
 [<Fact>]
 let ``REQ-MC-12.9 the Start State's holdings are compared at every candidate unchanged, with no growth or saving`` () =
-    Assert.Fail "placeholder: not yet written"
+    let candidates = [ m 2030 7; m 2032 1; m 2034 12 ]
+    let check = checkAt candidates (candidates |> List.map (fun _ -> unreachable))
+    Assert.Equal<(float * float) list>(List.replicate 3 (1010700.0, 1327700.0), positions check)
 
 [<Fact>]
 let ``REQ-MC-12.9 an account whose owner reaches 59 and a half between two candidates counts as available funds at the later candidate only`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = checkAt [ m 2034 12; m 2035 1 ] [ unreachable; unreachable ]
+    Assert.Equal<(float * float) list>([ 1010700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)
 
 [<Fact>]
 let ``REQ-MC-12.9 each account is judged available by its own owner's age at the candidate, the spouse's by the spouse's`` () =
-    Assert.Fail "placeholder: not yet written"
+    // At 2035-01 the primary Person's accounts are available and the spouse's are not; they become so at 2038-04.
+    let check = checkAt [ m 2035 1; m 2038 3; m 2038 4 ] [ unreachable; unreachable; unreachable ]
+    Assert.Equal<(float * float) list>([ 1217700.0, 1327700.0; 1217700.0, 1327700.0; 1327700.0, 1327700.0 ], positions check)
