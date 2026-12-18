@@ -33,11 +33,11 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-2.2 a stored Start State naming accounts SonOfLeo has never held reads back whole, so it is not re-read from SonOfLeo`` () =
+    member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-13.2 a stored household configuration reads back equal to the exemplar configuration written`` () =
+    member _.``REQ-MC-13.2 a stored household configuration reads back equal to the one written, every field included`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -73,6 +73,10 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
+    member _.``REQ-MC-13.2 storing a Run whose header lacks any required field is refused and stores no Run`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
     member _.``REQ-MC-13.2 two Runs stored one after the other each read back their own header, the first unchanged by the second`` () =
         Assert.Fail "placeholder: not yet written"
 
@@ -95,7 +99,7 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-11.1 a Retirement Life with three Forced Equity Sales reads back all three, each with its month and amount`` () =
+    member _.``REQ-MC-11.1 a Retirement Life reads back every Forced Equity Sale written and no other, each with its own month and amount`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -107,7 +111,11 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-11.1 a Stress-free Life reads back Stress-free and a Life that is not reads back not Stress-free`` () =
+    member _.``REQ-MC-11.1 a stored Stress-free Retirement Life reads back Stress-free`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a stored Retirement Life that was not Stress-free reads back not Stress-free`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -115,7 +123,7 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-11.1 a stored Retirement Life's taxes, healthcare costs and credit received read back for every year written`` () =
+    member _.``REQ-MC-11.1 a stored Retirement Life's taxes, healthcare costs and credit received read back for every year written, each against its own year`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -123,5 +131,5 @@ type ResultsStoreTests() =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-11.1 an aggregate stored for a Run's Lives reads back with every value written`` () =
+    member _.``REQ-MC-11.1 a Run's aggregates read back with every value written, from a store apart from its Life records, and reading the Life records returns no aggregate`` () =
         Assert.Fail "placeholder: not yet written"
