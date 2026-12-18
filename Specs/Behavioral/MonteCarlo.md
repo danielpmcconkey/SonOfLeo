@@ -1018,18 +1018,18 @@ Layer 2 decision. (2026-12-17)
 
 | ID | Reason | Approved |
 |---|---|---|
-| REQ-MC-2.3 | The simulator calls only read routes; enforced by code review. | |
-| REQ-MC-13.1 | Enforced by configuration: the results database's connection is a separate environment variable from SonOfLeo's. | |
-| REQ-MC-3.23 | A rule about what is committed, not about behaviour; enforced by code review and the pre-commit scan for household facts. | |
-| REQ-MC-5.7 | That the generators sit behind a single interface is a property of the code's structure; enforced by code review. The two switches are tested. | |
-| REQ-MC-4.1 | That no tax, benefit or premium parameter is a constant in code is a property of the code; enforced by code review. The rules data's values are tested where used. | |
+| REQ-MC-2.3 | The simulator calls only read routes; enforced by code review. | Dan, 2026-12-18 |
+| REQ-MC-13.1 | Enforced by configuration: the results database's connection is a separate environment variable from SonOfLeo's. | Dan, 2026-12-18 |
+| REQ-MC-3.23 | A rule about what is committed, not about behaviour; enforced by code review and the pre-commit scan for household facts. | Dan, 2026-12-18 |
+| REQ-MC-5.7 | That the generators sit behind a single interface is a property of the code's structure; enforced by code review. The two switches are tested. | Dan, 2026-12-18 |
+| REQ-MC-4.1 | That no tax, benefit or premium parameter is a constant in code is a property of the code; enforced by code review. The rules data's values are tested where used. | Dan, 2026-12-18 |
 
 ## Unenforceable
 
 | ID | Why | Approved |
 |---|---|---|
-| REQ-MC-13.3 | Binds the people who change the model: whether a change alters what a Life does is a judgment made when the version is raised. No test can tell a code change that should have raised the major number from one that should not. | |
-| REQ-MC-13.5 | States a property of the design (nothing depends on results' history), not a behaviour. A test can truncate and regenerate, but cannot show that no future reader depends on history. | |
+| REQ-MC-13.3 | Binds the people who change the model: whether a change alters what a Life does is a judgment made when the version is raised. No test can tell a code change that should have raised the major number from one that should not. | Dan, 2026-12-18 |
+| REQ-MC-13.5 | States a property of the design (nothing depends on results' history), not a behaviour. A test can truncate and regenerate, but cannot show that no future reader depends on history. | Dan, 2026-12-18 |
 
 ## Withdrawn
 
