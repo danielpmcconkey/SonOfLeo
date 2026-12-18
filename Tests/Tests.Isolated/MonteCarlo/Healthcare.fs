@@ -584,9 +584,19 @@ let ``REQ-MC-8.7 an HSA withdrawal paying marketplace premiums from 65 is ordina
     }
     |> check
 
-[<Fact(Skip = "carried to slice 7: the holder's age is an input here; the funding order applies it by the holder's age in the month")>]
+[<Fact>]
 let ``REQ-MC-8.7 REQ-MC-6.5 a non-qualified HSA withdrawal in the month the holder turns 65 on the 15th bears the additional tax, and one in the next month does not`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Holder born 15 June 1962: 64 on 1 June 2027, 65 on 1 July. 3,000 withdrawn with nothing
+    // qualified, read by the holder's age in the month (HsaPolicy): in June ordinary income with the
+    // additional tax's base 3,000; in July ordinary income, base 0.
+    result {
+        let born = LocalDate(1962, 6, 15)
+        let! june = HsaPolicy.withdrawal rules.Value born (month 2027 6) 0.0<usd> 0.0<usd> 0.0<usd> 3000.0<usd>
+        let! july = HsaPolicy.withdrawal rules.Value born (month 2027 7) 0.0<usd> 0.0<usd> 0.0<usd> 3000.0<usd>
+        Assert.Equal<string list>([ "0.00"; "3000.00"; "3000.00"; "0.00" ], split june)
+        Assert.Equal<string list>([ "0.00"; "3000.00"; "0.00"; "0.00" ], split july)
+    }
+    |> check
 
 [<Fact>]
 let ``REQ-MC-8.7 a non-qualified HSA withdrawal from 65 is ordinary income with no additional tax`` () =

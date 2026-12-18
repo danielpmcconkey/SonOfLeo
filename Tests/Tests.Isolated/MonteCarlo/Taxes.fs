@@ -488,9 +488,28 @@ let ``REQ-MC-7.7 REQ-MC-6.5 an employer-plan distribution after separation in or
     // At 55 years 0 months, a qualifying employer-plan distribution bears no additional tax.
     eqBool false (AdditionalTax.earlyDistributionApplies rules (55 * 12) true)
 
-[<Fact(Skip = "carried to slice 7: which account kind a distribution comes from, IRA or employer plan, is the funding order's")>]
+[<Fact>]
 let ``REQ-MC-7.7 REQ-MC-6.5 an IRA distribution after separation in the year the owner turns 55 still adds 10 percent of its taxable amount to federal tax`` () =
-    Assert.Fail notYetReachable
+    // Owner born 15 June 1971: turns 55 in 2026; separated (Retirement Date) 1 March 2026; distribution in
+    // September 2026, at 55 years 2 months. The funding order's judgement by account kind: from the
+    // IRA it carries the additional tax; from the employer plan the configuration names as the last
+    // (partial withdrawals permitted) it does not.
+    let born = NodaTime.LocalDate(1971, 6, 15)
+    let facts (kind: HouseholdConfig.AccountKind) (lastPlan: bool) : Availability.AccountFacts =
+        { kind = kind
+          ownerBirthdate = born
+          isPrimarysLastEmployerPlan = lastPlan
+          permitsPartialWithdrawalsAfterSeparation = lastPlan }
+    let carries kind lastPlan =
+        TaxDeferredOrder.carriesAdditionalTax born (Month.create 2026 3) (Month.create 2026 9) (facts kind lastPlan)
+    eqBool true (carries HouseholdConfig.Ira false)
+    eqBool false (carries HouseholdConfig.EmployerPlan true)
+    // So the IRA's 20,000 is the additional tax's base: 10% × 20,000 = 2,000 added to federal tax.
+    let rules = yearRules 2026
+    let result =
+        compute 2026 { noIncome with interest = 60000.0<usd>; taxDeferredDistributions = 20000.0<usd>; earlyDistributionBase = 20000.0<usd> }
+    eq 2000.0 result.additionalTax
+    eqBool true (AdditionalTax.earlyDistributionApplies rules (55 * 12 + 2) false)
 
 [<Fact>]
 let ``REQ-MC-7.7 REQ-MC-6.5 a conversion withdrawn before 59 and a half within five taxable years of the conversion year adds 10 percent of the conversion's taxable amount to federal tax and nothing to that year's ordinary income`` () =

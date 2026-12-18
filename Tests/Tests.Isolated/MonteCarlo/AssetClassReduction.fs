@@ -1,55 +1,171 @@
 module Tests.Isolated.MonteCarlo.AssetClassReduction
 
 open Xunit
+open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.AssetClassMapping
+open Tests.Isolated.MonteCarlo.WorkingLife
+open Tests.Isolated.MonteCarlo.Funding
+
+// Which asset class a withdrawal reduces (REQ-MC-10.4), read through Funding.fundMonth on the harness
+// of Funding.fs. The primary Person is 57 (before 59½), so the brokerage funds the month: which account
+// is the tax policy's, which class the bucket rule's. The household's holdings of a class are every
+// account's but the HSA's. Below the Equity Peak: the stock index fell 10% in December 2026 and stays
+// there. At the Peak: a flat Future. Expected figures by hand.
+
+let private below () = build (setup bornJan1970 |> belowPeak |> noRuleOf55)
+
+let private atPeak () = build (setup bornJan1970 |> noRuleOf55)
+
+/// The stock index falls by one part in 10,000 in December 2026 (an index of 100.00 at its Peak to
+/// 99.99, one cent below) and stays there.
+let private oneCentBelow () =
+    build { setup bornJan1970 with stockReturn = fun i -> if i = 0 then -0.0001 else 0.0 }
+
+let private brokerageHolding (fx: Fx) (cash: float) (bonds: float) (stocks: float) =
+    put fx acctBrokerage Cash cash
+    put fx acctBrokerage Bonds bonds
+    put fx acctBrokerage Stocks stocks
 
 [<Fact>]
 let ``REQ-MC-10.4 below the Equity Peak, while the cash bucket holds enough, a month's outflows reduce cash alone, leaving bonds and stocks unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Brokerage cash 10,000, bonds 20,000, stocks 50,000; outflows 4,000: cash 6,000; bonds 20,000;
+    // stocks 50,000.
+    let fx = below ()
+    brokerageHolding fx 10000.0 20000.0 50000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 6000.0 (householdClass fx Cash)
+    near 20000.0 (householdClass fx Bonds)
+    near 50000.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 below the Equity Peak, with the cash bucket empty, outflows reduce bonds and leave stocks unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Brokerage bonds 20,000, stocks 50,000, no cash; outflows 4,000: bonds 16,000; stocks 50,000.
+    let fx = below ()
+    brokerageHolding fx 0.0 20000.0 50000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 16000.0 (householdClass fx Bonds)
+    near 50000.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 below the Equity Peak, with the cash and bond buckets empty, outflows reduce stocks`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Brokerage stocks 50,000 only; outflows 4,000: stocks 46,000.
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 46000.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 with the stock index at its Equity Peak, outflows reduce stocks and leave cash and bonds unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    // At the Peak. Brokerage cash 10,000, bonds 20,000, stocks 50,000; outflows 4,000: stocks 46,000;
+    // cash 10,000; bonds 20,000.
+    let fx = atPeak ()
+    brokerageHolding fx 10000.0 20000.0 50000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 46000.0 (householdClass fx Stocks)
+    near 10000.0 (householdClass fx Cash)
+    near 20000.0 (householdClass fx Bonds)
 
 [<Fact>]
 let ``REQ-MC-10.4 with the stock index one cent below its Equity Peak, outflows reduce cash, not stocks`` () =
-    Assert.Fail "placeholder: not yet written"
+    // One cent below the Peak. Same holdings; outflows 4,000: cash 6,000; stocks 50,000.
+    let fx = oneCentBelow ()
+    brokerageHolding fx 10000.0 20000.0 50000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 6000.0 (householdClass fx Cash)
+    near 50000.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends bonds, an equal value of bonds is exchanged for stocks inside a tax-deferred account, leaving the household's stocks unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Below the Peak. The brokerage holds only stocks, 50,000; the 401k (not drawable: no rule of 55)
+    // bonds 20,000 and stocks 30,000; no cash anywhere. Outflows 4,000: the bucket spends bonds; the
+    // brokerage sells 4,000 of stocks (46,000); in the 401k 4,000 of bonds become stocks (bonds 16,000,
+    // stocks 34,000). Household stocks 80,000 before and after; bonds 16,000.
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Bonds 20000.0
+    put fx acct401k Stocks 30000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 46000.0 (classIn fx acctBrokerage Stocks)
+    near 16000.0 (classIn fx acct401k Bonds)
+    near 34000.0 (classIn fx acct401k Stocks)
+    near 80000.0 (householdClass fx Stocks)
+    near 16000.0 (householdClass fx Bonds)
 
 [<Fact>]
 let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, no exchange is made inside a tax-deferred account`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Below the Peak. The brokerage holds only stocks, 50,000; the 401k cash 10,000 and stocks 30,000.
+    // Outflows 4,000: the bucket spends cash; the brokerage sells stocks (46,000). REQ-MC-10.4 mirrors
+    // only bonds: no exchange, the 401k unchanged (cash 10,000, stocks 30,000).
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Cash 10000.0
+    put fx acct401k Stocks 30000.0
+    let r = fund fx (monthOf (m 2027 6) 4000.0)
+    near 46000.0 (classIn fx acctBrokerage Stocks)
+    sameInt 0 r.exchanges.Length
+    near 10000.0 (classIn fx acct401k Cash)
+    near 30000.0 (classIn fx acct401k Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 the mirroring exchange adds nothing to the year's taxable income or ACA income`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The bonds case: brokerage stocks 50,000 (basis 50,000, so its sale realises no gain); 401k bonds
+    // 20,000. Outflows 4,000; the 4,000 exchange in the 401k is made. Nothing is distributed from a
+    // tax-deferred account (distributions 0, the 401k's withdrawals 0), no gain, no Roth earnings: the
+    // month adds nothing to taxable or ACA income.
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Bonds 20000.0
+    let r = fund fx (monthOf (m 2027 6) 4000.0)
+    near 4000.0 (r.exchanges |> List.sumBy (fun e -> float e.amount))
+    near 0.0 (float r.taxDeferredDistributions)
+    near 0.0 (float r.withdrawnByAccount[idx fx acct401k])
+    near 0.0 (float (r.shortTermGain + r.longTermGain))
+    near 0.0 (float r.rothEarningsWithdrawn)
 
 [<Fact>]
 let ``REQ-MC-10.4 the mirroring exchange leaves the tax-deferred accounts' combined balance unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    // 401k bonds 20,000 and stocks 30,000; Rollover IRA bonds 1,000; together 51,000. After the 4,000
+    // exchange they still hold 51,000.
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Bonds 20000.0
+    put fx acct401k Stocks 30000.0
+    put fx acctRolloverIra Bonds 1000.0
+    let r = fund fx (monthOf (m 2027 6) 4000.0)
+    near 4000.0 (r.exchanges |> List.sumBy (fun e -> float e.amount))
+    near 51000.0 (bal fx acct401k + bal fx acctRolloverIra)
 
 [<Fact>]
 let ``REQ-MC-10.4 when the tax-deferred accounts hold fewer bonds than the brokerage sold, all their bonds are exchanged and the household's stocks fall by the rest`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The brokerage holds only stocks, 50,000; the 401k bonds 1,500 and stocks 30,000. Outflows 4,000:
+    // the brokerage sells 4,000 of stocks; 1,500 of bonds are exchanged for stocks (401k bonds 0). The
+    // household's stocks fall by 4,000 − 1,500 = 2,500: from 80,000 to 77,500.
+    let fx = below ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Bonds 1500.0
+    put fx acct401k Stocks 30000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 0.0 (classIn fx acct401k Bonds)
+    near 77500.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 with the stock index at its Equity Peak, a brokerage stock sale is not mirrored`` () =
-    Assert.Fail "placeholder: not yet written"
+    // At the Peak. Brokerage stocks 50,000; 401k bonds 20,000 and stocks 30,000. Outflows 4,000: the
+    // brokerage sells 4,000 of stocks (46,000); no exchange; the 401k unchanged.
+    let fx = atPeak ()
+    brokerageHolding fx 0.0 0.0 50000.0
+    put fx acct401k Bonds 20000.0
+    put fx acct401k Stocks 30000.0
+    let r = fund fx (monthOf (m 2027 6) 4000.0)
+    near 46000.0 (classIn fx acctBrokerage Stocks)
+    sameInt 0 r.exchanges.Length
+    near 20000.0 (classIn fx acct401k Bonds)
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 10: whether a month is a Forced Equity Sale is judged and recorded by the Retirement Life (REQ-MC-11.1); slice 7 judges none")>]
 let ``REQ-MC-10.4 a brokerage stock sale fully mirrored by an exchange in a month deeper in Drawdown than the configured depth is not a Forced Equity Sale`` () =
     Assert.Fail "placeholder: not yet written"
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 10: whether a month is a Forced Equity Sale is judged and recorded by the Retirement Life (REQ-MC-11.1); slice 7 judges none")>]
 let ``REQ-MC-10.4 a brokerage stock sale only partly mirrored in a month deeper in Drawdown than the configured depth is a Forced Equity Sale`` () =
     Assert.Fail "placeholder: not yet written"
