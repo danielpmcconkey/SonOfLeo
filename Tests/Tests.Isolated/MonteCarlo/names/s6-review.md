@@ -104,3 +104,47 @@ Problem: the design describes the lot ring as "one aggregated long-term fraction
 code uses thirteen, because a Start State line without lots turns long-term up to 13 months after the as-of month.
 The code's comment explains this; the design does not.
 Fix: update §3.4.
+
+## Disposition (fixer, 2026-12-18)
+
+- **CR-1 — fixed.** `InitialState.create` sets the amount owed to the annual employer contribution earned in the year
+  before the as-of year, and its paid month, when that month is on or after the as-of month. Test:
+  `REQ-MC-3.6 the annual employer contribution earned in the year before the as-of year is paid in its configured month
+  of the as-of year when that month is not before the as-of month` (as of 15 Feb, 15 Mar and 15 Apr 2026).
+- **CR-2 — fixed (tests).** Three tests through `WorkingLife.step` with Portfolio Lump Sums in `BrokerageSale.fs`: shares
+  bought in month M short-term in M+11 and long-term in M+12; a Start State line without lots short-term in December
+  2027 and long-term in January 2028; a second sale in a later month starts from the oldest shares the first left. No
+  bug found.
+- **CR-3 — fixed.** The HSA employer amount is indexed once per year (to January 1, or the as-of date in the as-of year:
+  `WorkingLife.hsaEmployerIndex`), so a year's parts are equal. Test with inflation:
+  `REQ-MC-3.7 under the Life's inflation an HSA contribution given as the limit pays the same employer part …`. Spec
+  clarified (REQ-MC-3.7, `spec-edits.md` S6-3).
+- **CR-4 — fixed by narrowing the name.** The recorded state does not carry the configured years before the as-of year
+  (they stay in the configuration). Renamed to `REQ-MC-6.1 the recorded earnings record holds a figure for each completed
+  year from the as-of year, and the candidate month's year's wages paid before its first day`, and it now also asserts
+  that the current year has no figure yet.
+- **CR-5 — fixed (tests).** `REQ-MC-3.6 a working month whose year has no settled deferral limit fails with
+  WorkingLifeRulesValueUnsettled naming the row and the year`; `REQ-MC-6.1 a Projection Life given a Future that ends
+  before the search range's last month fails with WorkingLifeFutureTooShort`.
+- **CR-6 — fixed (test).** `REQ-MC-6.2 a candidate's record holds its available funds, a Roth account counted at its
+  contribution basis while only that is available, its countable wealth, and the Life's cumulative inflation to it`
+  asserts one hand-worked value of each.
+- **CR-7 — fixed by ruling.** Prior-year wages are, in every year, the base salary paid plus the bonus and vesting
+  proceeds, gross (`LifeState.grossWagesSoFar`, replacing `ficaWagesSoFar`, which subtracted payroll HSA contributions);
+  the as-of year keeps the configured base salary in force for the prior year plus its bonus. Test:
+  `REQ-MC-3.6 after the as-of year the Roth catch-up test's prior-year wages are …`. Spec: REQ-MC-3.6 (S6-2).
+- **CR-8 a — kept (already ruled):** no match on the bonus deferral; now in REQ-MC-3.6 (S6-2).
+  **b — kept, flagged:** a catch-up that must be Roth with no Roth account is not made; test `REQ-MC-3.6 when a catch-up
+  must be Roth and the employer plan has no Roth account, no catch-up is made`; REQ-MC-3.6 (S6-2) and `flags.md`.
+  **c — kept by ruling:** a working-life Portfolio Lump Sum sells across the brokerage, least gain first.
+  **d — fixed:** only contributions to the primary Person's own HSA (`InitialState.isPrimarysHsa`) reduce the primary
+  Person's wages; test `REQ-MC-7.10 only contributions to the primary Person's own HSA reduce …`; REQ-MC-7.10 (S6-6).
+- **AR-1 — fixed.** Both comments say what they mean without the REQ id.
+- **AR-2 — fixed.** `Deferrals.sequence` moved to `MonteCarloError.sequenceResults`, next to the error type it is for.
+  App.Utility's helper was left alone (outside this slice's files). `TaxForYear.allOk` is the same fold and could use
+  it; left for its slice to avoid touching another slice's file.
+- **AR-3 — partly fixed.** `LifeState.Layout.positionSlot` renamed `newMoneySlot`; `InitialState.positionSlot` (the
+  per-Run lookup) keeps its name. The `Context` stays in `InitialState`: moving it would touch every slice-6 file for no
+  behaviour, and the ruling asked only for the rename.
+- **AR-4 — fixed.** design.md §3.4 now says thirteen monthly fractions and why.
+- **s6-failures (as-of year allowance) — fixed in Src** (see `s6-failures.md`).

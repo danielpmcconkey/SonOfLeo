@@ -50,3 +50,16 @@ Left as failing placeholders, each failing with a message that points here.
   birthday, "attaining an age is the day before the birthday" (MonteCarloRules.md §8) would make the age
   one higher a year earlier. That row is stated for Social Security, so no name was raised. Flagged for the
   fixer in case it should apply to limits too.
+
+## Build lead's rulings (fixer, 2026-12-18)
+
+- The three names about a Retirement Date after the 1st of a month are **deleted** (unreachable: REQ-MC-12.1 makes
+  every candidate Retirement Date the 1st of a month):
+  `REQ-MC-3.4 a month is a working month exactly when its first day is before the Retirement Date: …`,
+  `REQ-MC-3.4 with a Retirement Date after the 1st of a month, …`,
+  `REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 15 still pays …`.
+- The two REQ-MC-6.1 "search range's last month" names are **deleted** (nothing a Projection Life records can show a
+  step in that month): `REQ-MC-6.1 a Projection Life's first month is the as-of date's month and its last month is the
+  search range's last month`, `REQ-MC-6.1 in a Projection Life salary deferrals are made in every month from the as-of
+  month to the search range's last month, whatever Retirement Date is configured`.
+- The annual employer contribution still owed after the Retirement Date is built in slice 8 (`s6-carried.md`).

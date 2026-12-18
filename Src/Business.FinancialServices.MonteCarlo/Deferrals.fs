@@ -62,17 +62,6 @@ let private value (rules: RulesData) (year: RulesYear) (row: int) : Result<float
 /// A Person's age for a limit: the age reached by December 31 of the year.
 let ageForLimit (birthdate: LocalDate) (year: int) : int = year - birthdate.Year
 
-/// The first error, or every value in order.
-let sequence (results: Result<'a, MonteCarloError> list) : Result<'a list, MonteCarloError> =
-    List.foldBack
-        (fun r acc ->
-            match r, acc with
-            | Ok x, Ok xs -> Ok(x :: xs)
-            | Error e, _ -> Error e
-            | _, Error e -> Error e)
-        results
-        (Ok [])
-
 type YearLimits =
     { electiveDeferral: float<usd>
       catchUp: float<usd>

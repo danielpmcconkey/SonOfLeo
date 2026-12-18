@@ -116,15 +116,19 @@ let salary (annual: float) (effective: LocalDate) (raise: float) : BaseSalary =
       effective = effective
       annualRaise = raise }
 
-let householdOn (asOf: LocalDate) (primaryBirth: LocalDate) (c: Configuration) : HouseholdConfig =
+/// The exemplar household on the as-of date given, its Investment Accounts given.
+let householdWith (investmentAccounts: StartState.InvestmentAccount list) (asOf: LocalDate) (primaryBirth: LocalDate) (c: Configuration) : HouseholdConfig =
     let persons =
         Exemplar.persons
         |> List.map (fun p -> if p.name = Exemplar.primaryName then { p with birthdate = primaryBirth } else p)
     let start =
-        StartState.create asOf persons Exemplar.investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties
+        StartState.create asOf persons investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties
         |> Result.defaultWith (fun ps -> failwith ((toAppError (StartStateInvalid ps)).ToMessage()))
     HouseholdConfig.create start c
     |> Result.defaultWith (fun ps -> failwith ((toAppError (HouseholdConfigurationInvalid ps)).ToMessage()))
+
+let householdOn (asOf: LocalDate) (primaryBirth: LocalDate) (c: Configuration) : HouseholdConfig =
+    householdWith Exemplar.investmentAccounts asOf primaryBirth c
 
 let household (primaryBirth: LocalDate) (c: Configuration) = householdOn Exemplar.asOf primaryBirth c
 
@@ -140,9 +144,9 @@ let flat =
       cash = 0.0
       inflation = 0.0 }
 
-/// A Future from the as-of month with the same rates every month and no income yield.
-let futureOf (rates: Rates) (months: int) : Future =
-    { firstMonth = Month.ofDate Exemplar.asOf
+/// A Future from the month given with the same rates every month and no income yield.
+let futureFrom (first: Month.Month) (rates: Rates) (months: int) : Future =
+    { firstMonth = first
       months = months
       stockTotal = Array.create months rates.stocks
       bondTotal = Array.create months rates.bonds
@@ -150,6 +154,9 @@ let futureOf (rates: Rates) (months: int) : Future =
       inflation = Array.create months rates.inflation
       stockYield = 0.0
       bondYield = 0.0 }
+
+/// A Future from the exemplar's as-of month.
+let futureOf (rates: Rates) (months: int) : Future = futureFrom (Month.ofDate Exemplar.asOf) rates months
 
 type Lived =
     { ctx: Ctx.Context
@@ -160,11 +167,10 @@ type Lived =
 let tablesFor (h: HouseholdConfig) (future: Future) : FutureTables =
     FutureTables.build settings.Value rules.Value (configuration h).economy.inflationAtAsOf future |> orFail
 
-/// The household lived from the as-of month through the given month, the state kept after each month.
-let liveOn (rates: Rates) (h: HouseholdConfig) (through: Month.Month) : Lived =
+/// The household lived on the Future from the as-of month through the given month, the state kept after each month.
+let liveFuture (future: Future) (h: HouseholdConfig) (through: Month.Month) : Lived =
     let ctx = Ctx.prepare h rules.Value settings.Value |> orFail
     let first = firstMonth h
-    let future = futureOf rates (Month.monthsFrom first through + 13)
     let tables = tablesFor h future
     let s = Ctx.create ctx tables.rulesYears[0] |> orFail
     let initial = LS.snapshot s
@@ -179,6 +185,10 @@ let liveOn (rates: Rates) (h: HouseholdConfig) (through: Month.Month) : Lived =
       initial = initial
       steps = go first [] }
 
+/// The household lived from the as-of month through the given month, the state kept after each month.
+let liveOn (rates: Rates) (h: HouseholdConfig) (through: Month.Month) : Lived =
+    liveFuture (futureFrom (firstMonth h) rates (Month.monthsFrom (firstMonth h) through + 13)) h through
+
 let live (h: HouseholdConfig) (through: Month.Month) = liveOn flat h through
 
 let accountIndex (l: Lived) (name: string) : int =
@@ -188,7 +198,7 @@ let stateAfter (l: Lived) (month: Month.Month) : LS.LifeState =
     l.steps |> List.find (fun (w, _) -> w.month = month) |> snd |> LS.ofSnapshot l.ctx.layout
 
 let stateBefore (l: Lived) (month: Month.Month) : LS.LifeState =
-    if month = Month.ofDate Exemplar.asOf then
+    if month = (fst l.steps.Head).month then
         LS.ofSnapshot l.ctx.layout l.initial
     else
         stateAfter l (month |> Month.addMonths -1)
@@ -215,14 +225,6 @@ let private carried10 =
 // =============================================================================
 // When the primary Person works
 // =============================================================================
-
-[<Fact>]
-let ``REQ-MC-3.4 a month is a working month exactly when its first day is before the Retirement Date: with a Retirement Date of the 1st that month is not worked, with any later day in the month it is`` () =
-    Assert.Fail "step 9: unreachable (s6-step9-concerns.md): REQ-MC-12.1 makes every Retirement Date the 1st of a month"
-
-[<Fact>]
-let ``REQ-MC-3.4 with a Retirement Date after the 1st of a month, that month's base salary, deferrals and match are paid in full and the next month's are not`` () =
-    Assert.Fail "step 9: unreachable (s6-step9-concerns.md): REQ-MC-12.1 makes every Retirement Date the 1st of a month"
 
 [<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
 let ``REQ-MC-3.4 no base salary, deferral, match or other monthly contribution is paid in any month that begins on or after the Retirement Date`` () =
@@ -553,8 +555,81 @@ let ``REQ-MC-3.6 in the as-of year the Roth catch-up test's prior-year wages are
     near (140000.0 / 12.0 * 0.2) (added l rothPlan (m 2026 12))
     near 0.0 (added l plan (m 2026 12))
 
+[<Fact>]
+let ``REQ-MC-3.6 after the as-of year the Roth catch-up test's prior-year wages are the base salary, bonus and vesting proceeds paid in that year, gross: vesting proceeds count and HSA contributions do not reduce them`` () =
+    // Exemplar primary (52 in 2027: limit 25,500 + 8,500), pre-tax 30%. 2027's threshold is 155,000.
+    // (1) Base salary 140,000 from 1 Jan 2026 and a grant of 30,000 vesting 20 Dec 2026: 2026 wages
+    //     170,000 > 155,000. 3,500 a month: January to July 24,500, so August's 3,500 is 1,000
+    //     pre-tax and 2,500 catch-up, Roth. Without the grant (140,000) August's 3,500 stays pre-tax.
+    // (2) Base salary 160,000 from 1 Jan 2026 and the HSA at the 2026 family limit, 8,750, paid from
+    //     pay: 2026 wages 160,000 > 155,000 (less the HSA, 151,250, they would not be). 4,000 a month:
+    //     January to June 24,000, so July's 4,000 is 1,500 pre-tax and 2,500 Roth.
+    let withSalary (annualPay: float) (c: Configuration) =
+        c
+        |> withEmployment (fun e -> { e with baseSalary = salary annualPay (LocalDate(2026, 1, 1)) 0.0 })
+        |> withPlan (fun p -> { p with pretaxDeferralPercent = 0.3 })
+    let vestingGrant =
+        { grantDate = LocalDate(2024, 3, 15)
+          valueOnAsOf = 30000.0<usd>
+          vestingDate = LocalDate(2026, 12, 20) }
+    let vesting =
+        quiet ()
+        |> withSalary 140000.0
+        |> withEmployment (fun e -> { e with grants = Some { outstanding = [ vestingGrant ]; annual = None } })
+    let l = live (household exemplarPrimaryBirth vesting) (m 2027 8)
+    near 1000.0 (added l plan (m 2027 8))
+    near 2500.0 (added l rothPlan (m 2027 8))
+    let noGrant = live (household exemplarPrimaryBirth (quiet () |> withSalary 140000.0)) (m 2027 8)
+    near 3500.0 (added noGrant plan (m 2027 8))
+    near 0.0 (added noGrant rothPlan (m 2027 8))
+    let withHsa =
+        quiet ()
+        |> withSalary 160000.0
+        |> withAccount hsa (fun a -> { a with hsaContribution = Some(LimitLessEmployer 0.0<usdToday>) })
+        |> fun c -> { c with healthcare = { c.healthcare with hsaCoverage = Family } }
+    let h = live (household exemplarPrimaryBirth withHsa) (m 2027 7)
+    near 1500.0 (added h plan (m 2027 7))
+    near 2500.0 (added h rothPlan (m 2027 7))
+
+[<Fact>]
+let ``REQ-MC-3.6 when a catch-up must be Roth and the employer plan has no Roth account, no catch-up is made`` () =
+    // As the prior-year-wages test above (52 in 2027, base salary 240,000, 2026 wages over 155,000,
+    // pre-tax 50% = 10,000 a month) with no Roth account named: January and February 20,000, March
+    // 5,500 to the base limit 25,500, April nothing (with the catch-up, 34,000, April would defer 4,000).
+    let c =
+        quiet ()
+        |> withEmployment (fun e -> { e with baseSalary = salary 240000.0 (LocalDate(2026, 1, 1)) 0.0 })
+        |> withPlan (fun p -> { p with pretaxDeferralPercent = 0.5; rothAccount = None })
+    let l = live (household exemplarPrimaryBirth c) (m 2027 4)
+    near 10000.0 (added l plan (m 2027 2))
+    near 5500.0 (added l plan (m 2027 3))
+    near 0.0 (added l plan (m 2027 4))
+    for month in [ m 2027 1; m 2027 2; m 2027 3; m 2027 4 ] do
+        near 0.0 (added l rothPlan month)
+
+[<Fact>]
+let ``REQ-MC-3.6 a working month whose year has no settled deferral limit fails with WorkingLifeRulesValueUnsettled naming the row and the year`` () =
+    // The 2027 elective deferral limit blanked out of the Future's rules values: December 2026 steps,
+    // January 2027 fails naming limits.electiveDeferral and 2027.
+    let h = household young (quiet ())
+    let ctx = Ctx.prepare h rules.Value settings.Value |> orFail
+    let future = futureOf flat 30
+    let tables = tablesFor h future
+    let row = rules.Value |> RulesData.indexOf "limits.electiveDeferral" |> orFail
+    let blank (y: RulesYear) =
+        if y.year = 2027 then { y with values = y.values |> Array.mapi (fun i v -> if i = row then nan else v) } else y
+    let unsettled = { tables with rulesYears = tables.rulesYears |> Array.map blank }
+    let s = Ctx.create ctx unsettled.rulesYears[0] |> orFail
+    WorkingLife.step ctx future unsettled (m 2026 12) s |> orFail |> ignore
+    match WorkingLife.step ctx future unsettled (m 2027 1) s with
+    | Error(WorkingLifeRulesValueUnsettled(rowId, year)) ->
+        isTrue $"row {rowId}" (rowId = "limits.electiveDeferral")
+        sameInt 2027 year
+    | Error e -> failwith $"another error: {(toAppError e).ToMessage()}"
+    | Ok _ -> failwith "January 2027 stepped"
+
 // The annual employer contribution alone, its bands given; serviceStart edited per test.
-let private annual (bands: AgePlusServiceBand list) (payCap: float) (serviceStart: LocalDate) (pay: BaseSalary) =
+let private annualOn (asOf: LocalDate) (bands: AgePlusServiceBand list) (payCap: float) (serviceStart: LocalDate) (pay: BaseSalary) =
     quiet ()
     |> withEmployment (fun e -> { e with baseSalary = pay; serviceStart = serviceStart })
     |> withPlan (fun p ->
@@ -564,7 +639,9 @@ let private annual (bands: AgePlusServiceBand list) (payCap: float) (serviceStar
                     { payCap = payCap * 1.0<usd>
                       paidMonth = 3
                       bands = bands } })
-    |> household exemplarPrimaryBirth
+    |> householdOn asOf exemplarPrimaryBirth
+
+let private annual = annualOn Exemplar.asOf
 
 let private band (atLeast: float) (percent: float) =
     { agePlusServiceAtLeast = atLeast
@@ -624,6 +701,24 @@ let ``REQ-MC-3.6 age and years of service count completed whole years on January
     near 6000.0 (added first plan (m 2028 3))
     near 3600.0 (added second plan (m 2028 3))
 
+[<Fact>]
+let ``REQ-MC-3.6 the annual employer contribution earned in the year before the as-of year is paid in its configured month of the as-of year when that month is not before the as-of month`` () =
+    // One band, 4%, paid in March. Base salary 120,000 from 1 Jan 2025, raised 5% to 126,000 in 2026.
+    // 2025's 4% × 120,000 = 4,800 is owed in March 2026.
+    // As of 15 Feb 2026: February adds nothing to the 401k, March 4,800.
+    // As of 15 Mar 2026 (the as-of month is simulated whole): March 4,800.
+    // As of 15 Apr 2026 (paid before the as-of date): nothing from April 2026 to February 2027, and
+    // March 2027 pays 2026's 4% × 126,000 = 5,040.
+    let on (asOf: LocalDate) = annualOn asOf [ band 0.0 0.04 ] 1000000.0 (LocalDate(2012, 8, 1)) (salary 120000.0 (LocalDate(2025, 1, 1)) 0.05)
+    let february = live (on (LocalDate(2026, 2, 15))) (m 2026 3)
+    near 0.0 (added february plan (m 2026 2))
+    near 4800.0 (added february plan (m 2026 3))
+    let march = live (on (LocalDate(2026, 3, 15))) (m 2026 3)
+    near 4800.0 (added march plan (m 2026 3))
+    let april = live (on (LocalDate(2026, 4, 15))) (m 2027 3)
+    for (w, _) in april.steps do
+        near (if w.month = m 2027 3 then 5040.0 else 0.0) (added april plan w.month)
+
 [<Fact(Skip = "carried to slice 10: the payment after the Retirement Date is the Retirement Life's (Life.runRetirement); the Projection Life only carries the amount owed into the state at the candidate")>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of January 1 still pays the annual contribution for the year before, in that year's configured month after the Retirement Date`` () =
     Assert.Fail carried10
@@ -631,10 +726,6 @@ let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of January 1 still pays the annual
 [<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 1 pays no annual contribution for that year`` () =
     Assert.Fail carried10
-
-[<Fact>]
-let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 15 still pays that year's annual contribution in the next year's configured month`` () =
-    Assert.Fail "step 9: unreachable (s6-step9-concerns.md): REQ-MC-12.1 makes every Retirement Date the 1st of a month"
 
 // =============================================================================
 // Other contributions
@@ -728,6 +819,19 @@ let ``REQ-MC-3.7 REQ-MC-6.5 an HSA holder who turns 55 in the year has the HSA c
     let fiftyFour = live (hsaCase Family 0.0 (LocalDate(1973, 1, 10))) (m 2027 1)
     near (10000.0 / 12.0) (added fiftyFive hsa (m 2027 1))
     near 750.0 (added fiftyFour hsa (m 2027 1))
+
+[<Fact>]
+let ``REQ-MC-3.7 under the Life's inflation an HSA contribution given as the limit pays the same employer part and the same rest in every month of a year, the employer amount indexed to January 1 of the year`` () =
+    // Family; employer 1,200 today; inflation 0.5% a month from the as-of month. 2027's employer
+    // amount is 1,200 × 1.005 (December 2026 to January 2027) = 1,206: 100.50 a month, and the rest
+    // (9,000 − 1,206) / 12 = 649.50 a month, in every month of 2027. The as-of year's employer amount
+    // is the configured 1,200 (as-of date dollars): December 2026 pays 100 and (8,750 − 1,200) / 12.
+    let l = liveOn inflating (hsaCase Family 1200.0 exemplarPrimaryBirth) (m 2027 12)
+    near 100.0 (float (worked l (m 2026 12)).hsaEmployer)
+    near (7550.0 / 12.0) (float (worked l (m 2026 12)).hsaEmployee)
+    for month in monthsOf 2027 do
+        near 100.5 (float (worked l month).hsaEmployer)
+        near 649.5 (float (worked l month).hsaEmployee)
 
 // =============================================================================
 // The bonus
@@ -1038,3 +1142,26 @@ let ``REQ-MC-3.11 new money in the brokerage buys exactly one holding per asset 
     near 450.0 (basisGained (one Stocks).Head)
     near 50.0 (gained (one Bonds).Head)
     near 50.0 (basisGained (one Bonds).Head)
+
+// =============================================================================
+// Wages
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-7.10 only contributions to the primary Person's own HSA reduce the primary Person's wages: contributions to an HSA the spouse holds do not`` () =
+    // 500 a month, fixed nominal, to the HSA. Base salary 10,000 a month. 2027's wages after March:
+    // 30,000 less the 1,500 paid into the primary Person's HSA, 28,500; with the HSA held by the
+    // spouse, 30,000.
+    let c =
+        quiet ()
+        |> withAccount hsa (fun a ->
+            { a with monthlyContribution = Some { amountToday = 500.0<usdToday>; indexation = FixedNominal } })
+    let spouseHolds =
+        Exemplar.investmentAccounts
+        |> List.map (fun a -> if a.accountName = hsa then { a with owners = [ Exemplar.spouseName ] } else a)
+    let primarys = live (household young c) (m 2027 3)
+    let spouses = live (householdWith spouseHolds Exemplar.asOf young c) (m 2027 3)
+    near 1500.0 (added primarys hsa (m 2027 1) + added primarys hsa (m 2027 2) + added primarys hsa (m 2027 3))
+    near 1500.0 (added spouses hsa (m 2027 1) + added spouses hsa (m 2027 2) + added spouses hsa (m 2027 3))
+    near 28500.0 (float (LS.wagesSoFar (stateAfter primarys (m 2027 3))))
+    near 30000.0 (float (LS.wagesSoFar (stateAfter spouses (m 2027 3))))

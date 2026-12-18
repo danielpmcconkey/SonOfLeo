@@ -14,6 +14,12 @@ writer un-skips it and writes it.
 | `REQ-MC-3.9 a grant whose vesting month begins on the Retirement Date is forfeited and pays nothing` | WorkingLife.fs | 10 | The Projection Life works in every month, so its grants all vest. The Retirement Life starts from a state that still holds the grant (REQ-MC-6.2) and must forfeit it. |
 | `REQ-MC-3.9 every grant outstanding at the Retirement Date whose vesting month begins on or after it is forfeited, including grants vesting years later` | WorkingLife.fs | 10 | Same. |
 
+Carried with no name of its own (build lead's ruling, 2026-12-18):
+
+| Behaviour | Where it is held | Slice | Why |
+|---|---|---|---|
+| The annual employer contribution still owed at the Retirement Date (earned by working in December of the year before, `LifeState.employerContributionOwed` and its paid month) is paid into the employer plan in the configured month of the next year, after the Retirement Date. | `LifeState`, set by `WorkingLife.closeYear` and `InitialState.create` | 8 | The Retirement Life's monthly step first runs in slice 8; nothing after the Retirement Date reads the amount owed yet. The two REQ-MC-3.6 names above that depend on it stay carried to slice 10. |
+
 The positive halves of these boundaries are written in this slice, through the state the Projection Life
 records at the Retirement Date: a lump contribution, a bonus or a vesting in the month before it.
 

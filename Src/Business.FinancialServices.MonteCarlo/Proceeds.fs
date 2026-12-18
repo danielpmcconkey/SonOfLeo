@@ -19,6 +19,6 @@ let netAfterAllowance (takeHomeRate: float) (allowanceLeft: float<usd>) (gross: 
       allowanceLeft = max 0.0<usd> allowanceLeft - kept }
 
 /// The year's spending allowance in nominal dollars: today's amount grown by the Life's inflation from the as-of date
-/// to the year's start (none for the as-of year).
+/// to January 1 of the year (for the as-of year, the as-of rate discounted back from the as-of date).
 let allowanceForYear (allowanceToday: float<usdToday>) (inflationToYear: float<usd/usdToday>) : float<usd> =
     allowanceToday * inflationToYear

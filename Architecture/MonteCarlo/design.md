@@ -529,10 +529,13 @@ If profiling ever shows allocation does not matter, a fresh instance per Life is
 The fields:
 
 - per holding slot: `value`, `costBasis`, and for brokerage slots a lot ring: one aggregated
-  long-term fraction plus twelve monthly fractions (shares acquired in each of the last twelve
-  months). Fractions of the slot's shares; a sale consumes them oldest first (REQ-MC-2.9). Lots
-  older than twelve months merge into the long-term fraction (they are taxed alike), so a slot never
-  needs more than thirteen;
+  long-term fraction plus thirteen monthly fractions, keyed by the month from which their shares are
+  long-term. Fractions of the slot's shares; a sale consumes them oldest first (REQ-MC-2.9). Lots
+  merge into the long-term fraction in the month they turn long-term (they are taxed alike). Shares
+  bought in a month turn long-term twelve months later, which twelve entries would hold; the
+  thirteenth is for a Start State line reported without lots, taken as bought on the as-of date: when
+  that date is after the 1st, its shares turn long-term in the first month that begins on or after
+  the date a year on, thirteen months after the as-of month (slice 6 review AR-4, 2026-12-18);
 - household cash;
 - per Roth IRA group: contribution basis, conversions (year, remaining taxable amount); Roth
   employer plan basis;

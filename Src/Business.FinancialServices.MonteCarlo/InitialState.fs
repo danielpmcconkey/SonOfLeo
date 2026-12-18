@@ -88,7 +88,7 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
               targetMix = mixes
               positionSlots =
                 tables.accounts
-                |> Array.map (fun e -> AssetClass.all |> List.map (Layout.positionSlot tables e.index) |> Array.ofList)
+                |> Array.map (fun e -> AssetClass.all |> List.map (Layout.newMoneySlot tables e.index) |> Array.ofList)
               contributions =
                 accounts household
                 |> List.choose (fun a ->
@@ -143,18 +143,29 @@ let private placeHoldings (ctx: Context) (state: LifeState) =
             setSlotValue slot.index value state
         | NewMoney -> ()
 
-/// The HSA's employee and employer parts for a month under the limit-less-employer contribution.
+/// Consumer prices at the start of a month before the as-of month, relative to the as-of month's start: the as-of
+/// inflation rate, discounted back month by month.
+let pricesBeforeAsOf (ctx: Context) (monthsBack: int) : float<usd/usdToday> =
+    let monthly = DeterministicMath.twelfthRoot (1.0 + (configuration ctx.household).economy.inflationAtAsOf)
+    1.0 / DeterministicMath.intPow monthly monthsBack * 1.0<usd/usdToday>
+
+/// The HSA's employee and employer parts for a month under the limit-less-employer contribution. The employer's
+/// annual amount is indexed once for the year (yearIndex), so every month of a year pays the same parts.
 let hsaForMonth
     (ctx: Context)
     (rulesYear: RulesYear)
     (holder: PersonRole option)
     (employerAnnualToday: float<usdToday>)
-    (inflation: float<usd/usdToday>)
+    (yearIndex: float<usd/usdToday>)
     : Result<Deferrals.HsaMonth, MonteCarloError> =
     let birthdate = ctx.household |> person (holder |> Option.defaultValue Primary) |> _.birthdate
     let coverage = (configuration ctx.household).healthcare.hsaCoverage
     Deferrals.hsaLimitFor ctx.limitRows ctx.rules coverage birthdate rulesYear
-    |> Result.map (fun limit -> Deferrals.hsaForMonth limit (employerAnnualToday * inflation))
+    |> Result.map (fun limit -> Deferrals.hsaForMonth limit (employerAnnualToday * yearIndex))
+
+/// Whether an account's contributions are the primary Person's own HSA contributions, which reduce their wages.
+let isPrimarysHsa (ctx: Context) (a: AccountContributions) : bool =
+    ctx.runTables.accounts[a.account].kind = Hsa && a.holder = Some Primary
 
 // The as-of year before the as-of month, as if paid at the configured salary and bonus: only the accumulators move.
 let private accumulateBeforeAsOf (ctx: Context) (asOfRules: RulesYear) (state: LifeState) : Result<unit, MonteCarloError> =
@@ -168,15 +179,15 @@ let private accumulateBeforeAsOf (ctx: Context) (asOfRules: RulesYear) (state: L
         + (e.bonus |> Option.map (fun b -> Schedules.bonusForYear e.baseSalary b (year - 1)) |> Option.defaultValue 0.0<usd>)
     resetAccumulators year state
     setPriorYearWages priorYearWages state
+    let primarysHsas = ctx.contributions |> List.filter (isPrimarysHsa ctx)
     let hsaAccounts =
-        ctx.contributions
+        primarysHsas
         |> List.choose (fun a ->
             match a.configuration.hsaContribution with
             | Some(LimitLessEmployer employer) -> Some(a.holder, employer)
             | None -> None)
     let hsaMonthly =
-        ctx.contributions
-        |> List.filter (fun a -> ctx.runTables.accounts[a.account].kind = Hsa)
+        primarysHsas
         |> List.choose _.configuration.monthlyContribution
         |> List.sumBy (fun m -> today m.amountToday)
     let rec months (m: int) (allowanceLeft: float<usd>) =
@@ -200,20 +211,34 @@ let private accumulateBeforeAsOf (ctx: Context) (asOfRules: RulesYear) (state: L
                 let! hsa =
                     hsaAccounts
                     |> List.map (fun (holder, employer) -> hsaForMonth ctx asOfRules holder employer 1.0<usd/usdToday>)
-                    |> Deferrals.sequence
+                    |> sequenceResults
                 addHsaEmployeeContributions (hsaMonthly + (hsa |> List.sumBy _.employee)) state
                 let proceeds = Proceeds.netAfterAllowance e.takeHomeRate allowanceLeft bonus (d.bonusPretax + d.bonusRoth)
                 addNetProceeds proceeds.net state
                 addAllowanceKept proceeds.keptBack state
                 return! months (m + 1) proceeds.allowanceLeft
             }
-    months 1 (Proceeds.allowanceForYear e.spendingAllowanceToday 1.0<usd/usdToday>)
+    months 1 (Proceeds.allowanceForYear e.spendingAllowanceToday (pricesBeforeAsOf ctx (Month.monthOfYear asOfMonth - 1)))
 
 /// The Life's state at the start of the as-of month: the Start State's holdings, household cash and Roth bases, the
-/// outstanding grants, and the as-of year's working-life accumulators. asOfRules is the as-of year's rules values.
+/// outstanding grants, the annual employer contribution earned in the year before the as-of year when its paid month
+/// is not yet past, and the as-of year's working-life accumulators. asOfRules is the as-of year's rules values.
 let create (ctx: Context) (asOfRules: RulesYear) : Result<LifeState, MonteCarloError> =
     let state = LifeState.create ctx.layout
     let c = configuration ctx.household
+    let asOfMonth = firstMonth ctx.household
+    let priorYear = Month.year asOfMonth - 1
+    match c.employment.employerPlan.annualEmployerContribution with
+    | Some a when AnnualEmployerContribution.paidMonth a priorYear >= asOfMonth ->
+        let amount =
+            AnnualEmployerContribution.forYear
+                a
+                (primary ctx.household).birthdate
+                c.employment.serviceStart
+                (Schedules.baseSalaryForYear c.employment.baseSalary priorYear)
+                priorYear
+        setEmployerContributionOwed amount (AnnualEmployerContribution.paidMonth a priorYear) state
+    | _ -> ()
     setLotsMergedThrough (firstMonth ctx.household) state
     placeHoldings ctx state
     setHouseholdCash (today (householdCashAtStart ctx.household)) state

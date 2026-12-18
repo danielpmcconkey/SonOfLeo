@@ -231,7 +231,8 @@ use. The real configuration is never available to the build. (2026-12-17)
   Retirement Date. Salary, contributions, bonuses and grants stop at the Retirement Date, except
   the annual employer contribution earned by working in December (REQ-MC-3.6). (2026-12-14)
 - **REQ-MC-3.5** Base salary is an annual amount with its effective date and an annual raise,
-  applied each January after it. It is paid in twelve equal monthly parts.
+  applied each January after it. It is paid in twelve equal monthly parts. Before its effective
+  date, base salary is the configured amount: no raise is applied backwards. (2026-12-18)
 - **REQ-MC-3.6** The configuration names the primary Person's employer plan and whether it permits
   partial withdrawals after separation. Contributions to it are: employee deferrals as
   percentages of base salary, pre-tax and Roth; a bonus deferral percentage (default zero),
@@ -246,12 +247,23 @@ use. The real configuration is never available to the build. (2026-12-17)
   pre-tax before Roth; a bonus deferral counts when the bonus is paid. The match is computed on
   the deferrals actually made. A catch-up contribution (the part of the limit the rules data
   allows for age) is Roth when the Person's prior-year wages exceed the rules data's Roth
-  catch-up wage threshold. (2026-12-17)
+  catch-up wage threshold. (2026-12-17) Roth deferrals go to the Roth employer plan the
+  configuration names and add to its contribution basis. The match schedule is steps: a deferral
+  percentage earns the employer percentage of the highest schedule point at or below it; the bonus
+  deferral earns no match. An age-plus-service band includes its lower bound and excludes its
+  upper bound; age and service count completed whole years on January 1. In the bonus month the
+  month's salary deferrals count against the limit before the bonus deferral. Prior-year wages for
+  the Roth catch-up test are the base salary paid in that year plus that year's bonus and vesting
+  proceeds, gross; for the year before the as-of year, the configured base salary in force for that
+  year plus that year's bonus. A catch-up that must be Roth when the employer plan has no Roth
+  account is not made. (2026-12-18)
 - **REQ-MC-3.7** Other contributions are given per account as a monthly amount with an indexation
   (fixed nominal, or consumer prices), and as dated lump contributions. An HSA's contribution may
   instead be given as the rules data's annual limit for the household's coverage and the account
   holder's age, less a configured annual employer amount, the employer amount and the rest each
-  paid in twelve equal monthly parts.
+  paid in twelve equal monthly parts. The employer amount is in today's dollars, indexed by
+  consumer prices to January 1 of each year after the as-of year (the as-of year's is the configured
+  amount), and fixed within the year. (2026-12-18)
 - **REQ-MC-3.8** The bonus is a percentage of the previous calendar year's base salary, paid in the
   configured month of each year in which the primary Person works in that month.
 - **REQ-MC-3.9** A stock grant has a grant date, a value at grant, and a vesting date; it is cashed
@@ -268,7 +280,9 @@ use. The real configuration is never available to the build. (2026-12-17)
   prices) is kept back from the year's net proceeds in the order they arrive; the rest is
   contributed to the brokerage in the month received. A year's proceeds below the allowance
   contribute nothing. The take-home rate is net of the household's final tax on the proceeds, not of
-  withholding. (2026-12-17)
+  withholding. (2026-12-17) The allowance is indexed to January 1 of each year by consumer prices from
+  the as-of date; for the as-of year, by the as-of inflation rate back from the as-of date. Proceeds
+  paid in the as-of year before the as-of date count against that year's allowance. (2026-12-18)
 - **REQ-MC-3.11** New money while working buys each account's configured target mix. No holding is
   sold to rebalance while working. (2026-12-14) New money in the brokerage buys a holding per asset
   class. (2026-12-18)
@@ -491,7 +505,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-6.1** A Projection Life steps month by month from the as-of date's month to the end of
   the search range, the primary Person working in every month. At the first of each candidate
   month it records its state: every holding with its cost basis, cash, each Roth account's
-  contribution basis, outstanding grants, and the Social Security earnings record to date.
+  contribution basis, outstanding grants, and the Social Security earnings record to date: every
+  completed year and the current year's wages so far. The as-of month is simulated whole.
+  (2026-12-18)
 - **REQ-MC-6.2** A Retirement Life for Future *n*, Retirement Date *m* and a tested pair (an
   available amount and a locked amount, in today's dollars) starts from the state of Projection
   Life *n* at *m*. Each available holding is multiplied by one factor, so that available funds
@@ -610,7 +626,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     instalments with a December true-up approximate that; moving the remainder to April would carry
     a tax debt into the next year's plan for a few months' difference in timing. (2026-12-14)
 - **REQ-MC-7.10** In the Retirement Date's calendar year, the primary Person's wages before the
-  Retirement Date — base salary less employee pre-tax plan and HSA contributions, plus the bonus
+  Retirement Date — base salary less employee pre-tax plan contributions and contributions to the
+  primary Person's own HSA, plus the bonus
   and vesting proceeds paid in the year, gross — count in the year's income for tax, ACA income
   and Medicare income, together with the investment income from the Retirement Date on. The tax the Life pays
   for that year is the year's whole tax less the tax on those wages alone, which is taken as

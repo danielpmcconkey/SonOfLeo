@@ -122,7 +122,7 @@ module Layout =
           size = next }
 
     /// The slot of the account's position in an asset class: in the brokerage its new-money holding.
-    let positionSlot (tables: RunTables) (account: int) (assetClass: AssetClass) : int =
+    let newMoneySlot (tables: RunTables) (account: int) (assetClass: AssetClass) : int =
         tables.slots
         |> Array.find (fun s ->
             s.account = account
@@ -246,6 +246,7 @@ let addRothDeferrals = addField _.rothDeferrals
 // Employee contributions counted against the year's deferral limit.
 let employeeContributions = field _.employeeContributions
 let setEmployeeContributions = setField _.employeeContributions
+// Employee contributions to the primary Person's own HSA.
 let hsaEmployeeContributions = field _.hsaEmployeeContributions
 let addHsaEmployeeContributions = addField _.hsaEmployeeContributions
 let netProceeds = field _.netProceeds
@@ -265,14 +266,14 @@ let setEmployerContributionOwed (amount: float<usd>) (paidMonth: Month.Month) (s
     s.values[s.layout.employerContributionOwed] <- float amount
     s.values[s.layout.employerContributionPaidMonth] <- float (Month.index paidMonth)
 
-/// The year's wages as REQ-MC-7.10 counts them: base salary less employee pre-tax plan and HSA contributions, plus
-/// the bonus and vesting proceeds, gross.
+/// The year's wages as the Retirement Date's year counts them for tax: base salary less the primary Person's employee
+/// pre-tax plan contributions and contributions to their own HSA, plus the bonus and vesting proceeds, gross.
 let wagesSoFar (s: LifeState) : float<usd> =
     baseSalaryPaid s - pretaxDeferrals s - hsaEmployeeContributions s + bonusPaid s + vestingPaid s
 
-/// The year's Social Security (FICA) wages: gross pay, pre-tax plan deferrals included, payroll HSA contributions not.
-let ficaWagesSoFar (s: LifeState) : float<usd> =
-    baseSalaryPaid s + bonusPaid s + vestingPaid s - hsaEmployeeContributions s
+/// The year's gross wages, the next year's prior-year wages for the Roth catch-up test: the base salary, bonus and
+/// vesting proceeds paid, nothing deducted.
+let grossWagesSoFar (s: LifeState) : float<usd> = baseSalaryPaid s + bonusPaid s + vestingPaid s
 
 let resetAccumulators (year: int) (s: LifeState) : unit =
     setAccumulatorYear year s

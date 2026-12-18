@@ -58,14 +58,6 @@ let private tenPercent () = quiet () |> withPlan (fun p -> { p with pretaxDeferr
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-6.1 a Projection Life's first month is the as-of date's month and its last month is the search range's last month`` () =
-    Assert.Fail "step 9: aimed wrong (s6-step9-concerns.md): nothing a Projection Life records can show a step in the search range's last month"
-
-[<Fact>]
-let ``REQ-MC-6.1 in a Projection Life salary deferrals are made in every month from the as-of month to the search range's last month, whatever Retirement Date is configured`` () =
-    Assert.Fail "step 9: aimed wrong (s6-step9-concerns.md): nothing a Projection Life records can show a step in the search range's last month"
-
-[<Fact>]
 let ``REQ-MC-6.1 the as-of month is simulated whole: its full month's salary deferrals and return are applied whatever the as-of day`` () =
     // As of 15 Dec 2026. Stocks +1% in December; 10% of 10,000 deferred, bought 80/20 after growth.
     // The 401k recorded at 1 Jan 2027: 400,000 × 1.01 + 100,000 + 1,000 = 505,000.
@@ -183,16 +175,53 @@ let ``REQ-MC-6.1 the recorded outstanding grants are exactly those granted befor
     near 40000.0 april[1]
 
 [<Fact>]
-let ``REQ-MC-6.1 the recorded earnings record is the configured record followed by a figure for each completed year from the as-of year, and the candidate month's year's wages paid before its first day`` () =
+let ``REQ-MC-6.1 the recorded earnings record holds a figure for each completed year from the as-of year, and the candidate month's year's wages paid before its first day`` () =
     // Future earnings at the wage base: 2026's 184,500 and 2027's 192,300 (MonteCarloRules.md §8.3),
-    // recorded by 1 Apr 2028; and 2028's wages before 1 April: 3 × 10,000 less the 10% pre-tax
-    // deferral, 27,000 (REQ-MC-7.10's wages). The configured years before the as-of year stay the
-    // configuration's.
+    // recorded by 1 Apr 2028, and no figure yet for 2028, which is not completed; 2028's wages
+    // before 1 April: 3 × 10,000 less the 10% pre-tax deferral, 27,000 (REQ-MC-7.10's wages). The
+    // years before the as-of year are the configuration's and are not part of the recorded state.
     let p = project flat (m 2027 1) (m 2028 6) (tenPercent ())
     let s = recordedAt p (m 2028 4)
     near 184500.0 (float (LS.earnings 2026 s))
     near 192300.0 (float (LS.earnings 2027 s))
+    near 0.0 (float (LS.earnings 2028 s))
     near 27000.0 (float (LS.wagesSoFar s))
+
+[<Fact>]
+let ``REQ-MC-6.2 a candidate's record holds its available funds, a Roth account counted at its contribution basis while only that is available, its countable wealth, and the Life's cumulative inflation to it`` () =
+    // Quiet, inflation 0.5% a month and no other movement; a young primary Person (born 1990) and the
+    // spouse (born 1978) both under 59½. At 1 Mar 2027: available funds are household cash 57,700, the
+    // brokerage 370,000, and the contribution bases of the Roth IRA (45,000 of its 90,000) and of the
+    // Roth 401k (38,000 of 50,000, judged as the Roth IRA it is rolled into): 510,700; the 401k, IRAs
+    // and spouse's Roth IRA (no basis) add nothing. Countable wealth is every holding but the HSA's
+    // 25,000, plus cash: 1,295,000 − 25,000 + 57,700 = 1,327,700. Cumulative inflation from December
+    // 2026 to March 2027: 1.005³ = 1.015075125.
+    let p = project { flat with inflation = 0.005 } (m 2027 1) (m 2027 6) (quiet ())
+    let k = Month.monthsFrom p.output.record.firstCandidate (m 2027 3)
+    near 510700.0 (float p.output.record.availableFunds[k])
+    near 1327700.0 (float p.output.record.countableWealth[k])
+    near 1.015075125 p.output.record.cumulativeInflation[k]
+
+[<Fact>]
+let ``REQ-MC-6.1 a Projection Life given a Future that ends before the search range's last month fails with WorkingLifeFutureTooShort`` () =
+    // Search range January to June 2027 from the as-of month December 2026: six months of Future are
+    // needed (December to May); five are given.
+    let h =
+        household
+            young
+            { quiet () with
+                test =
+                    { (quiet ()).test with
+                        searchStart = Some(m 2027 1)
+                        searchEnd = m 2027 6 } }
+    let ctx = Ctx.prepare h rules.Value settings.Value |> orFail
+    let tables = tablesFor h (futureOf flat 6)
+    match ProjectionLife.run ctx (futureOf flat 5) tables 0 with
+    | Error(MonteCarloError.WorkingLifeFutureTooShort(from, through, _)) ->
+        isTrue $"from {from}" (from = Month.toString (m 2026 12))
+        isTrue $"through {through}" (through = Month.toString (m 2027 5))
+    | Error e -> failwith $"another error: {(MonteCarloError.toAppError e).ToMessage()}"
+    | Ok _ -> failwith "the Projection Life ran"
 
 // =============================================================================
 // What working life does not model

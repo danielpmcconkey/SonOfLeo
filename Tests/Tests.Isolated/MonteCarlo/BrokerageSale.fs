@@ -3,6 +3,7 @@ module Tests.Isolated.MonteCarlo.BrokerageSale
 open Xunit
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarlo.AssetClassMapping
 open Business.FinancialServices.MonteCarlo.HouseholdConfig
 open Business.FinancialServices.MonteCarlo.RunTables
@@ -163,3 +164,105 @@ let ``REQ-MC-2.9 the same holding is sold first in a year of high other income a
             $"pay {pay}: sold slot {slots[sold.holding]}"
             (l.ctx.runTables.slots[slots[sold.holding]].source = StartLine("Example Individual Brokerage", "Example Aggregate Bond Fund"))
         near 20000.0 (float sold.proceeds)
+
+// =============================================================================
+// Holding period through working months
+// =============================================================================
+
+// Quiet, with Portfolio Lump Sums (today's dollars, no inflation, so nominal) sold from the brokerage,
+// least gain first, and the brokerage's lump contributions given. New money in the brokerage buys
+// 90% stocks and 10% bonds.
+let private brokerageLife (future: Future) (contributions: (Month.Month * float) list) (sales: (Month.Month * float) list) (through: Month.Month) =
+    let c =
+        { quiet () with
+            lumpSums =
+                sales
+                |> List.map (fun (month, amount) ->
+                    { name = $"Invented sale {Month.toString month}"
+                      amountToday = amount * 1.0<usdToday>
+                      month = month
+                      funding = Portfolio }) }
+        |> withAccount brokerage (fun a ->
+            { a with
+                lumpContributions = contributions |> List.map (fun (month, amount) -> { month = month; amount = amount * 1.0<usd> }) })
+    liveFuture future (household young c) through
+
+let private saleIn (l: Lived) (month: Month.Month) : Sale =
+    (worked l month).lumpSumSale |> Option.defaultWith (fun () -> failwith $"no sale in {Month.toString month}")
+
+let private soldSource (l: Lived) (sale: Sale) : SlotSource * AssetClass =
+    let slot = l.ctx.layout.accountSlots[accountIndex l brokerage][sale.sales.Head.holding]
+    l.ctx.runTables.slots[slot].source, l.ctx.runTables.slots[slot].assetClass
+
+// Stocks fall 1% a month from the month given (its index from December 2026); everything else flat.
+let private stocksFallingFrom (first: int) (months: int) : Future =
+    { futureOf flat months with stockTotal = Array.init months (fun i -> if i < first then 0.0 else -0.01) }
+
+let private fallen (start: float) (months: int) = List.fold (fun v _ -> v * 0.99) start [ 1..months ]
+
+[<Fact>]
+let ``REQ-MC-2.9 brokerage shares bought in a working month are short-term in a sale eleven months later and long-term in a sale twelve months later`` () =
+    // 10,000 contributed to the brokerage in January 2027 buys 9,000 of a new stock holding; stocks fall
+    // 1% every month, so that holding (at a loss) is sold first. A sale of 1,000 from it in December 2027,
+    // its value 9,000 × 0.99¹¹, has basis 1,000 / 0.99¹¹ and a gain of 1,000 × (1 − 0.99⁻¹¹), all
+    // short-term; in January 2028, 1,000 × (1 − 0.99⁻¹²), all long-term.
+    let future = stocksFallingFrom 0 30
+    let december = brokerageLife future [ m 2027 1, 10000.0 ] [ m 2027 12, 1000.0 ] (m 2027 12)
+    let january = brokerageLife future [ m 2027 1, 10000.0 ] [ m 2028 1, 1000.0 ] (m 2028 1)
+    let inDecember, inJanuary = saleIn december (m 2027 12), saleIn january (m 2028 1)
+    for l, sale in [ december, inDecember; january, inJanuary ] do
+        sameInt 1 sale.sales.Length
+        isTrue $"sold {soldSource l sale}" (soldSource l sale = (NewMoney, Stocks))
+    near (1000.0 - 1000.0 / fallen 1.0 11) (float inDecember.shortTermGain)
+    near 0.0 (float inDecember.longTermGain)
+    near (1000.0 - 1000.0 / fallen 1.0 12) (float inJanuary.longTermGain)
+    near 0.0 (float inJanuary.shortTermGain)
+
+[<Fact>]
+let ``REQ-MC-2.9 a Start State line reported without lots, taken as bought on the as-of date of 15 December 2026, is short-term in a sale in December 2027 and long-term in one in January 2028`` () =
+    // Flat Future. The Aggregate Bond Fund in the individual brokerage (60,000 on 62,000 of basis, no
+    // lots) is the holding at a loss, sold first. Selling 10,000 of it: basis 10,000 × 62/60 =
+    // 10,333.33, a loss of 333.33, short-term in December 2027 and long-term in January 2028.
+    let future = futureOf flat 30
+    let december = brokerageLife future [] [ m 2027 12, 10000.0 ] (m 2027 12)
+    let january = brokerageLife future [] [ m 2028 1, 10000.0 ] (m 2028 1)
+    let inDecember, inJanuary = saleIn december (m 2027 12), saleIn january (m 2028 1)
+    for l, sale in [ december, inDecember; january, inJanuary ] do
+        sameInt 1 sale.sales.Length
+        isTrue
+            $"sold {soldSource l sale}"
+            (fst (soldSource l sale) = StartLine("Example Individual Brokerage", "Example Aggregate Bond Fund"))
+    near (-1000.0 / 3.0) (float inDecember.shortTermGain)
+    near 0.0 (float inDecember.longTermGain)
+    near (-1000.0 / 3.0) (float inJanuary.longTermGain)
+    near 0.0 (float inJanuary.shortTermGain)
+
+[<Fact>]
+let ``REQ-MC-2.9 across working months, a second sale from a brokerage holding starts from the oldest shares the first sale left`` () =
+    // 10,000 contributed in January and in June 2027 buys 9,000 of the new stock holding each time;
+    // stocks are flat until then, so each purchase is half the shares (18,000 of value and basis), the
+    // January half long-term from January 2028, the June half from June 2028. Stocks fall 1% a month
+    // from July 2027, so the holding (at a loss) is sold first.
+    // February 2028: the holding is worth V1 = 18,000 × 0.99⁸. Selling 30% of it takes only January
+    // shares: gain 0.3 × (V1 − 18,000), all long-term. Left: 0.7 of the shares (2/7 January, 5/7 June),
+    // basis 12,600.
+    // March 2028: worth V2 = 0.7 × V1 × 0.99. Selling half of it takes the 2/7 January shares left and
+    // 3/14 June shares: gain 0.5 × V2 − 6,300, 4/7 long-term and 3/7 short-term. (Counting the
+    // January shares again would make it all long-term.)
+    let v1 = fallen 18000.0 8
+    let v2 = 0.7 * v1 * 0.99
+    let l =
+        brokerageLife
+            (stocksFallingFrom 7 30)
+            [ m 2027 1, 10000.0; m 2027 6, 10000.0 ]
+            [ m 2028 2, 0.3 * v1; m 2028 3, 0.5 * v2 ]
+            (m 2028 3)
+    let first, second = saleIn l (m 2028 2), saleIn l (m 2028 3)
+    for sale in [ first; second ] do
+        sameInt 1 sale.sales.Length
+        isTrue $"sold {soldSource l sale}" (soldSource l sale = (NewMoney, Stocks))
+    near (0.3 * (v1 - 18000.0)) (float first.longTermGain)
+    near 0.0 (float first.shortTermGain)
+    let gain = 0.5 * v2 - 6300.0
+    near (gain * 4.0 / 7.0) (float second.longTermGain)
+    near (gain * 3.0 / 7.0) (float second.shortTermGain)

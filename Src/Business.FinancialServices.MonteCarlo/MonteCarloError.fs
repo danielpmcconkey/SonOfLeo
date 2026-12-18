@@ -187,3 +187,14 @@ type MonteCarloError =
             | WorkingLifeRulesValueUnsettled(row, year) -> $"Rules row {row} has no value for {year} on this Future, which working life needs."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError
+
+/// The first error, or every value in order. (App.Utility.Result's list helper is for IAppError only.)
+let sequenceResults (results: Result<'a, MonteCarloError> list) : Result<'a list, MonteCarloError> =
+    List.foldBack
+        (fun r acc ->
+            match r, acc with
+            | Ok x, Ok xs -> Ok(x :: xs)
+            | Error e, _ -> Error e
+            | _, Error e -> Error e)
+        results
+        (Ok [])

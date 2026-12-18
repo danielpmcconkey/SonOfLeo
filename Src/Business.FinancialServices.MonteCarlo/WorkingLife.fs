@@ -84,14 +84,15 @@ let grow (future: Future) (month: Month.Month) (s: LifeState) : unit =
                 addShares slot (month |> Month.addMonths 12) income s
     setHouseholdCash (householdCash s * (1.0 + future.cash[i])) s
 
+/// Consumer prices at January 1 of the year relative to the as-of month's start: the Life's cumulative inflation, or
+/// for a January before the as-of month the as-of rate discounted back.
+let pricesAtJanuary (ctx: Context) (tables: FutureTables) (year: int) : float<usd/usdToday> =
+    let k = Month.monthsFrom tables.firstMonth (Month.january year)
+    if k >= 0 then inflationAt tables (Month.january year) else pricesBeforeAsOf ctx -k
+
 let private wageGrowthToJanuary (ctx: Context) (tables: FutureTables) (year: int) : float<usd/usdToday> =
     let k = Month.monthsFrom tables.firstMonth (Month.january year)
-    let cpi =
-        if k >= 0 then
-            tables.cumulativeInflation[k]
-        else
-            1.0 / DeterministicMath.intPow (DeterministicMath.twelfthRoot (1.0 + (configuration ctx.household).economy.inflationAtAsOf)) -k
-    cpi * DeterministicMath.pow (1.0 + ctx.settings.realWageDifferential) (float k / 12.0) * 1.0<usd/usdToday>
+    pricesAtJanuary ctx tables year * DeterministicMath.pow (1.0 + ctx.settings.realWageDifferential) (float k / 12.0)
 
 /// The primary Person's Social Security earnings for a working year at the configured level.
 let earningsForYear (ctx: Context) (tables: FutureTables) (year: int) : Result<float<usd>, MonteCarloError> =
@@ -106,9 +107,11 @@ let earningsForYear (ctx: Context) (tables: FutureTables) (year: int) : Result<f
         Ok(EarningsRecord.configuredLevel level (wageGrowthToJanuary ctx tables year) (wageBase * 1.0<usd>))
 
 let private allowanceForYear (ctx: Context) (tables: FutureTables) (year: int) : float<usd> =
-    let inflation =
-        if year <= Month.year tables.firstMonth then 1.0<usd/usdToday> else inflationAt tables (Month.january year)
-    Proceeds.allowanceForYear (configuration ctx.household).employment.spendingAllowanceToday inflation
+    Proceeds.allowanceForYear (configuration ctx.household).employment.spendingAllowanceToday (pricesAtJanuary ctx tables year)
+
+/// The index of a year's HSA employer amount: to January 1 of the year, or to the as-of date in the as-of year.
+let private hsaEmployerIndex (ctx: Context) (tables: FutureTables) (year: int) : float<usd/usdToday> =
+    if year <= Month.year tables.firstMonth then 1.0<usd/usdToday> else pricesAtJanuary ctx tables year
 
 // December's close: the annual employer contribution earned by working in December, the year's earnings, its wages
 // as next year's prior-year wages, and fresh accumulators.
@@ -130,11 +133,11 @@ let private closeYear (ctx: Context) (tables: FutureTables) (year: int) (s: Life
     earningsForYear ctx tables year
     |> Result.map (fun earnings ->
         setEarnings year earnings s
-        setPriorYearWages (ficaWagesSoFar s) s
+        setPriorYearWages (grossWagesSoFar s) s
         resetAccumulators (year + 1) s
         earned)
 
-/// One month before the Retirement Date, in REQ-MC-7.1's order: growth; salary deferrals and match, other
+/// One month before the Retirement Date, in the order of the monthly step: growth; salary deferrals and match, other
 /// contributions, the bonus, grants vesting and made, the proceeds after the allowance, the annual employer
 /// contribution in its paid month; Portfolio Lump Sums sold from the brokerage, least gain first, any shortfall
 /// paid from earnings; in December, the year's close.
@@ -145,6 +148,7 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
     let ri = RunTables.monthIndex ctx.runTables month
     let rulesYear = rulesYearOf tables year
     let inflation = inflationAt tables month
+    let hsaIndex = hsaEmployerIndex ctx tables year
     grow future month s
     let salary = ctx.runTables.baseSalary[ri]
     let bonus = ctx.runTables.bonus[ri]
@@ -155,9 +159,9 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
             ctx.contributions
             |> List.map (fun a ->
                 match a.configuration.hsaContribution with
-                | Some(LimitLessEmployer employer) -> hsaForMonth ctx rulesYear a.holder employer inflation
+                | Some(LimitLessEmployer employer) -> hsaForMonth ctx rulesYear a.holder employer hsaIndex
                 | None -> Ok noHsa)
-            |> Deferrals.sequence
+            |> sequenceResults
         return limits, hsaParts
     }
     |> Result.bind (fun (limits, hsaParts) ->
@@ -174,6 +178,7 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
         addRothDeferrals (d.salaryRoth + d.bonusRoth) s
         setEmployeeContributions d.contributedThisYear s
         let mutable hsaEmployee = 0.0<usd>
+        let mutable primarysHsaEmployee = 0.0<usd>
         let mutable hsaEmployer = 0.0<usd>
         let mutable other = 0.0<usd>
         for a, limitLess in List.zip ctx.contributions hsaParts do
@@ -189,9 +194,11 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
             if ctx.runTables.accounts[a.account].kind = Hsa then
                 hsaEmployee <- hsaEmployee + own
                 hsaEmployer <- hsaEmployer + limitLess.employer
+                if isPrimarysHsa ctx a then
+                    primarysHsaEmployee <- primarysHsaEmployee + own
             else
                 other <- other + own
-        addHsaEmployeeContributions hsaEmployee s
+        addHsaEmployeeContributions primarysHsaEmployee s
         let indexNow = Grants.indexAtStart tables month
         let mutable vested = 0.0<usd>
         let mutable granted = 0.0<usd>
