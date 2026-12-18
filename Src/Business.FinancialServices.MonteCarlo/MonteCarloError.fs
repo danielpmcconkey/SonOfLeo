@@ -30,6 +30,7 @@ type MonteCarloError =
     | FutureNumberNegative of int
     | FutureReturnConversionNotConverged of string * AssetClass * float
     | FutureReturnOutOfRange of string * AssetClass * float
+    | FutureSetLivesBelowMinimum of int
     | HouseholdAccountConfiguredTwice of string
     | HouseholdAccountKindAtOddsWithTaxTreatment of string * string * string
     | HouseholdAccountKindMissing of string
@@ -63,11 +64,13 @@ type MonteCarloError =
     | HouseholdTaxableLineWithoutCostBasis of string * string
     | HouseholdValueOutOfRange of string * string * string
     | InflationPathTooShort of string * int * string * string
+    | LifeFailedUnexpectedly of string * string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
     | MarketHistoryIsEmpty
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
+    | ProjectionRecordMissingCandidate of string * string
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
@@ -114,6 +117,7 @@ type MonteCarloError =
             | FutureNumberNegative n -> $"Future {n} cannot be generated: its number is negative."
             | FutureReturnConversionNotConverged(set, asset, expected) -> $"Assumption Set {set}: the {assetName asset} expected return {expected} did not convert to a log mean and variance within 1,000 iterations."
             | FutureReturnOutOfRange(set, asset, expected) -> $"Assumption Set {set}: the {assetName asset} expected return {expected} is −100 percent or less, which has no log return."
+            | FutureSetLivesBelowMinimum lives -> $"Each Future set needs at least 1,000 Lives; the configuration gives {lives}."
             | HouseholdAccountConfiguredTwice account -> $"The household configuration lists Investment Account {account} more than once."
             | HouseholdAccountKindAtOddsWithTaxTreatment(account, kind, treatment) -> $"Investment Account {account} is configured as kind {kind}, which does not fit its tax treatment {treatment}."
             | HouseholdAccountKindMissing account -> $"Investment Account {account} has no kind in the household configuration."
@@ -150,11 +154,13 @@ type MonteCarloError =
             | HouseholdTaxableLineWithoutCostBasis(account, security) -> $"Investment Account {account}: the taxable line for {security} has no reported cost basis."
             | HouseholdValueOutOfRange(item, value, expected) -> $"Household configuration item {item} is {value}; it must be {expected}."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
+            | LifeFailedUnexpectedly(life, message) -> $"The {life} failed unexpectedly: {message}"
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
+            | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."
