@@ -467,3 +467,102 @@ let ``REQ-MC-12.13 a percentile Life that meets the Requirement but is not Stres
     // Life 101 meets the Requirement, is not bankrupt, and is not Stress-free.
     let result, _ = approximationRun (fun n -> if n = 101 then stressed else fine)
     Assert.Contains((90, 101, None, false, true), reportAt2030July result)
+
+// =============================================================================
+// REQ-MC-6.4 — the same results on any number of threads and in any order
+// =============================================================================
+
+// One thread; eight threads; and two shuffled task orders on eight and three threads.
+let private schedules = [ 1, LongestFirst; 8, LongestFirst; 8, Shuffled 11UL; 3, Shuffled 29UL ]
+
+/// Answers each Projection Life with `projection` and each Retirement Life with `retirement`, which may return an
+/// error or throw.
+type private ScriptedRunner(projection: ProjectionRequest -> ProjectionRecord, retirement: LifeRequest -> Result<RetirementOutcome, MonteCarloError>) =
+    interface ILifeRunner with
+        member _.runProjection request = Ok(projection request)
+        member _.runRetirement request = retirement request
+
+let private runUnder (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int, order: TaskOrder) =
+    FiTest.run inputs runner parallelism order
+
+// Two candidates, the first the month after the as-of date (so the retire-now test runs), two Assumption Sets, an
+// alternate rules set, the spouse's income and two qualifying replay start months: every phase of the Run.
+let private everyPhase =
+    { inputs [ m 2027 1; m 2027 2 ] with
+        assumptionSets = [ "A"; "B" ]
+        alternateRulesVersions = [ "alt" ]
+        spouseIncomeConfigured = true
+        replayStartMonths = [ m 1966 1; m 1996 1 ] }
+
+// Projection Lives that differ by n, so the median and percentile Lives are particular Lives.
+let private variedProjection (r: ProjectionRequest) =
+    flatRecord everyPhase.candidates (float (r.n % 37) * 10.0 + 50.0) (float (r.n % 53) * 30.0 + 200.0) (1.0 + float (r.n % 5) * 0.01)
+
+// Outcomes scattered over n, amount, correlation value, Future set, replay and Assumption Set: some bankrupt (with
+// varied Years Short), some not Stress-free, some replays failing.
+let private variedOutcome (r: LifeRequest) : RetirementOutcome =
+    let amount =
+        match r.pair with
+        | Pair(available, locked) -> float (available + locked)
+        | Unrescaled -> 0.0
+    let source =
+        match r.source with
+        | FromFutureSet Validation -> 3
+        | FromFutureSet _ -> 5
+        | Replay start -> Month.year start
+    let correlation = if r.scope.stockBondCorrelation < 0.0 then 1 else 2
+    let set = if r.scope.assumptionSet = "B" then 17 else 0
+    let h = (r.n * 7919 + int amount * 31 + correlation * 101 + source * 13 + set) % 97
+    if isReplay r then
+        if h < 3 then { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 0.9 } } else fine
+    elif h < (if amount < 300.0 then 12 else 4) then bankruptAt (m 2050 1) (float (h % 7) + 0.5)
+    elif h < 20 then stressed
+    else fine
+
+[<Fact>]
+let ``REQ-MC-6.4 a Run's results are identical on one thread, on eight threads and in two shuffled task orders`` () =
+    let results =
+        schedules
+        |> List.map (fun schedule ->
+            runUnder everyPhase (ScriptedRunner(variedProjection, variedOutcome >> Ok)) schedule
+            |> Result.defaultWith (fun e -> failwith $"the Run failed: {e}"))
+    let first = results.Head
+    // The Run is not trivial: some candidate is reachable and some grid point fails.
+    Assert.True(first.curve |> Array.exists (fun c -> c.totalRequirement <> Unreachable))
+    Assert.True(first.groups |> List.exists (fun g -> g.variantResults |> List.exists (fun v -> v.candidateResults |> Array.exists (fun c -> c.availableSearch.searchesByCorrelation |> List.exists (fun s -> s.points |> Array.exists (fun p -> not p.passed))))))
+    Assert.Equal<bool list>(List.replicate 3 true, results.Tail |> List.map (fun r -> r = first))
+
+// Every Life fine except: Life 700 of the validation set under the first correlation value in the Available search at
+// the grid amount 300 returns an error (when `withA`); Life 850 there in the Total search throws; Life 2 under the
+// second correlation value returns an error. The Run's order puts the first correlation value before the second and,
+// within it, Life 700 before Life 850.
+let private failingAt (withA: bool) (r: LifeRequest) : Result<RetirementOutcome, MonteCarloError> =
+    let first = r.scope.stockBondCorrelation < 0.0
+    if withA && first && r.n = 700 && r.scope.searchKind = AvailableSearch && testedAmount r = 300.0 then
+        Error(RulesRowNotFound "chosen failure A")
+    elif first && r.n = 850 && r.scope.searchKind = TotalSearch then
+        raise (System.InvalidOperationException "chosen throw T")
+    elif not first && r.n = 2 then
+        Error(RulesRowNotFound "chosen failure B")
+    else
+        Ok fine
+
+let private errorsUnder (withA: bool) =
+    schedules
+    |> List.map (fun schedule ->
+        match runUnder oneCandidate (ScriptedRunner(defaultProjection oneCandidate.candidates, failingAt withA)) schedule with
+        | Ok _ -> None
+        | Error e -> Some e)
+
+[<Fact>]
+let ``REQ-MC-6.4 a Run whose Lives fail in several tasks names the lowest-indexed failing Life's error on one thread, on eight threads and in two shuffled task orders`` () =
+    Assert.Equal<MonteCarloError option list>(List.replicate 4 (Some(RulesRowNotFound "chosen failure A")), errorsUnder true)
+
+[<Fact>]
+let ``REQ-MC-6.4 when the lowest-indexed failing Life throws, the Run names that Life and the exception on one thread, on eight threads and in two shuffled task orders`` () =
+    let named =
+        errorsUnder false
+        |> List.map (function
+            | Some(LifeFailedUnexpectedly(life, message)) -> life.Contains "Validation Future 850" && life.Contains "TotalSearch", message
+            | other -> false, $"{other}")
+    Assert.Equal<(bool * string) list>(List.replicate 4 (true, "chosen throw T"), named)

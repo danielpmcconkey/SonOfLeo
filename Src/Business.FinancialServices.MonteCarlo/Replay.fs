@@ -4,15 +4,23 @@ open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.MarketHistory
 open Business.FinancialServices.MonteCarlo.SharedContracts
 
-/// A start month qualifies when history from it holds at least the configured window.
-let qualifies (history: MarketHistory) (minimumWindowYears: int) (startMonth: Month.Month) : bool =
-    let monthsHeld = Month.monthsFrom startMonth (MarketHistory.lastMonth history) + 1
-    startMonth >= history.firstMonth && monthsHeld >= 12 * minimumWindowYears
-
 /// The window's last month: the configured window from the candidate, or the Horizon's last month if that comes first.
 let windowEnd (minimumWindowYears: int) (horizonLastMonth: Month.Month) (candidate: Month.Month) : Month.Month =
     let configured = candidate |> Month.addMonths (12 * minimumWindowYears - 1)
     if configured < horizonLastMonth then configured else horizonLastMonth
+
+/// A start month qualifies for a candidate when history from it holds at least the candidate's window: the configured
+/// window, cut short at the Horizon if that comes first. So it is judged per candidate.
+let qualifies
+    (history: MarketHistory)
+    (minimumWindowYears: int)
+    (horizonLastMonth: Month.Month)
+    (candidate: Month.Month)
+    (startMonth: Month.Month)
+    : bool =
+    let monthsHeld = Month.monthsFrom startMonth (MarketHistory.lastMonth history) + 1
+    let windowMonths = Month.monthsFrom candidate (windowEnd minimumWindowYears horizonLastMonth candidate) + 1
+    startMonth >= history.firstMonth && monthsHeld >= windowMonths
 
 /// Not bankrupt within the window, and the Funded Ratio at the window's end at least K. A Life that does not report
 /// its Funded Ratio at the window's end fails.

@@ -14,8 +14,7 @@ let private basisWithin (account: HouseholdAccount) (value: float<usdToday>) : f
     account.contributionBasis |> max 0.0<usdToday> |> min value
 
 /// The Start State's holdings, with no growth or saving, judged with the candidate as the Retirement Date and each
-/// owner's age at it. Available funds are counted after the policy's rollover of the Roth employer plan into the Roth
-/// IRA, so its contribution basis is then available.
+/// owner's age at it, after the policy's rollover of the Roth employer plan into the Roth IRA.
 let positionAt (household: HouseholdConfig) (candidate: Month.Month) : TodayPosition =
     let c = configuration household
     let primaryBirthdate = (primary household).birthdate
@@ -23,8 +22,6 @@ let positionAt (household: HouseholdConfig) (candidate: Month.Month) : TodayPosi
         match account.owner with
         | OwnedBy role -> (household |> person role).birthdate
         | Household -> primaryBirthdate
-    let rolledOver (account: HouseholdAccount) =
-        c.policy.rollRothEmployerPlanAtRetirement && c.employment.employerPlan.rothAccount = Some account.accountName
     let parts =
         accounts household
         |> List.map (fun account ->
@@ -34,11 +31,10 @@ let positionAt (household: HouseholdConfig) (candidate: Month.Month) : TodayPosi
                   ownerBirthdate = ownerBirthdate account
                   isPrimarysLastEmployerPlan = account.accountName = c.employment.employerPlan.account
                   permitsPartialWithdrawalsAfterSeparation = c.employment.employerPlan.permitsPartialWithdrawalsAfterSeparation }
-            match classify primaryBirthdate candidate candidate facts with
+            let rolled = rolledIntoRothIraAtRetirement household account.accountName
+            match classifyAfterRollover primaryBirthdate candidate candidate rolled facts with
             | Available -> value, value
             | ContributionBasisOnly -> basisWithin account value, value
-            | Locked when rolledOver account ->
-                basisWithin account value, value
             | Locked -> 0.0<usdToday>, value
             | NotCountable -> 0.0<usdToday>, 0.0<usdToday>)
     let cash = householdCashAtStart household

@@ -137,6 +137,57 @@ let ``REQ-MC-12.2 a candidate with no replay start month covering the window pas
     Assert.Equal((([ false; false ], Unreachable)), verdictAt100 failing)
     Assert.Empty(passingStub.Retirements |> List.filter isReplay)
 
+// Grid 0 and 100 with no replays; at 100 Life n has outcomeAt n. Whether 100 passed under each correlation value, and
+// after how many Lives (in ascending n) the verdict was taken.
+let private scanAt100 (outcomeAt: int -> RetirementOutcome) =
+    let inputs = { oneCandidate with gridCeiling = 100.0<usdToday> }
+    let result, _ = run inputs (fun request -> if testedAmount request < 100.0 then bankrupt else outcomeAt request.n)
+    let available = (mainGroup "A" result |> baselineAt 0).availableSearch
+    available.searchesByCorrelation |> List.map (fun c -> c.points.[1].passed, c.points.[1].livesSimulated)
+
+[<Fact>]
+let ``REQ-MC-12.2 a candidate whose 101 bankrupt Lives are the last 101 of the 1,000, every earlier Life Stress-free, fails, judged on all 1,000 Lives`` () =
+    // Lives 900 to 1,000 bankrupt: the 101st bankrupt Life is Life 1,000, so no count short of all 1,000 decides it.
+    let verdicts = scanAt100 (fun n -> if n >= 900 then bankrupt else fine)
+    Assert.Equal<(bool * int) list>([ false, 1000; false, 1000 ], verdicts)
+
+[<Fact>]
+let ``REQ-MC-12.2 a candidate whose 100 bankrupt Lives are the last 100 of the 1,000, every earlier Life Stress-free, passes, decided once the 100 Lives left cannot exceed the maximum failure rate`` () =
+    // Lives 901 to 1,000 bankrupt: after Life 900, 0 bankrupt and 100 Lives left (at most 100 bankrupt = 0.1), and 900
+    // Stress-free (at least 750).
+    let verdicts = scanAt100 (fun n -> if n >= 901 then bankrupt else fine)
+    Assert.Equal<(bool * int) list>([ true, 900; true, 900 ], verdicts)
+
+[<Fact>]
+let ``REQ-MC-12.2 a candidate whose last 251 Lives are not Stress-free, leaving 749 Stress-free, fails, judged on all 1,000 Lives`` () =
+    // Lives 750 to 1,000 neither bankrupt nor Stress-free: 749 Stress-free, one short of 750; after Life 999 the one
+    // Life left could still make 750.
+    let verdicts = scanAt100 (fun n -> if n >= 750 then stressed else fine)
+    Assert.Equal<(bool * int) list>([ false, 1000; false, 1000 ], verdicts)
+
+[<Fact>]
+let ``REQ-MC-12.2 a candidate whose first 251 Lives are not Stress-free fails, decided once the 749 Lives left cannot reach the Stress-free share`` () =
+    let verdicts = scanAt100 (fun n -> if n <= 251 then stressed else fine)
+    Assert.Equal<(bool * int) list>([ false, 251; false, 251 ], verdicts)
+
+// N = 1,000, a 10 percent maximum failure rate (at most 100 bankrupt) and a 75 percent Stress-free share (at least 750).
+[<Theory>]
+[<InlineData(1000, 100, 750, "Passes")>]
+[<InlineData(1000, 101, 899, "Fails")>]
+[<InlineData(1000, 0, 749, "Fails")>]
+[<InlineData(101, 101, 0, "Fails")>]
+[<InlineData(100, 100, 0, "Undecided")>]
+[<InlineData(900, 0, 900, "Passes")>]
+[<InlineData(899, 0, 899, "Undecided")>]
+[<InlineData(901, 1, 750, "Passes")>]
+[<InlineData(900, 1, 750, "Undecided")>]
+[<InlineData(250, 0, 0, "Undecided")>]
+[<InlineData(251, 0, 0, "Fails")>]
+[<InlineData(999, 100, 749, "Undecided")>]
+let ``REQ-MC-12.2 the pass rule takes a verdict from the counts of the first Lives only when no outcome of the Lives left could change it`` (evaluated: int, bankruptCount: int, stressFreeCount: int, expected: string) =
+    let thresholds = PassRule.thresholds 0.1 0.75 1000
+    Assert.Equal(expected, $"{PassRule.decide thresholds evaluated bankruptCount stressFreeCount}")
+
 // =============================================================================
 // REQ-MC-12.3 — the Projected Split
 // =============================================================================

@@ -173,3 +173,22 @@ let ``REQ-MC-12.9 each account is judged available by its own owner's age at the
     // At 2035-01 the primary Person's accounts are available and the spouse's are not; they become so at 2038-04.
     let check = checkAt [ m 2035 1; m 2038 3; m 2038 4 ] [ unreachable; unreachable; unreachable ]
     Assert.Equal<(float * float) list>([ 1217700.0, 1327700.0; 1217700.0, 1327700.0; 1327700.0, 1327700.0 ], positions check)
+
+
+[<Fact>]
+let ``REQ-MC-12.9 at a candidate before the year the primary Person turns 55 the primary's last employer plan counts as locked, and from the first candidate in that year as available`` () =
+    // The primary Person turns 55 in 2030. At 2029-12 the 401k's 500,000 is locked: 1,010,700 − 500,000 = 510,700
+    // available; at 2030-01 it is available: 1,010,700.
+    let check = checkAt [ m 2029 12; m 2030 1 ] [ unreachable; unreachable ]
+    Assert.Equal<(float * float) list>([ 510700.0, 1327700.0; 1010700.0, 1327700.0 ], positions check)
+
+[<Fact>]
+let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Roth IRA, the Roth employer plan counts as locked before its owner is 59 and a half, its contribution basis included`` () =
+    // Without the rollover the Roth 401k's basis of 38,000 is not available at 2030-07: 1,010,700 − 38,000 = 972,700.
+    // From 2035-01 (the primary 59½) the Roth 401k is available whole, as with the rollover: 1,217,700.
+    let notRolling =
+        HouseholdConfiguration.edited [ HouseholdConfiguration.put "policy.rollRothEmployerPlanAtRetirement" "false" ]
+        |> HouseholdConfiguration.readOn (HouseholdConfiguration.exemplarStartState ())
+        |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    let check = PositionCheck.compute notRolling [| m 2030 7; m 2035 1 |] [| unreachable; unreachable |]
+    Assert.Equal<(float * float) list>([ 972700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)

@@ -78,3 +78,11 @@ law is; none is a least-favourable reading, so none goes in `flags.md`.
 | S4-1 | REQ-MC-7.7 | "(on net investment income as law defines it)" after "the net investment income tax", and the date. | An allowed net capital loss (up to 3,000) reduces net investment income (Treas. Reg. 1.1411-4(d)); the build had floored the net gain term at zero (`s4-failures.md`). | s4 failures |
 | S4-2 | REQ-MC-7.7 (same words as S4-1) | none beyond S4-1 | An allowed rental loss nets into net investment income (Treas. Reg. 1.1411-4(f); Form 8960 line 4a); the design and business description had said "when positive" (review CR-2). | CR-2 |
 | S4-3 | REQ-MC-7.7, "the capital loss limit and carryforward" | none | The carryforward is used up only by the lesser of the year's 3,000 deduction and adjusted taxable income (26 USC 1212(b)(2)); the build had always used up the full deduction (review CR-3). | CR-3 |
+
+## Slice 11 fixer rulings (2026-12-18)
+
+| # | Where | The change (text added) | Reason | Ruling |
+|---|---|---|---|---|
+| S11-1 | REQ-MC-12.7 | "whose history covers at least that candidate's window (below)" (was "the configured minimum window"); and "A start month qualifies per candidate: its history need cover only the window as cut short at the Horizon. (2026-12-18)" | The window already ended at the Horizon if sooner; the qualifying rule still asked for the full configured window, so a start month whose history covered the cut window gave no replay (`s11-failures.md`). Least-favourable reading: more replays, each able to fail a candidate; flagged in `flags.md`. | Slice 11 rulings 1; fixer ruling on s11-failures |
+| S11-2 | REQ-MC-12.6 | "by more than two of its own standard errors (*p* the test share). (2026-12-18)" | Which share's standard error was meant was open; it is the test share's own, √(*p*(1 − *p*)/N). The build already did this. | Slice 11 rulings 2 |
+| S11-3 | REQ-MC-14.1 | "(none, not zero, when no Life is bankrupt) (2026-12-18)" after "the median Years Short among bankrupt Lives" | The median of no values is undefined; reporting zero would read as "bankrupt Lives fell short by nothing". The build already gives none. | Slice 11 rulings 3 |

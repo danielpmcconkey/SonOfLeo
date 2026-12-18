@@ -146,7 +146,8 @@ type GroupResult =
     { group: ResidencyGroup
       projections: ProjectionSet list
       splits: ProjectedSplit[]
-      qualifyingReplayStarts: Month.Month list
+      // By candidate index: the configured start months whose history covers that candidate's window.
+      qualifyingReplayStarts: Month.Month list[]
       variantResults: VariantResult list
       presentPosition: PresentPosition option }
 
@@ -222,7 +223,8 @@ type private Context =
       correlations: float[]
       amounts: float<usdToday>[]
       thresholds: PassRule.Thresholds
-      replayStarts: Month.Month[] }
+      // By candidate index: the start months whose history covers that candidate's window, in configured order.
+      replayStarts: Month.Month[][] }
 
 let private futureSets = [| Validation; Test |]
 
@@ -368,7 +370,7 @@ let private replayTablePhase
                    for search in searches splits.[k] do
                        for i in 0 .. gridCount - 1 do
                            v, k, search, i |]
-    if ctx.replayStarts.Length = 0 then
+    if items |> Array.forall (fun (_, k, _, _) -> ctx.replayStarts.[k].Length = 0) then
         Ok(createTable allPass, 0L)
     else
         let lives = Array.zeroCreate items.Length
@@ -377,11 +379,12 @@ let private replayTablePhase
             let candidate = ctx.candidates.[k]
             let window = windowEndAt ctx candidate
             let scope = group |> retirementScope variants.[v] search ctx.correlations.[0]
+            let starts = ctx.replayStarts.[k]
             let rec replayFrom (j: int) =
-                if j < ctx.replayStarts.Length then
+                if j < starts.Length then
                     let request: LifeRequest =
                         { scope = scope
-                          source = Replay ctx.replayStarts.[j]
+                          source = Replay starts.[j]
                           n = splits.[k].medianLife
                           candidate = candidate
                           pair = pair search splits.[k] ctx.amounts.[i]
@@ -494,11 +497,11 @@ let private replayRecords
     (ctx: Context)
     (keyFor: int -> int[])
     (requestFor: Month.Month -> LifeRequest)
-    (candidate: Month.Month)
+    (candidateIndex: int)
     : ReplayRecord list option =
-    let window = windowEndAt ctx candidate
+    let window = windowEndAt ctx ctx.candidates.[candidateIndex]
     let records =
-        ctx.replayStarts
+        ctx.replayStarts.[candidateIndex]
         |> Array.mapi (fun j start ->
             retire ctx (keyFor j) (requestFor start)
             |> Option.map (fun outcome ->
@@ -565,7 +568,7 @@ let private measurementPhase
               pair = pair search splits.[k] amount
               stopAtWindowEnd = false }
         let keyFor j = [| groupIndex; phaseReplaysAtRequirement; v; k; s; j |]
-        replayed.[item] <- replayRecords ctx keyFor requestFor ctx.candidates.[k]
+        replayed.[item] <- replayRecords ctx keyFor requestFor k
     runPhase ctx (items |> Array.map (fun m -> monthsLived ctx m.measureCandidate)) work
     |> Result.bind (fun () -> runPhase ctx (reached |> Array.map (fun ((_, k, _), _) -> monthsLived ctx k)) replayWork)
     |> Result.map (fun () ->
@@ -777,7 +780,7 @@ let private presentPositionPhase
                   candidate = next
                   pair = Unrescaled
                   stopAtWindowEnd = false }
-            replayed.[0] <- replayRecords ctx (fun j -> [| groupIndex; phasePresentReplays; j |]) requestFor next
+            replayed.[0] <- replayRecords ctx (fun j -> [| groupIndex; phasePresentReplays; j |]) requestFor k
         runPhase ctx (Array.create items.Length 1) work
         |> Result.bind (fun () -> runPhase ctx [| 1 |] replayWork)
         |> Result.map (fun () ->
@@ -832,14 +835,19 @@ let private runGroup (ctx: Context) (groupIndex: int) (group: ResidencyGroup) : 
                                       { projectionCorrelation = ctx.correlations.[c]
                                         projectionFutureSet = set
                                         records = projections.[projectionSlot c set] } ]
-                        let measuredLives = int64 toMeasure.Count * int64 (4 * ctx.inputs.lives + ctx.replayStarts.Length)
+                        let measuredLives =
+                            toMeasure
+                            |> Map.toSeq
+                            |> Seq.sumBy (fun ((_, k, _), _) -> int64 (4 * ctx.inputs.lives + ctx.replayStarts.[k].Length))
                         let presentLives =
-                            present |> Option.map (fun _ -> int64 (4 * ctx.inputs.lives + ctx.replayStarts.Length)) |> Option.defaultValue 0L
+                            present
+                            |> Option.map (fun p -> int64 (4 * ctx.inputs.lives + p.presentReplays.Length))
+                            |> Option.defaultValue 0L
                         { result =
                             { group = group
                               projections = projectionSets
                               splits = splits
-                              qualifyingReplayStarts = ctx.replayStarts |> Array.toList
+                              qualifyingReplayStarts = ctx.replayStarts |> Array.map Array.toList
                               variantResults = assembleVariants ctx group splits scans measurements
                               presentPosition = present }
                           lives =
@@ -850,19 +858,21 @@ let private runGroup (ctx: Context) (groupIndex: int) (group: ResidencyGroup) : 
                             + presentLives })))))
 
 let private context (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Context =
+    let candidates = inputs.candidates |> List.toArray
+    let qualifyingFor (candidate: Month.Month) =
+        inputs.replayStartMonths
+        |> List.filter (qualifies inputs.marketHistory inputs.replayMinimumWindowYears inputs.horizonLastMonth candidate)
+        |> List.toArray
     { inputs = inputs
       runner = runner
       parallelism = parallelism
       taskOrder = taskOrder
       floor = FailureFloor()
-      candidates = inputs.candidates |> List.toArray
+      candidates = candidates
       correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
       amounts = Grid.amounts inputs.gridStep inputs.gridCeiling
       thresholds = PassRule.thresholds inputs.maxFailureRate inputs.minStressFreeShare inputs.lives
-      replayStarts =
-        inputs.replayStartMonths
-        |> List.filter (qualifies inputs.marketHistory inputs.replayMinimumWindowYears)
-        |> List.toArray }
+      replayStarts = candidates |> Array.map qualifyingFor }
 
 let private groupsOf (inputs: FiTestInputs) : ResidencyGroup list =
     residencyGroups
@@ -912,25 +922,39 @@ let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrd
 
 type EstimateSample =
     { sampleCandidate: Month.Month
+      // 1 when the sampled candidate's Projected Split has no locked funds (the Total search is not run), else 2.
+      sampleSearches: int
+      sampleReplayStarts: int
       scanLives: int64
-      replayLives: int64 }
+      scanSeconds: float
+      replayLives: int64
+      replaySeconds: float }
 
-/// Prepares the deciding set's Projection Lives and Projected Split, and returns, for the caller to time, the middle
-/// candidate's replays and first-correlation scans run on one thread.
-let prepareEstimateSample (inputs: FiTestInputs) (runner: ILifeRunner) : Result<unit -> Result<EstimateSample, MonteCarloError>, MonteCarloError> =
+/// Runs the deciding set's Projection Lives and Projected Split, then the middle candidate's replays and its
+/// first-correlation scans on one thread, each timed apart by the caller's `time` (which runs the work it is given and
+/// returns its seconds): replay Lives stop at the window's end and scan Lives run to the Horizon, so they cost
+/// differently.
+let estimateSample (inputs: FiTestInputs) (runner: ILifeRunner) (time: (unit -> unit) -> float) : Result<EstimateSample, MonteCarloError> =
     confirmEnoughLives inputs
     |> Result.bind (fun () ->
         let ctx = context inputs runner 1 LongestFirst
         let group = { (groupsOf inputs).Head with searchedVariants = [ Baseline ] }
         projectionPhase ctx 0 group
-        |> Result.map (fun projections ->
+        |> Result.bind (fun projections ->
             let splits = ctx.candidates |> Array.map (fun candidate -> compute candidate projections.[projectionSlot 0 Validation])
             let k = ctx.candidates.Length / 2
-            fun () ->
-                replayTablePhase ctx 0 group splits [| k |]
-                |> Result.bind (fun (table, replayLives) ->
-                    scanPhase ctx 0 group splits table [| k |] [| 0 |]
-                    |> Result.map (fun scans ->
-                        { sampleCandidate = ctx.candidates.[k]
-                          scanLives = sumPoints scans
-                          replayLives = replayLives }))))
+            let replays = ref (Ok(createTable [||], 0L))
+            let replaySeconds = time (fun () -> replays.Value <- replayTablePhase ctx 0 group splits [| k |])
+            replays.Value
+            |> Result.bind (fun (table, replayLives) ->
+                let scans = ref (Ok [||])
+                let scanSeconds = time (fun () -> scans.Value <- scanPhase ctx 0 group splits table [| k |] [| 0 |])
+                scans.Value
+                |> Result.map (fun scanned ->
+                    { sampleCandidate = ctx.candidates.[k]
+                      sampleSearches = (searches splits.[k]).Length
+                      sampleReplayStarts = ctx.replayStarts.[k].Length
+                      scanLives = sumPoints scanned
+                      scanSeconds = scanSeconds
+                      replayLives = replayLives
+                      replaySeconds = replaySeconds }))))

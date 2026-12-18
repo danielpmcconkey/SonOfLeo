@@ -930,7 +930,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   shares are measured once on the test Future set and reported beside the validation figures, each
   share *p* with its standard error √(*p*(1 − *p*)/N). The
   test shares are measured under both correlation values. A test share is reported as failing
-  when, under either, it misses its threshold by more than two standard errors.
+  when, under either, it misses its threshold by more than two of its own standard errors (*p* the
+  test share). (2026-12-18)
   - *Why:* the search stops at the least passing amount, so the validation shares sit at their
     thresholds by construction. Fresh Futures would miss them about half the time by chance alone;
     that is noise, not a finding. (2026-12-17)
@@ -938,7 +939,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 ### Historical replays
 
 - **REQ-MC-12.7** For each candidate and tested pair, each configured replay start month whose
-  history covers at least the configured minimum window gives one Retirement Life under each
+  history covers at least that candidate's window (below) gives one Retirement Life under each
   Assumption Set. It starts from the state at the candidate of that set's validation median Life
   by countable wealth there (REQ-MC-12.3), rescaled as in REQ-MC-6.2, and from the candidate onward lives the historical Future beginning at the replay
   start month, for as many months as history holds or until the Horizon. A replay passes when the
@@ -946,7 +947,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   configured Funded Ratio minimum, K (the Stress-free Life's). A replay's Funded Ratio uses the
   expected inflation of the Assumption Set under test. (2026-12-13) The window is the configured
   minimum window, from the candidate; it ends at the Horizon if that comes first. The Life lives
-  on past it for the records, but passes or fails on the window. (2026-12-18)
+  on past it for the records, but passes or fails on the window. (2026-12-18) A start month
+  qualifies per candidate: its history need cover only the window as cut short at the Horizon.
+  (2026-12-18)
 
 ### The household's path
 
@@ -1026,7 +1029,7 @@ Layer 2 decision. (2026-12-17)
   Available Requirement and Total Requirement, or that the candidate is unreachable; the Projected
   Split; and, at the Available Requirement and at the Total Requirement, under each correlation
   value: the bankruptcy share with its standard error, the Stress-free share, the median Years
-  Short among bankrupt Lives, each replay's result, and the validation and test figures. The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
+  Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
   treatment.
 - **REQ-MC-14.2** A chart over the candidates, under the deciding set: the Available Requirement and
   the Total Requirement, and the test set Projection Lives' available funds and countable wealth

@@ -169,3 +169,35 @@ the tests run, and the first line of each failure read; every file was then rest
 ## Failing against the Src, not perturbed
 
 `REQ-MC-12.7 a replay start month whose history covers the window cut short at the Horizon, though less than the configured minimum window, gives a replay` (Replays.fs:71) fails as written: `Assert.Equal() Failure: Collections differ` (expected `[Month 24120]` = 2010-01, actual `[]`). See `s11-failures.md`.
+
+## Fixer (2026-12-18): tests added for review findings CR-1, CR-2 and CR-6
+
+Each new assertion's expected value was perturbed (one perturbation per assertion; the 12 cases of the pass-rule table
+together in one round, each its own case), the tests run, the first line of each failure read, and every file
+restored. 21 + 2 perturbations, all seen to fail. Line numbers are those of the committed files.
+
+| File:line | Test | Perturbation | First line of the failure |
+|---|---|---|---|
+| Search.fs:152 | `REQ-MC-12.2 a candidate whose 101 bankrupt Lives are the last 101 of the 1,000, every earlier Life Stress-free, fails, judged on all 1,000 Lives` | `false, 1000 ]` → `false, 999 ]` | Assert.Equal() Failure: Collections differ |
+| Search.fs:159 | `REQ-MC-12.2 a candidate whose 100 bankrupt Lives are the last 100 of the 1,000, every earlier Life Stress-free, passes, decided once the 100 Lives left cannot exceed the maximum failure rate` | `true, 900 ]` → `true, 901 ]` | Assert.Equal() Failure: Collections differ |
+| Search.fs:166 | `REQ-MC-12.2 a candidate whose last 251 Lives are not Stress-free, leaving 749 Stress-free, fails, judged on all 1,000 Lives` | `[ false, 1000;` → `[ true, 1000;` | Assert.Equal() Failure: Collections differ |
+| Search.fs:171 | `REQ-MC-12.2 a candidate whose first 251 Lives are not Stress-free fails, decided once the 749 Lives left cannot reach the Stress-free share` | `[ false, 251;` → `[ false, 1000;` | Assert.Equal() Failure: Collections differ |
+| Search.fs:175–186 | `REQ-MC-12.2 the pass rule takes a verdict from the counts of the first Lives only when no outcome of the Lives left could change it` (12 cases) | each case's expected decision changed to another (Passes ↔ Undecided, Fails → Undecided or Passes, Undecided → Fails or Passes) | Assert.Equal() Failure: Strings differ (all 12 cases) |
+| FiTestOrchestration.fs:531 | `REQ-MC-6.4 a Run's results are identical on one thread, on eight threads and in two shuffled task orders` | `Assert.True(` → `Assert.False(` (separate round) | Assert.False() Failure |
+| FiTestOrchestration.fs:532 | same | `Assert.True(` → `Assert.False(` (separate round) | Assert.False() Failure |
+| FiTestOrchestration.fs:533 | same | `List.replicate 3 true` → `[ true; true; false ]` | Assert.Equal() Failure: Collections differ |
+| FiTestOrchestration.fs:559 | `REQ-MC-6.4 a Run whose Lives fail in several tasks names the lowest-indexed failing Life's error on one thread, on eight threads and in two shuffled task orders` | `"chosen failure A"` → `"chosen failure B"` | Assert.Equal() Failure: Collections differ |
+| FiTestOrchestration.fs:568 | `REQ-MC-6.4 when the lowest-indexed failing Life throws, the Run names that Life and the exception on one thread, on eight threads and in two shuffled task orders` | `"chosen throw T"` → `"chosen throw"` | Assert.Equal() Failure: Collections differ |
+| PathAndPosition.fs:183 | `REQ-MC-12.9 at a candidate before the year the primary Person turns 55 the primary's last employer plan counts as locked, and from the first candidate in that year as available` | `[ 510700.0,` → `[ 1010700.0,` | Assert.Equal() Failure: Collections differ |
+| PathAndPosition.fs:194 | `REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Roth IRA, the Roth employer plan counts as locked before its owner is 59 and a half, its contribution basis included` | `[ 972700.0,` → `[ 1010700.0,` | Assert.Equal() Failure: Collections differ |
+
+Src mutations, each applied alone and restored, to confirm the new tests catch the faults the review named:
+
+| Mutation | Tests that failed |
+|---|---|
+| `PassRule.decide` passes once the counts meet the thresholds, ignoring the Lives left (CR-1) | the pass-rule table (2 cases), the 101-last and 100-last scan tests |
+| `PassRule.decide` without the early Stress-free fail (fails only at the last Life) (CR-1) | the pass-rule table (1 case), the first-251 scan test |
+| The failure floor keeps the first failure recorded, not the least-keyed (CR-2) | both REQ-MC-6.4 failure tests |
+| The rollover rule ignores the policy's switch (CR-6) | the REQ-MC-12.9 not-rolling test |
+
+The replay-qualification test listed above as failing against the Src now passes after the Src fix (`s11-failures.md`).

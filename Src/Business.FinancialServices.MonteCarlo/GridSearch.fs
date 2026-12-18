@@ -21,10 +21,3 @@ let ofDecisions (amounts: float<usdToday>[]) (passed: bool[]) : SearchResult =
         | None -> []
         | Some firstPassing -> [ for i in firstPassing + 1 .. count - 1 do if not passed.[i] then amounts.[i] ]
     { leastPassing = leastPassing; failingAbovePassing = failingAbovePassing }
-
-/// Decides every amount (descending) with the oracle: no point is skipped, since more money does not always pass.
-let requirement (amounts: float<usdToday>[]) (passes: float<usdToday> -> bool) : SearchResult =
-    let passed = Array.zeroCreate amounts.Length
-    for i in amounts.Length - 1 .. -1 .. 0 do
-        passed.[i] <- passes amounts.[i]
-    ofDecisions amounts passed

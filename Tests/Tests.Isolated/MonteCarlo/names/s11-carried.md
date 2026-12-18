@@ -22,3 +22,12 @@ Life cannot show.
   fails` (SocialSecurity.fs, from `s5-carried.md`): written with stand-in Lives, the payable/scheduled distinction
   carried by the request's variant (the main search versus the scheduled-Social-Security sensitivity); passing. That
   the Life pays payable benefits under the main search is slice 10's.
+
+## Not written here: the run-time estimate (review CR-3)
+
+No requirement covers the run-time estimate (`Estimate.searchedVariantCount`, `Estimate.project`, the 10-hour warning,
+and `FiTest.estimateSample`), and `Tests/README.md` requires every test name to start with the requirement it verifies.
+By the build lead's ruling it is tested as part of the CLI slice, slice 14, where the `estimate` command that uses it
+is built: what the sample asks of the Life runner (the middle candidate, Baseline only, first-correlation validation
+scans and replays, one thread), the variant count (four sets, the spouse's income and one alternate set give 8;
+without the spouse's income, 7), and `project`'s arithmetic on either side of 10 hours.

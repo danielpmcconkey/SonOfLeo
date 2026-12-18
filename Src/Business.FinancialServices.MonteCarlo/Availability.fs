@@ -41,3 +41,25 @@ let classify
     | EmployerPlan
     | Ira
     | RothEmployerPlan -> Locked
+
+/// Whether the policy rolls this account into the Roth IRA at the Retirement Date: it is the Roth part of the primary
+/// Person's employer plan and the policy rolls it.
+let rolledIntoRothIraAtRetirement (household: HouseholdConfig) (accountName: string) : bool =
+    let c = configuration household
+    c.policy.rollRothEmployerPlanAtRetirement && c.employment.employerPlan.rothAccount = Some accountName
+
+/// `classify` with the policy's rollover: from the Retirement Date a rolled Roth employer plan is judged as a Roth IRA,
+/// so before 59½ its contribution basis is available and the rest locked.
+let classifyAfterRollover
+    (primaryBirthdate: LocalDate)
+    (retirementDate: Month.Month)
+    (month: Month.Month)
+    (rolled: bool)
+    (facts: AccountFacts)
+    : Availability =
+    let judgedAs =
+        if rolled && facts.kind = RothEmployerPlan && month >= retirementDate then
+            { facts with kind = RothIra }
+        else
+            facts
+    classify primaryBirthdate retirementDate month judgedAs

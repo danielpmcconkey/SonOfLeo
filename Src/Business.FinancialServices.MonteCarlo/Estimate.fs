@@ -5,7 +5,8 @@ open Business.FinancialServices.MonteCarlo.FiTest
 let warningHours = 10.0
 
 type Estimate =
-    { secondsPerLife: float
+    { secondsPerScanLife: float
+      secondsPerReplayLife: float
       projectedLives: float
       projectedHours: float
       exceedsWarning: bool }
@@ -19,17 +20,23 @@ let searchedVariantCount (inputs: FiTestInputs) : int =
     + inputs.alternateRulesVersions.Length
     + 1
 
+let private perLife (seconds: float) (lives: int64) : float = if lives > 0L then seconds / float lives else 0.0
+
 /// Scales a timed sample (one candidate's replays and first-correlation scans) to the full Run: per variant and
-/// candidate, both correlations' scans, the replays, and the full measurement at both Requirements.
-let project (inputs: FiTestInputs) (sample: EstimateSample) (sampleSeconds: float) (processors: int) : Estimate =
-    let sampleLives = float (sample.scanLives + sample.replayLives)
-    let secondsPerLife = if sampleLives > 0.0 then sampleSeconds / sampleLives else 0.0
-    let measurement = 2.0 * 4.0 * float inputs.lives
-    let perVariantAndCandidate = 2.0 * float sample.scanLives + float sample.replayLives + measurement
-    let projectedLives =
-        perVariantAndCandidate * float inputs.candidates.Length * float (searchedVariantCount inputs)
-    let projectedHours = projectedLives * secondsPerLife / float (max 1 processors) / 3600.0
-    { secondsPerLife = secondsPerLife
-      projectedLives = projectedLives
+/// candidate, both correlations' scans and the window-length replays, each at its own cost per Life; then, at each
+/// Requirement the sample's candidate searches, the validation and test Lives under both correlations and the replays
+/// lived on for the records, all full-length, at the scan Lives' cost.
+let project (inputs: FiTestInputs) (sample: EstimateSample) (processors: int) : Estimate =
+    let scanCost = perLife sample.scanSeconds sample.scanLives
+    let replayCost = perLife sample.replaySeconds sample.replayLives
+    let measurementLives = float sample.sampleSearches * (2.0 * 2.0 * float inputs.lives + float sample.sampleReplayStarts)
+    let fullLengthLives = 2.0 * float sample.scanLives + measurementLives
+    let perVariantAndCandidate = fullLengthLives + float sample.replayLives
+    let perVariantAndCandidateSeconds = fullLengthLives * scanCost + float sample.replayLives * replayCost
+    let multiplier = float inputs.candidates.Length * float (searchedVariantCount inputs)
+    let projectedHours = perVariantAndCandidateSeconds * multiplier / float (max 1 processors) / 3600.0
+    { secondsPerScanLife = scanCost
+      secondsPerReplayLife = replayCost
+      projectedLives = perVariantAndCandidate * multiplier
       projectedHours = projectedHours
       exceedsWarning = projectedHours > warningHours }
