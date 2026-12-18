@@ -456,3 +456,25 @@ let ``REQ-MC-3.18 no rent is received in a month after the Retirement Date that 
         return ()
     }
     |> railroadWrapper
+
+// =============================================================================
+// REQ-MC-6.5 — the year a Person attains an age
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-6.5 a Person born on January 1 attains an age in the year before that birthday, as the rules data's day before the birthday gives it, so the rule of 55 reaches a Retirement Date in that earlier year`` () =
+    // Invented birthdates. Born 1 January 1971: attains 55 on 31 December 2025. Born 2 January 1971: on 1 January 2026.
+    let januaryFirst = NodaTime.LocalDate(1971, 1, 1)
+    let januarySecond = NodaTime.LocalDate(1971, 1, 2)
+    Assert.Equal(2025, Ages.yearTurning januaryFirst 55)
+    Assert.Equal(2026, Ages.yearTurning januarySecond 55)
+    // The primary Person's last employer plan, permitting partial withdrawals, owned by that Person; the Retirement
+    // Date December 2025, judged in that month (before either owner is 59½).
+    let plan owner =
+        { Availability.AccountFacts.kind = EmployerPlan
+          Availability.AccountFacts.ownerBirthdate = owner
+          Availability.AccountFacts.isPrimarysLastEmployerPlan = true
+          Availability.AccountFacts.permitsPartialWithdrawalsAfterSeparation = true }
+    let classifyFor owner = Availability.classify owner (m 2025 12) (m 2025 12) (plan owner)
+    Assert.Equal(Availability.Available, classifyFor januaryFirst)
+    Assert.Equal(Availability.Locked, classifyFor januarySecond)

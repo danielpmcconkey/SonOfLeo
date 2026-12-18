@@ -1,6 +1,5 @@
 module Business.FinancialServices.MonteCarlo.FederalTax
 
-open NodaTime
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.TaxYear
 
@@ -36,9 +35,3 @@ let deductions (rules: TaxYearRules) (personsAge65ByYearEnd: int) (modifiedAdjus
     let excess = max 0.0<usd> (modifiedAdjustedGrossIncome - rules.seniorDeductionPhaseOutThreshold)
     let seniorEach = max 0.0<usd> (rules.seniorDeductionPerPerson - excess * rules.seniorDeductionPhaseOutRate)
     rules.standardDeduction + persons * rules.additionalDeduction65 + persons * seniorEach
-
-/// Whether a Person has attained the age by the end of the year. A Person attains an age the day before the
-/// birthday (as the rules data states; Treas. Reg. 1.151-1(c)(2) for the 65-or-older deductions), so one born on January 1 attains it on December 31
-/// of the year before.
-let attainsAgeByYearEnd (birthdate: LocalDate) (age: int) (year: int) : bool =
-    birthdate.PlusYears(age).PlusDays(-1).Year <= year

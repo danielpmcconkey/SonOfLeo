@@ -229,13 +229,13 @@ let ``REQ-MC-7.7 REQ-MC-6.5 the senior deduction is 6,000 per spouse 65 or older
 [<Fact>]
 let ``REQ-MC-7.7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it`` () =
     // Invented birthdates. Born 1 January 1961: attains 65 on 31 December 2025.
-    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2025)
-    eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2024)
+    eqBool true (Ages.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2025)
+    eqBool false (Ages.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2024)
     // Born 2 January 1961: attains 65 on 1 January 2026, so not by the end of 2025.
-    eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2025)
-    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2026)
+    eqBool false (Ages.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2025)
+    eqBool true (Ages.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2026)
     // Born 31 December 1961: attains 65 on 30 December 2026.
-    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 12, 31)) 65 2026)
+    eqBool true (Ages.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 12, 31)) 65 2026)
 
 [<Fact>]
 let ``REQ-MC-7.7 the senior deduction is zero in every year from 2029`` () =

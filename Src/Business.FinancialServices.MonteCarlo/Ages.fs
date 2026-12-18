@@ -23,7 +23,13 @@ let firstMonthAtAge (birthdate: LocalDate) (years: int) (months: int) : Month.Mo
 let hasReached (birthdate: LocalDate) (years: int) (months: int) (month: Month.Month) : bool =
     month >= firstMonthAtAge birthdate years months
 
-let yearTurning (birthdate: LocalDate) (years: int) : int = birthdate.Year + years
+/// The calendar year in which a Person attains an age. A Person attains an age the day before the birthday (as the
+/// rules data states; Treas. Reg. 1.151-1(c)(2) for the 65-or-older deductions), so one born on January 1 attains it
+/// on December 31 of the year before.
+let yearTurning (birthdate: LocalDate) (years: int) : int = birthdate.PlusYears(years).PlusDays(-1).Year
+
+/// Whether a Person has attained the age by the end of the year (see yearTurning).
+let attainsAgeByYearEnd (birthdate: LocalDate) (age: int) (year: int) : bool = yearTurning birthdate age <= year
 
 // A Life's last month is the last that begins before the Horizon birthday.
 let horizonLastMonth (primaryBirthdate: LocalDate) (horizonAge: int) : Month.Month =
