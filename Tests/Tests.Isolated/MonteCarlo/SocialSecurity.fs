@@ -19,27 +19,31 @@ let ``REQ-MC-3.19 a configured level whose wage-indexed amount exceeds the year'
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-3.19 a configured level of the wage base gives each pre-retirement year's earnings as that year's wage base, the same as no configured level`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-3.19 the primary Person's configured earnings for years before the as-of year enter the record unchanged`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 earnings for the Retirement Date's year are base salary less pre-tax plan and HSA contributions plus bonus and vesting proceeds paid before the Retirement Date`` () =
+let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year equal the REQ-MC-7.10 wages paid before the Retirement Date: base salary less pre-tax plan and HSA contributions plus bonus and vesting proceeds`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 raising the pre-tax deferral percentage lowers the Retirement Date's year earnings by exactly the extra deferral`` () =
+let ``REQ-MC-3.19 REQ-MC-7.10 while the Retirement Date's year wages are below the wage base, raising the pre-tax deferral percentage lowers that year's earnings by exactly the extra deferral`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 earnings for the Retirement Date's year that exceed that year's wage base are recorded as the wage base`` () =
+let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year that exceed that year's wage base are recorded as the wage base`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 a Retirement Date of January 1 records zero earnings for its year`` () =
+let ``REQ-MC-3.19 REQ-MC-7.10 a Retirement Date of January 1 records zero earnings for its year`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 when the Retirement Date falls in the as-of year that year's earnings are the wages before the Retirement Date, not the configured level`` () =
+let ``REQ-MC-3.19 REQ-MC-7.10 when the Retirement Date falls in the as-of year that year's earnings are the wages before the Retirement Date, not the configured level`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -51,11 +55,11 @@ let ``REQ-MC-3.19 the spouse's record is used exactly as configured, with zero e
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 a primary Person's configured earnings entry for the as-of year fails the Run before any Life is simulated, naming that entry`` () =
+let ``REQ-MC-3.19 REQ-MC-3.1 a primary Person's configured earnings entry for the as-of year fails the Run before any Life is simulated, naming that entry`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.19 a primary Person's configured earnings entry for a year after the as-of year fails the Run before any Life is simulated, naming that entry`` () =
+let ``REQ-MC-3.19 REQ-MC-3.1 a primary Person's configured earnings entry for a year after the as-of year fails the Run before any Life is simulated, naming that entry`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -63,27 +67,27 @@ let ``REQ-MC-3.19 a primary Person's configured earnings entry for a year after 
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-3.20 a claiming age before full retirement age starts the benefit in the month after the birthday month for a Person born on the 3rd or later`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 a claiming age before full retirement age starts the benefit in the month after the birthday month for a Person born on the 3rd or later`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.20 a claiming age before full retirement age starts the benefit in the birthday month for a Person born on the 1st or 2nd`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 a claiming age before full retirement age starts the benefit in the birthday month for a Person born on the 1st or 2nd`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.20 a claiming age at or after full retirement age starts the benefit in the birthday month for a Person born on the 2nd or later`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 a claiming age at or after full retirement age starts the benefit in the birthday month for a Person born on the 2nd or later`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.20 a claiming age at or after full retirement age starts the benefit in the month before the birthday month for a Person born on the 1st`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 a claiming age at or after full retirement age starts the benefit in the month before the birthday month for a Person born on the 1st`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.20 a Person born on January 1 is judged against the previous birth year's full retirement age`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 a Person born on January 1 claiming at full retirement age starts in the month the previous birth year's full retirement age gives`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.20 each Person's benefit starts by their own configured claiming age and own birthdate`` () =
+let ``REQ-MC-3.20 REQ-MC-6.5 two Persons with different claiming ages and birth months each start their benefit in the month their own age and birthdate give, not the other's`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -103,7 +107,7 @@ let ``REQ-MC-7.2 earnings before the indexing year are multiplied by the indexin
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.2 for an indexing year after 2025 earnings are indexed by the Life's projected wage index, so a Future with higher inflation gives a higher primary insurance amount`` () =
+let ``REQ-MC-7.2 REQ-MC-4.2 for an indexing year after 2025 earnings are indexed by the Life's projected wage index, so a Future with higher inflation gives a higher primary insurance amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -127,7 +131,7 @@ let ``REQ-MC-7.2 each early month beyond 36 reduces the worker's benefit by a fu
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.2 a worker claiming at 70 receives a credit of 2/3 of 1 percent of the primary insurance amount for each month after full retirement age`` () =
+let ``REQ-MC-7.2 each month a worker delays claiming past full retirement age, up to 70, adds 2/3 of 1 percent of the primary insurance amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -196,4 +200,8 @@ let ``REQ-MC-7.3 a benefit in a year after 2100 is paid at 65 percent of the sch
 
 [<Fact>]
 let ``REQ-MC-7.3 a Life records each month's scheduled benefit beside its payable benefit, the scheduled amount undivided by the payable fraction`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-7.3 the FI test counts payable benefits, so a Life that passes on scheduled benefits but not on payable ones fails`` () =
     Assert.Fail "placeholder: not yet written"

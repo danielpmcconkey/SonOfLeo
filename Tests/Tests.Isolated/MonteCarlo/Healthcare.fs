@@ -11,7 +11,7 @@ let ``REQ-MC-8.2 a Person under 65 is charged the configured age-21 benchmark pr
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.2 the premium's age is the Person's age on the month's first day, so a birthday on the 2nd keeps the previous age's ratio for that month`` () =
+let ``REQ-MC-8.2 REQ-MC-6.5 the premium's age is the Person's age on the month's first day, so a birthday on the 2nd keeps the previous age's ratio for that month`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -23,11 +23,11 @@ let ``REQ-MC-8.2 marketplace premium is first charged in the Retirement Date's m
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.2 REQ-MC-8.4 a Person turning 65 on the 15th is on the marketplace that month and on Medicare from the next`` () =
+let ``REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on the marketplace that month and on Medicare from the next`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.2 REQ-MC-8.4 a Person turning 65 on the 1st is on Medicare from that month, with no marketplace premium`` () =
+let ``REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from that month, with no marketplace premium`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -79,7 +79,7 @@ let ``REQ-MC-8.2 ACA income below 138 percent of the poverty line receives no cr
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives the credit`` () =
+let ``REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives no credit and the household pays the full premium`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -127,7 +127,7 @@ let ``REQ-MC-8.4 Medicare income exactly at a tier's upper threshold is charged 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.4 the surcharge tier uses the married-filing-jointly thresholds on the household's combined income`` () =
+let ``REQ-MC-8.4 the surcharge tier compares the two Persons' combined Medicare income with the rules data's joint thresholds, so income placing one Person alone in a surcharge tier but the couple below the joint threshold incurs no surcharge`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -139,7 +139,7 @@ let ``REQ-MC-8.4 for a lookback year wholly before the Retirement Date's year Me
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.4 for a lookback year that is the Retirement Date's year Medicare income is the wages before the Retirement Date plus investment income from it on`` () =
+let ``REQ-MC-8.4 REQ-MC-7.10 for a lookback year that is the Retirement Date's year the surcharge tier uses the Medicare income REQ-MC-7.10 computes for that year: wages before the Retirement Date plus investment income from it on`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -163,7 +163,11 @@ let ``REQ-MC-8.4 projected Part B and Part D premiums are rounded to the nearest
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-8.5 a full calendar year after the Retirement Date charges each Person the configured out-of-pocket amount grown by inflation compounded with the medical trend`` () =
+let ``REQ-MC-8.5 each month from the Retirement Date charges each Person one twelfth of the configured yearly out-of-pocket amount grown from today's dollars by inflation compounded with the medical trend`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-8.5 REQ-MC-8.1 in the Retirement Date's year out-of-pocket is charged for the months from the Retirement Date's month only, none before`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -191,7 +195,11 @@ let ``REQ-MC-8.7 an HSA withdrawal paying the spouse's Medicare premiums before 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums is ordinary income`` () =
+let ``REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums before 65 is ordinary income plus the additional tax`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums from 65 is ordinary income with no additional tax, though Part B and D premiums the same month are tax-free`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -199,7 +207,11 @@ let ``REQ-MC-8.7 an HSA withdrawal paying marketplace premiums before 65 is ordi
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-8.7 a non-qualified HSA withdrawal in the month the holder turns 65 on the 15th bears the additional tax, and one in the next month does not`` () =
+let ``REQ-MC-8.7 an HSA withdrawal paying marketplace premiums from 65 is ordinary income with no additional tax`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-8.7 REQ-MC-6.5 a non-qualified HSA withdrawal in the month the holder turns 65 on the 15th bears the additional tax, and one in the next month does not`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -224,4 +236,8 @@ let ``REQ-MC-8.7 an HSA reimbursement lowers the unreimbursed total, so a later 
 
 [<Fact>]
 let ``REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income plus the additional tax before 65`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income with no additional tax from 65`` () =
     Assert.Fail "placeholder: not yet written"
