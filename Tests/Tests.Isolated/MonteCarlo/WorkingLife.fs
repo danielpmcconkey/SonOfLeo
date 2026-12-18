@@ -475,6 +475,15 @@ let ``REQ-MC-3.6 REQ-MC-7.10 in the as-of year, the months before the as-of date
     let l = live (planned (fun p -> { p with pretaxDeferralPercent = 0.22 })) (m 2026 12)
     near 300.0 (added l plan (m 2026 12))
 
+[<Fact>]
+let ``REQ-MC-3.6 in the as-of year, the Roth deferrals of the months before the as-of date count against the limit as well as the pre-tax ones`` () =
+    // As of 15 Dec 2026, pre-tax 12% and Roth 10% of 10,000: January to November 2026 count
+    // 11 × (1,200 + 1,000) = 24,200 against 2026's 24,500, so December defers 300 pre-tax and no Roth.
+    // (Counting only the pre-tax months, 13,200, December would defer 1,200 pre-tax and 1,000 Roth.)
+    let l = live (planned (fun p -> { p with pretaxDeferralPercent = 0.12; rothDeferralPercent = 0.1 })) (m 2026 12)
+    near 300.0 (added l plan (m 2026 12))
+    near 0.0 (added l rothPlan (m 2026 12))
+
 // 40% pre-tax of 10,000 = 4,000 a month; prior-year wages 120,000 are below every Roth threshold.
 let private ageCase (birth: LocalDate) =
     quiet () |> withPlan (fun p -> { p with pretaxDeferralPercent = 0.4 }) |> household birth
@@ -508,6 +517,16 @@ let ``REQ-MC-3.6 REQ-MC-6.5 for a Person who turns 64 in the year, the limit car
     near 4000.0 (added l plan (m 2027 8))
     near 2000.0 (added l plan (m 2027 9))
     near 0.0 (added l plan (m 2027 10))
+
+[<Fact>]
+let ``REQ-MC-3.6 REQ-MC-6.5 a Person born on January 1 attains an age on December 31 of the year before, so the age-50 catch-up is in the limit of the year before their fiftieth birthday`` () =
+    // Born 1 Jan 1978: attains 50 on 31 Dec 2027, so 2027's limit is 25,500 + 8,500 = 34,000 at 40% of
+    // 10,000: July and August defer 4,000 and September 2,000. (By birthday year alone, 49 in 2027:
+    // 25,500, so July 1,500 and August nothing.)
+    let l = live (ageCase (LocalDate(1978, 1, 1))) (m 2027 9)
+    near 4000.0 (added l plan (m 2027 7))
+    near 4000.0 (added l plan (m 2027 8))
+    near 2000.0 (added l plan (m 2027 9))
 
 [<Fact>]
 let ``REQ-MC-3.6 when the prior year's wages exceed the Roth catch-up threshold, the deferrals above the base limit are Roth even though the configured deferral is pre-tax`` () =

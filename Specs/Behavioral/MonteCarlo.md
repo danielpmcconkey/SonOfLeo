@@ -256,7 +256,10 @@ use. The real configuration is never available to the build. (2026-12-17)
   the Roth catch-up test are the base salary paid in that year plus that year's bonus and vesting
   proceeds, gross; for the year before the as-of year, the configured base salary in force for that
   year plus that year's bonus. A catch-up that must be Roth when the employer plan has no Roth
-  account is not made. (2026-12-18)
+  account is not made. (2026-12-18) In the as-of year, the deferrals made before the as-of date count against
+  that year's limit: each month of the year before the as-of month (the as-of month is simulated
+  whole, REQ-MC-6.1) is taken as paid at the configured base salary in force, with the configured
+  pre-tax, Roth and bonus deferral percentages, in date order as above. (2026-12-18)
 - **REQ-MC-3.7** Other contributions are given per account as a monthly amount with an indexation
   (fixed nominal, or consumer prices), and as dated lump contributions. An HSA's contribution may
   instead be given as the rules data's annual limit for the household's coverage and the account

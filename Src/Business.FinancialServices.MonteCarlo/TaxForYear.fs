@@ -33,17 +33,6 @@ module TaxRowIds =
     let passiveLossPhaseOutStart = "rental.passiveLoss.phaseOutStart"
     let depreciationRecoveryYears = "rental.depreciation.recoveryYears"
 
-(* The core's errors are not IAppError until the boundary, so Result.convertListOfResultsToResultsList does not apply. *)
-let private allOk (results: Result<'T, MonteCarloError> list) : Result<'T list, MonteCarloError> =
-    List.foldBack
-        (fun r acc ->
-            match r, acc with
-            | Ok x, Ok xs -> Ok(x :: xs)
-            | Error e, _ -> Error e
-            | _, Error e -> Error e)
-        results
-        (Ok [])
-
 /// Each tax row's position in a RulesYear's values, resolved once per Run.
 type TaxRuleIndex =
     private
@@ -82,7 +71,7 @@ let prepare (state: string) (rules: RulesData) : Result<TaxRuleIndex, MonteCarlo
     let edges (list: BracketEdge list) =
         list
         |> List.map (fun (b: BracketEdge) -> at b.mfjRow |> Result.map (fun i -> b.rate, i))
-        |> allOk
+        |> sequenceResults
         |> Result.map Array.ofList
     let tables = RulesData.tables rules
     result {
@@ -228,7 +217,7 @@ let yearRules
         let! projected =
             rowIndices index
             |> List.map (fun i -> RulesProjection.valueFor settings rules path year rows[i] |> Result.map (fun v -> i, v))
-            |> allOk
+            |> sequenceResults
         projected |> List.iter (fun (i, v) -> values[i] <- v)
         return rulesFor index { year = year; values = values }
     }

@@ -59,8 +59,11 @@ let private value (rules: RulesData) (year: RulesYear) (row: int) : Result<float
     else
         Ok v
 
-/// A Person's age for a limit: the age reached by December 31 of the year.
-let ageForLimit (birthdate: LocalDate) (year: int) : int = year - birthdate.Year
+/// A Person's age for a limit: the age attained by December 31 of the year (Ages.attainsAgeByYearEnd: one born on
+/// January 1 attains the age on December 31 of the year before).
+let ageForLimit (birthdate: LocalDate) (year: int) : int =
+    let byBirthdayYear = year - birthdate.Year
+    if Ages.attainsAgeByYearEnd birthdate (byBirthdayYear + 1) year then byBirthdayYear + 1 else byBirthdayYear
 
 type YearLimits =
     { electiveDeferral: float<usd>

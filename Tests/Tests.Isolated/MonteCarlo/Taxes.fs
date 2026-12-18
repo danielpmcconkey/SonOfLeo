@@ -556,3 +556,12 @@ let ``REQ-MC-7.7 a household configuration naming a state the rules data does no
         eqText "NC" carried
     | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"
     | Ok _ -> Assert.Fail "Expected failure; got success"
+
+[<Fact>]
+let ``REQ-MC-4.3 REQ-MC-7.7 the year's tax rules on a price path that ends before the year fail the Run naming an indexed row and that year`` () =
+    // Consumer prices known only through January 2027; 2030's indexed tax rows need them to January 2030.
+    let short = IndexPath.create (Month.january 2026) 0.0 (Array.create 12 0.0)
+    match TaxForYear.yearRules (settings ()) short "NC" 2030 rules.Value with
+    | Error(InflationPathTooShort(_, year, _, _)) -> Assert.Equal(2030, year)
+    | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"
+    | Ok _ -> Assert.Fail "Expected failure; got success"
