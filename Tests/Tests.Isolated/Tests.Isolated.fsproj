@@ -46,6 +46,9 @@
     <Compile Include="Model\Positions\BalanceAccounts.fs" />
     <Compile Include="MonteCarlo\RulesProjection.fs" />
     <Compile Include="MonteCarlo\RulesData.fs" />
+    <Compile Include="MonteCarlo\RandomNumbers.fs" />
+    <Compile Include="MonteCarlo\Futures.fs" />
+    <Compile Include="MonteCarlo\HistoricalReplay.fs" />
   </ItemGroup>
 
   <ItemGroup>
