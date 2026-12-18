@@ -481,9 +481,10 @@ let ``REQ-MC-7.7 REQ-MC-6.5 a distribution from a tax-deferred account before 59
 let ``REQ-MC-7.7 REQ-MC-6.5 an employer-plan distribution after separation in or after the calendar year the owner turns 55 adds no additional tax`` () =
     let rules = yearRules 2026
     // Born 1971: turns 55 in 2026. Separation in 2026 or 2027 qualifies; in 2025 it does not.
-    eqBool true (AdditionalTax.ruleOf55Applies rules 1971 2026)
-    eqBool true (AdditionalTax.ruleOf55Applies rules 1971 2027)
-    eqBool false (AdditionalTax.ruleOf55Applies rules 1971 2025)
+    let bornMidYear1971 = NodaTime.LocalDate(1971, 6, 15)
+    eqBool true (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2026)
+    eqBool true (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2027)
+    eqBool false (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2025)
     // At 55 years 0 months, a qualifying employer-plan distribution bears no additional tax.
     eqBool false (AdditionalTax.earlyDistributionApplies rules (55 * 12) true)
 

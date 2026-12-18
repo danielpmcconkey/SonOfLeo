@@ -63,6 +63,13 @@
     <Compile Include="InitialState.fs" />
     <Compile Include="WorkingLife.fs" />
     <Compile Include="ProjectionLife.fs" />
+    <Compile Include="PlanValues.fs" />
+    <Compile Include="TaxDeferredOrder.fs" />
+    <Compile Include="RothWithdrawal.fs" />
+    <Compile Include="Rollover.fs" />
+    <Compile Include="HsaPolicy.fs" />
+    <Compile Include="AssetClassReduction.fs" />
+    <Compile Include="Funding.fs" />
     <Compile Include="Percentile.fs" />
     <Compile Include="Grid.fs" />
     <Compile Include="PassRule.fs" />
