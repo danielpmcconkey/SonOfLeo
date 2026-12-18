@@ -1,0 +1,12 @@
+{
+ "version": "2023-06.1",
+ "derivedFrom": {
+  "file": "Specs/Data/MarketHistory.md",
+  "sha256": "48168454573cf66aa63a3cac17e98c3f5c6abba29a02cbd145324660a169c893"
+ },
+ "csvFile": "Specs/Data/MarketHistory.csv",
+ "csvSha256": "6b19cf9a574befb12472b35775c25bff0c91538f7ee52aca97049b7838c88731",
+ "firstMonth": "1934-02",
+ "lastMonth": "2023-06",
+ "months": 1073
+}
