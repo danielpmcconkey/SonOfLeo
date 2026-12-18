@@ -13,8 +13,12 @@ let medicalTrendDefaultRow = RowIds.medicalTrendDefault
 // Annual rates: the chained-CPI gap, the real-wage differential and the medical trend over consumer prices.
 type ProjectionSettings = { chainedGap: float; realWageDifferential: float; medicalTrend: float }
 
-// The row's latest set value: a rate the rules data revises is read at its newest year.
-let private lastSetValue (rowId: string) (rules: RulesData) : Result<float, MonteCarloError> =
+// A rules row's value for a year on the Life's path: valueOf settings rules path.
+type RulesValue = int -> string -> Result<float, MonteCarloError>
+
+/// The row's latest set value: a rate the rules data revises is read at its newest year, and a frozen parameter
+/// at its only one.
+let lastSetValue (rowId: string) (rules: RulesData) : Result<float, MonteCarloError> =
     rules
     |> RulesData.row rowId
     |> Result.map (fun r -> r |> RulesRow.setValue (RulesRow.lastYear r) |> Option.defaultValue 0.0)

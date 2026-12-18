@@ -54,6 +54,8 @@
     <Compile Include="MonteCarlo\Schedules.fs" />
     <Compile Include="MonteCarlo\Taxes.fs" />
     <Compile Include="MonteCarlo\Rental.fs" />
+    <Compile Include="MonteCarlo\SocialSecurity.fs" />
+    <Compile Include="MonteCarlo\Healthcare.fs" />
   </ItemGroup>
 
   <ItemGroup>

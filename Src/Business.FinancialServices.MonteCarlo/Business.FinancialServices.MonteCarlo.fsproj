@@ -47,6 +47,13 @@
     <Compile Include="StateTax.fs" />
     <Compile Include="TaxForYear.fs" />
     <Compile Include="WagesAloneTax.fs" />
+    <Compile Include="SocialSecurity.fs" />
+    <Compile Include="EarningsRecord.fs" />
+    <Compile Include="Medicare.fs" />
+    <Compile Include="Marketplace.fs" />
+    <Compile Include="AcaCredit.fs" />
+    <Compile Include="OutOfPocket.fs" />
+    <Compile Include="Hsa.fs" />
   </ItemGroup>
 
   <ItemGroup>

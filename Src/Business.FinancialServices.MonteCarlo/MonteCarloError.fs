@@ -13,6 +13,7 @@ let private assetName (asset: AssetClass) : string =
     | Bond -> "bond"
 
 type MonteCarloError =
+    | AcaTaxHouseholdSizeNotPositive of int * int
     | AsOfInflationNotAboveMinusOne of float
     | AssumptionSetConventionMissing of string * string
     | AssumptionSetConventionUnknown of string * string * string
@@ -23,6 +24,7 @@ type MonteCarloError =
     | AssumptionSetCorrelationOutOfRange of string * string * float
     | AssumptionSetCorrelationsNotPositiveSemidefinite of string * float
     | AssumptionSetVolatilityNegative of string * string * float
+    | EarningsRecordYearNotBeforeAsOfYear of int * int
     | EmbeddedResourceMissing of string
     | FatTailDegreesOfFreedomNotAboveTwo of float
     | FutureNumberNegative of int
@@ -81,6 +83,7 @@ type MonteCarloError =
     | RulesRowYearsNotContiguous of string * int * int
     | RulesTableBandInvalid of string * string
     | RulesTableYearMissing of string * int
+    | SocialSecurityClaimingAgeBelowEligibility of int * int * int
     | SpliceReplayStartsOutsideFuture of string * string * string
     | StartStateBalanceMissing of string
     | StartStateInvalid of MonteCarloError list
@@ -94,6 +97,7 @@ type MonteCarloError =
         member this.CaseName = getUnionCaseName this
         member this.ToMessage() =
             match this with
+            | AcaTaxHouseholdSizeNotPositive(year, size) -> $"The ACA tax household for {year} has {size} people; it needs at least one."
             | AsOfInflationNotAboveMinusOne value -> $"The inflation rate at the as-of date, {value}, is −100 percent or less, which has no monthly rate."
             | AssumptionSetConventionMissing(set, item) -> $"Assumption Set {set}: {item} needs a convention, Geometric or Arithmetic."
             | AssumptionSetConventionUnknown(set, item, convention) -> $"Assumption Set {set}: {item} has convention \"{convention}\"; it must be Geometric or Arithmetic."
@@ -104,6 +108,7 @@ type MonteCarloError =
             | AssumptionSetCorrelationOutOfRange(set, pair, value) -> $"Assumption Set {set}: the {pair} correlation {value} is outside [−1, 1]."
             | AssumptionSetCorrelationsNotPositiveSemidefinite(set, stockBond) -> $"Assumption Set {set}: with the stock–bond correlation overridden to {stockBond}, its correlations are not positive semidefinite."
             | AssumptionSetVolatilityNegative(set, item, value) -> $"Assumption Set {set}: {item} volatility {value} is negative."
+            | EarningsRecordYearNotBeforeAsOfYear(year, asOfYear) -> $"The household configuration's item socialSecurity.primary.earningsRecord.{year} is not recognised: the primary Person's earnings record ends with {asOfYear - 1}, the year before the as-of year."
             | EmbeddedResourceMissing name -> $"The simulator's embedded resource {name} is missing from its assembly."
             | FatTailDegreesOfFreedomNotAboveTwo degrees -> $"The fat-tail degrees of freedom {degrees} must exceed 2."
             | FutureNumberNegative n -> $"Future {n} cannot be generated: its number is negative."
@@ -165,6 +170,7 @@ type MonteCarloError =
             | RulesRowYearsNotContiguous(row, first, last) -> $"Rules row {row}: its years from {first} to {last} are not contiguous."
             | RulesTableBandInvalid(table, detail) -> $"Rules table {table}: {detail}."
             | RulesTableYearMissing(table, year) -> $"Rules table {table} has no entry for {year} or any year before it."
+            | SocialSecurityClaimingAgeBelowEligibility(years, months, eligibilityAge) -> $"A Social Security claiming age of {years} years {months} months is below the eligibility age of {eligibilityAge}."
             | SpliceReplayStartsOutsideFuture(start, first, last) -> $"A replay starting {start} cannot be spliced onto a Future that runs from {first} to {last}."
             | StartStateBalanceMissing code -> $"The Account FetchBalances read returned no balance for ledger account {code}."
             | StartStateInvalid problems ->
