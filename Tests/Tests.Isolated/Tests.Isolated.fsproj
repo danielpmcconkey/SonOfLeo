@@ -56,6 +56,11 @@
     <Compile Include="MonteCarlo\Rental.fs" />
     <Compile Include="MonteCarlo\SocialSecurity.fs" />
     <Compile Include="MonteCarlo\Healthcare.fs" />
+    <Compile Include="MonteCarlo\Percentile.fs" />
+    <Compile Include="MonteCarlo\Search.fs" />
+    <Compile Include="MonteCarlo\Replays.fs" />
+    <Compile Include="MonteCarlo\PathAndPosition.fs" />
+    <Compile Include="MonteCarlo\FiTestOrchestration.fs" />
   </ItemGroup>
 
   <ItemGroup>
