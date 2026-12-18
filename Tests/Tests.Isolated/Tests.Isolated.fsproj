@@ -65,6 +65,9 @@
     <Compile Include="MonteCarlo\Replays.fs" />
     <Compile Include="MonteCarlo\PathAndPosition.fs" />
     <Compile Include="MonteCarlo\FiTestOrchestration.fs" />
+    <Compile Include="MonteCarlo\Funding.fs" />
+    <Compile Include="MonteCarlo\RothHsa.fs" />
+    <Compile Include="MonteCarlo\AssetClassReduction.fs" />
   </ItemGroup>
 
   <ItemGroup>
