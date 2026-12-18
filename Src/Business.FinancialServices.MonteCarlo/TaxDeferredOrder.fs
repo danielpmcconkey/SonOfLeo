@@ -25,13 +25,14 @@ let order (candidates: Candidate list) : int list =
 /// Whether a withdrawal from a tax-deferred account in the month carries the additional tax: its owner is not yet 59½
 /// and the rule of 55 does not reach it.
 let carriesAdditionalTax
+    (ruleOf55Age: int)
     (primaryBirthdate: LocalDate)
     (retirementDate: Month.Month)
     (month: Month.Month)
     (facts: AccountFacts)
     : bool =
     AccountKind.isTaxDeferred facts.kind
-    && classify primaryBirthdate retirementDate month facts <> Available
+    && classify ruleOf55Age primaryBirthdate retirementDate month facts <> Available
 
 let private candidate (ctx: Context) (s: LifeState) (account: int) : Candidate =
     let facts = ProjectionLife.accountFacts ctx account
@@ -51,7 +52,7 @@ let available (ctx: Context) (retirementDate: Month.Month) (month: Month.Month) 
     let primaryBirthdate = (primary ctx.household).birthdate
     taxDeferredAccounts ctx
     |> List.filter (fun a ->
-        not (carriesAdditionalTax primaryBirthdate retirementDate month (ProjectionLife.accountFacts ctx a)))
+        not (carriesAdditionalTax ctx.ruleOf55Age primaryBirthdate retirementDate month (ProjectionLife.accountFacts ctx a)))
     |> List.map (candidate ctx s)
     |> order
 
@@ -59,7 +60,7 @@ let available (ctx: Context) (retirementDate: Month.Month) (month: Month.Month) 
 let ruleOf55Plan (ctx: Context) (retirementDate: Month.Month) : int option =
     let primaryBirthdate = (primary ctx.household).birthdate
     taxDeferredAccounts ctx
-    |> List.tryFind (fun a -> ruleOf55 primaryBirthdate retirementDate (ProjectionLife.accountFacts ctx a))
+    |> List.tryFind (fun a -> ruleOf55 ctx.ruleOf55Age primaryBirthdate retirementDate (ProjectionLife.accountFacts ctx a))
 
 /// Where exchanges inside tax-deferred accounts are made: the rule-of-55 plan first, then every other tax-deferred
 /// account in priority order, whatever its owner's age, since an exchange is not a withdrawal.

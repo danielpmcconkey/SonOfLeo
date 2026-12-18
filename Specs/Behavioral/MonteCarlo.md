@@ -817,6 +817,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   Date, carrying its basis across as contribution basis; the baseline policy does. (2026-12-14)
   Roth earnings are never treated as qualified: earnings withdrawn are ordinary income and carry
   additional tax before 59½ (from a Roth employer plan, unless the rule of 55 applies). (2026-12-18)
+  Among Roth accounts the order draws Roth IRAs before Roth employer plans; within a kind, the
+  older owner's accounts before the younger's; within a kind and owner, the larger balance first.
+  (2026-12-18)
   - *Why:* the configuration holds no first-contribution year, so the five-year clock cannot be
     computed; never qualified is the least favourable reading, taken pending Dan's ruling
     (`flags.md` 1). (2026-12-18)
@@ -876,7 +879,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   inside a tax-deferred account, so the household's mix moves as if bonds were spent. The exchange
   is untaxed and is not a withdrawal. It is made only as far as the tax-deferred accounts' bond
   holdings allow; the rest is not mirrored, and the household's mix moves as actually sold.
-  (2026-12-14)
+  (2026-12-14) Which asset class is reduced is the bucket's whatever class it spends: while the bucket
+  rule spends cash, an equal value of cash is exchanged for stocks in the same way, as far as the
+  tax-deferred accounts' cash holdings allow. (2026-12-18)
 
 ## 11. Outcomes of a Life
 

@@ -35,7 +35,9 @@ type Context =
       rothPlanAccount: int option
       targetMix: TargetMix[]
       positionSlots: int[][]
-      contributions: AccountContributions list }
+      contributions: AccountContributions list
+      // The rules data's rule-of-55 age, read once for the Run.
+      ruleOf55Age: int }
 
 let private entryOf (tables: RunTables) (accountName: string) : int option =
     tables.accounts |> Array.tryFind (fun a -> a.memberAccounts |> List.contains accountName) |> Option.map _.index
@@ -72,6 +74,7 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
     result {
         let! limitRows = Deferrals.prepare rules
         let! wageBaseRow = rules |> RulesData.indexOf EarningsRecord.wageBaseRow
+        let! ruleOf55Age = rules |> RulesProjection.lastSetValue TaxForYear.TaxRowIds.ruleOf55Age
         let planAccount = entryOf tables plan.account |> Option.defaultValue -1
         return
             { household = household
@@ -82,6 +85,7 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
               grants = grants
               limitRows = limitRows
               wageBaseRow = wageBaseRow
+              ruleOf55Age = int (System.Math.Round ruleOf55Age)
               election = Deferrals.election plan
               planAccount = planAccount
               rothPlanAccount = plan.rothAccount |> Option.bind (entryOf tables)

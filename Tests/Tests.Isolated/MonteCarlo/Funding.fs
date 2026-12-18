@@ -198,7 +198,8 @@ type Month' =
       retirement: Month.Month
       outflows: float
       outOfPocket: float
-      medicare: float
+      premiums: Funding.PersonPremiums list
+      planned: float
       capRoom: float option }
 
 let monthOf (month: Month.Month) (outflows: float) : Month' =
@@ -206,7 +207,8 @@ let monthOf (month: Month.Month) (outflows: float) : Month' =
       retirement = m 2027 1
       outflows = outflows
       outOfPocket = 0.0
-      medicare = 0.0
+      premiums = []
+      planned = 0.0
       capRoom = None }
 
 let fund (fx: Fx) (x: Month') : Funding.FundedMonth =
@@ -215,9 +217,10 @@ let fund (fx: Fx) (x: Month') : Funding.FundedMonth =
           retirementDate = x.retirement
           outflows = x.outflows * 1.0<usd>
           outOfPocket = x.outOfPocket * 1.0<usd>
-          medicarePartsBAndD = x.medicare * 1.0<usd>
+          premiums = x.premiums
           plan =
             { PlanValues.nothingPlanned with
+                plannedWithdrawal = x.planned * 1.0<usd>
                 capRoom = x.capRoom |> Option.map (fun r -> r * 1.0<usd>) }
           rothConversions = [||] }
     Funding.fundMonth fx.ctx fx.tables inputs fx.s |> orFail
@@ -547,6 +550,39 @@ let ``REQ-MC-9.8 a Life whose permitted withdrawals exactly meet a month's outfl
 // =============================================================================
 // REQ-MC-9.13 — order among tax-deferred accounts
 // =============================================================================
+
+[<Fact>]
+let ``REQ-MC-9.7 REQ-MC-9.3 before 59½, gains the brokerage realised earlier in the month count against the ACA cap room, so the rule-of-55 employer plan is drawn only up to the room they leave`` () =
+    // Primary 57, rule of 55; ACA cap room 2,000. Brokerage stocks 1,000 with cost basis 200 (long-term);
+    // 401k 100,000; Roth IRA 10,000, all basis. Outflows 5,000: the brokerage sells its 1,000, realising
+    // 800 of gain, which leaves 1,200 of room; the 401k pays 1,200 (98,800), not 2,000; Roth basis pays
+    // the other 2,800 (7,200). The order is not exhausted.
+    let fx = build (setup bornJan1970)
+    put fx acctBrokerage Stocks 1000.0
+    LS.setSlotBasis (Ctx.positionSlot fx.ctx (idx fx acctBrokerage) Stocks) 200.0<usd> fx.s
+    put fx acct401k Stocks 100000.0
+    put fx acctRothIra Stocks 10000.0
+    putBasis fx acctRothIra 10000.0
+    let r = fund fx { monthOf (m 2027 6) 5000.0 with capRoom = Some 2000.0 }
+    near 800.0 (float (r.shortTermGain + r.longTermGain))
+    near 1200.0 (float r.withdrawnByAccount[idx fx acct401k])
+    near 98800.0 (bal fx acct401k)
+    near 7200.0 (bal fx acctRothIra)
+    isFalse "order exhausted" r.orderExhausted
+
+[<Fact>]
+let ``REQ-MC-9.8 a month whose outflows a permitted account meets in full, its sale split between cash and bonds below the Equity Peak, does not exhaust the order even when the split leaves a rounding remainder`` () =
+    // Primary 61, below the Peak, no cap. The Rollover IRA holds cash 1,125.74 and bonds 10,000; nothing
+    // else. Outflows 3,722.28: the IRA pays them, 1,125.74 of cash and 2,596.54 of bonds (in floating
+    // point the two parts sum to a hair under 3,722.28). The order is not exhausted and the Life is not
+    // bankrupt.
+    let fx = build (setup bornMar1966 |> belowPeak)
+    put fx acctRolloverIra Cash 1125.74
+    put fx acctRolloverIra Bonds 10000.0
+    let r = fund fx (monthOf (m 2027 6) 3722.28)
+    near (11125.74 - 3722.28) (bal fx acctRolloverIra)
+    isFalse "order exhausted" r.orderExhausted
+    isFalse "bankrupt" r.bankrupt
 
 [<Fact>]
 let ``REQ-MC-9.13 an employer plan is drawn before an IRA of the same owner holding a larger balance`` () =

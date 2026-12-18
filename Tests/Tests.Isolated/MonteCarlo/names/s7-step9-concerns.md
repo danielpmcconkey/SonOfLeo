@@ -57,3 +57,18 @@ No committed name is aimed wrong; none is left as a failing placeholder. Points 
 - For slice 10: `fundMonth`'s HSA payments sell the HSA's stock part pro rata and add it to `stocksSold`. A Forced
   Equity Sale is a fall in "the household's total equity holdings"; the buckets and countable wealth leave the HSA
   out. Whether HSA equity counts should be settled before slice 10 judges Forced Equity Sales from `stocksSold`.
+
+## Fixer rulings applied (2026-12-18)
+
+- **Renamed, by the build lead's ruling on `s7-failures.md`:** the cash-mirroring name was aimed wrong.
+  REQ-MC-10.4's principle is that "which asset class is reduced is the bucket's", so cash is mirrored like bonds.
+  `REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, no exchange is made inside a tax-deferred account`
+  is now
+  `REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, an equal value of cash is exchanged for stocks inside a tax-deferred account, leaving the household's stocks unchanged`.
+  The Src is kept; the clarification is written into REQ-MC-10.4 (`spec-edits.md` S7-1).
+- **REQ-MC-9.3 "the plan was not rolled to an IRA"** stays unnamed (slice ruling 1): no version 1 policy rolls the
+  employer plan to an IRA.
+- **The rule of 55 and the Roth employer plan** (slice ruling 2): flagged in `flags.md` ("Slice 7 ruling 2").
+- **The two HSA premium names** (review CR-5) keep their names. `Funding.MonthInputs` now carries each Person's
+  premiums (Part B and D, supplemental coverage, marketplace) separately, and `fundMonth` picks out the qualified
+  ones, so both tests can fail for the reason they name.

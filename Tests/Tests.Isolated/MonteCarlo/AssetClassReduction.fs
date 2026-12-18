@@ -93,19 +93,21 @@ let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends b
     near 16000.0 (householdClass fx Bonds)
 
 [<Fact>]
-let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, no exchange is made inside a tax-deferred account`` () =
-    // Below the Peak. The brokerage holds only stocks, 50,000; the 401k cash 10,000 and stocks 30,000.
-    // Outflows 4,000: the bucket spends cash; the brokerage sells stocks (46,000). REQ-MC-10.4 mirrors
-    // only bonds: no exchange, the 401k unchanged (cash 10,000, stocks 30,000).
+let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, an equal value of cash is exchanged for stocks inside a tax-deferred account, leaving the household's stocks unchanged`` () =
+    // Below the Peak. The brokerage holds only stocks, 50,000; the 401k (not drawable: no rule of 55)
+    // cash 10,000 and stocks 30,000. Outflows 4,000: the bucket spends cash; the brokerage sells 4,000
+    // of stocks (46,000); in the 401k 4,000 of cash become stocks (cash 6,000, stocks 34,000), one
+    // exchange. Household stocks 80,000 before and after.
     let fx = below ()
     brokerageHolding fx 0.0 0.0 50000.0
     put fx acct401k Cash 10000.0
     put fx acct401k Stocks 30000.0
     let r = fund fx (monthOf (m 2027 6) 4000.0)
     near 46000.0 (classIn fx acctBrokerage Stocks)
-    sameInt 0 r.exchanges.Length
-    near 10000.0 (classIn fx acct401k Cash)
-    near 30000.0 (classIn fx acct401k Stocks)
+    sameInt 1 r.exchanges.Length
+    near 6000.0 (classIn fx acct401k Cash)
+    near 34000.0 (classIn fx acct401k Stocks)
+    near 80000.0 (householdClass fx Stocks)
 
 [<Fact>]
 let ``REQ-MC-10.4 the mirroring exchange adds nothing to the year's taxable income or ACA income`` () =
@@ -161,6 +163,23 @@ let ``REQ-MC-10.4 with the stock index at its Equity Peak, a brokerage stock sal
     near 46000.0 (classIn fx acctBrokerage Stocks)
     sameInt 0 r.exchanges.Length
     near 20000.0 (classIn fx acct401k Bonds)
+
+[<Fact>]
+let ``REQ-MC-9.5 REQ-MC-10.4 below the Equity Peak, a planned tax-deferred withdrawal above the month's outflows reduces bonds only by the outflows, the excess taken from the account's stocks and reinvested as brokerage stocks, leaving the household's stocks unchanged`` () =
+    // Primary 61 (past 59½), below the Peak. The 401k holds bonds 10,000 and stocks 50,000; nothing
+    // else. A planned withdrawal of 6,000 against outflows of 4,000: the 4,000 the outflows use is
+    // spent from bonds (household bonds 6,000, not 4,000); the 2,000 excess is sold from the 401k's
+    // stocks (48,000) and bought as brokerage stocks (2,000). Household stocks 50,000 before and after.
+    let fx = build (setup bornMar1966 |> belowPeak)
+    put fx acct401k Bonds 10000.0
+    put fx acct401k Stocks 50000.0
+    let r = fund fx { monthOf (m 2027 6) 4000.0 with planned = 6000.0 }
+    near 6000.0 (float r.plannedWithdrawalTaken)
+    near 2000.0 (float r.reinvested)
+    near 6000.0 (householdClass fx Bonds)
+    near 48000.0 (classIn fx acct401k Stocks)
+    near 2000.0 (classIn fx acctBrokerage Stocks)
+    near 50000.0 (householdClass fx Stocks)
 
 [<Fact(Skip = "carried to slice 10: whether a month is a Forced Equity Sale is judged and recorded by the Retirement Life (REQ-MC-11.1); slice 7 judges none")>]
 let ``REQ-MC-10.4 a brokerage stock sale fully mirrored by an exchange in a month deeper in Drawdown than the configured depth is not a Forced Equity Sale`` () =

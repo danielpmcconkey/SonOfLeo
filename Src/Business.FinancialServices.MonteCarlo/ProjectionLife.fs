@@ -31,7 +31,7 @@ let availableFunds (ctx: Context) (retirementDate: Month.Month) (s: LifeState) :
     let mutable total = householdCash s
     for account in 0 .. ctx.runTables.accounts.Length - 1 do
         let balance = accountBalance account s
-        match classify primaryBirthdate retirementDate retirementDate (accountFacts ctx account) with
+        match classify ctx.ruleOf55Age primaryBirthdate retirementDate retirementDate (accountFacts ctx account) with
         | Available -> total <- total + balance
         | ContributionBasisOnly -> total <- total + max 0.0<usd> (min (contributionBasis account s) balance)
         | Locked

@@ -23,15 +23,21 @@ let ageBand (primaryBirthdate: LocalDate) (month: Month.Month) : AgeBand =
     elif Ages.hasReached primaryBirthdate 59 6 month then FiftyNineAndAHalfToSixtyFive
     else BeforeFiftyNineAndAHalf
 
-/// One month's funding. outflows are the month's required outflows; outOfPocket and medicarePartsBAndD are the
-/// qualified medical costs among them. rothConversions holds each account's conversions by account index; an
-/// account past the array's end has none.
+/// One Person's health premiums in the month, all among the month's outflows.
+type PersonPremiums =
+    { medicarePartsBAndD: float<usd>
+      supplementalCoverage: float<usd>
+      marketplace: float<usd> }
+
+/// One month's funding. outflows are the month's required outflows; outOfPocket and each Person's premiums are among
+/// them. Of the premiums only Medicare Part B and Part D (with surcharges) are qualified medical costs.
+/// rothConversions holds each account's conversions by account index; an account past the array's end has none.
 type MonthInputs =
     { month: Month.Month
       retirementDate: Month.Month
       outflows: float<usd>
       outOfPocket: float<usd>
-      medicarePartsBAndD: float<usd>
+      premiums: PersonPremiums list
       plan: PlanValues
       rothConversions: Conversion list[] }
 
@@ -45,6 +51,8 @@ type RothWithdrawn = { account: int; split: RothSplit }
 
 /// What the month's funding did; the state holds the result. withdrawnByAccount counts every withdrawal from each
 /// account, planned or not. stocksSold and stocksBought count equity across the Portfolio, exchanges included.
+/// There is no early-distribution base: the order never takes a withdrawal that carries additional tax, so the year's
+/// tax inputs take it as zero.
 type FundedMonth =
     { band: AgeBand
       hsaWithdrawals: (int * Hsa.Withdrawal) list
@@ -53,7 +61,6 @@ type FundedMonth =
       reinvested: float<usd>
       withdrawnByAccount: float<usd>[]
       taxDeferredDistributions: float<usd>
-      earlyDistributionBase: float<usd>
       rothWithdrawals: RothWithdrawn list
       rothEarningsWithdrawn: float<usd>
       rothAdditionalTaxBase: float<usd>
@@ -143,9 +150,8 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
               intoClass = intoClass
               amount = amount }
 
-    // Which account is the order's; which class it reduces is the bucket rule's, mirrored where they differ.
-    let withdraw (account: int) (amount: float<usd>) : float<usd> =
-        let spend = AssetClassReduction.bucketSpend atPeak (householdClassHolding s) amount
+    // Which account is the order's; which class it reduces is the spend's, mirrored where they differ.
+    let withdrawSpending (account: int) (spend: (AssetClass * float<usd>) list) : float<usd> =
         let reductions = AssetClassReduction.fromAccount atPeak spend (accountClassHolding s account)
         let mutable total = 0.0<usd>
         for r in reductions do
@@ -160,6 +166,10 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                     exchange target r.spent r.sold part
         withdrawn[account] <- withdrawn[account] + total
         total
+
+    // What funds outflows reduces the bucket rule's class.
+    let withdraw (account: int) (amount: float<usd>) : float<usd> =
+        withdrawSpending account (AssetClassReduction.bucketSpend atPeak (householdClassHolding s) amount)
 
     let drawTaxDeferred (accounts: int list) (limit: float<usd> option) : float<usd> =
         let mutable drawn = 0.0<usd>
@@ -177,6 +187,14 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
         drawn
 
     let mutable capRoom = inputs.plan.capRoom
+    // Brokerage gains realised this month are income against the cap room as much as a tax-deferred draw is.
+    let mutable gainsCharged = 0.0<usd>
+    let chargeRealisedGains () =
+        let gains = sales |> Seq.sumBy (fun x -> x.shortTermGain + x.longTermGain)
+        if gains > gainsCharged then
+            let fresh = gains - gainsCharged
+            capRoom <- capRoom |> Option.map (fun r -> max 0.0<usd> (r - fresh))
+            gainsCharged <- gains
 
     let rothAccounts () =
         [ 0 .. accountCount - 1 ]
@@ -206,7 +224,9 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                     | _, false -> employerPlanWithoutAdditionalTax fiftyNineAndAHalf false basis balance
                 let amount = min need permitted
                 if amount > 0.0<usd> then
-                    let got = withdraw account amount
+                    // Splitting the sale between classes can return a hair more than asked; never count it as
+                    // earnings.
+                    let got = min amount (withdraw account amount)
                     let parts =
                         if facts.kind = RothIra then
                             split conversionYears fiftyNineAndAHalf year basis conversions[account] balance got
@@ -230,6 +250,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
         match source with
         | TaxDeferred(accounts, capped) ->
             if capped then
+                chargeRealisedGains ()
                 let drawn = drawTaxDeferred accounts capRoom
                 capRoom <- capRoom |> Option.map (fun r -> max 0.0<usd> (r - drawn))
             else
@@ -269,7 +290,8 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                         else
                             paid
                     go tail w.outOfPocketUnpaid (medicare - w.paysMedicare) paidSoFar
-        go hsas (max 0.0<usd> inputs.outOfPocket) (max 0.0<usd> inputs.medicarePartsBAndD) []
+        let medicare = inputs.premiums |> List.sumBy (fun p -> max 0.0<usd> p.medicarePartsBAndD)
+        go hsas (max 0.0<usd> inputs.outOfPocket) medicare []
 
     let reinvest (amount: float<usd>) =
         if amount > 0.0<usd> then
@@ -294,17 +316,24 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             setHouseholdCash (cash - cashUsed) s
             need <- need - cashUsed
 
+            // The part of the planned withdrawal that funds outflows reduces the bucket rule's class; the excess is
+            // taken as stocks (mirrored where the account holds too few) and reinvested as brokerage stocks, so it
+            // leaves the household's mix unchanged.
             let available = TaxDeferredOrder.available ctx retirementDate month s
             let mutable planned = 0.0<usd>
+            let mutable plannedUsed = 0.0<usd>
             let mutable plannedLeft = max 0.0<usd> inputs.plan.plannedWithdrawal
             for account in available do
                 let amount = min plannedLeft (accountBalance account s)
                 if amount > 0.0<usd> then
-                    let got = withdraw account amount
-                    plannedLeft <- plannedLeft - got
-                    planned <- planned + got
+                    let forOutflows = min amount (need - plannedUsed)
+                    let used = if forOutflows > 0.0<usd> then min forOutflows (withdraw account forOutflows) else 0.0<usd>
+                    let rest = amount - used
+                    let extra = if rest > 0.0<usd> then withdrawSpending account [ Stocks, rest ] else 0.0<usd>
+                    plannedUsed <- plannedUsed + used
+                    plannedLeft <- plannedLeft - used - extra
+                    planned <- planned + used + extra
             taxDeferred <- taxDeferred + planned
-            let plannedUsed = min planned need
             need <- need - plannedUsed
             let excess = planned - plannedUsed
             reinvest excess
@@ -327,8 +356,9 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             for source in withinCaps do
                 if need > 0.0<usd> then drawSource conversionYears source |> ignore
             let mutable exhaustedDrawn = 0.0<usd>
+            // A remainder within the tolerance is rounding, not a shortfall: it exhausts nothing.
             for source in exhausted do
-                if need > 0.0<usd> then
+                if need > unfundedTolerance then
                     exhaustedDrawn <- exhaustedDrawn + drawSource conversionYears source
             let sales = List.ofSeq sales
             let roth = List.ofSeq rothWithdrawals
@@ -341,7 +371,6 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                   reinvested = excess
                   withdrawnByAccount = withdrawn
                   taxDeferredDistributions = taxDeferred
-                  earlyDistributionBase = 0.0<usd>
                   rothWithdrawals = roth
                   rothEarningsWithdrawn = roth |> List.sumBy _.split.ordinaryIncome
                   rothAdditionalTaxBase = roth |> List.sumBy _.split.additionalTaxBase

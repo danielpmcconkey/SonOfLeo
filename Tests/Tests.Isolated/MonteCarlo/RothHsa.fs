@@ -115,6 +115,62 @@ let ``REQ-MC-9.11 REQ-MC-6.5 the spouse's Roth IRA earnings, the spouse past 59�
     near 0.0 (float w.additionalTaxBase)
     isFalse "bankrupt" r.bankrupt
 
+[<Fact>]
+let ``REQ-MC-9.11 REQ-MC-9.8 before its owner is 59½, a Roth IRA withdrawal of its whole contribution basis split between cash and bonds below the Equity Peak draws no earnings, not even a rounding remainder`` () =
+    // Primary 57, no rule of 55, below the Peak. Only the Roth IRA holds money: cash 1,364.68 and bonds
+    // 10,000, contribution basis 3,854.32. Outflows 5,000: the basis is drawn, 1,364.68 of cash and
+    // 2,489.64 of bonds (in floating point the parts sum to a hair over 3,854.32). Earnings withdrawn and
+    // the additional tax base are exactly 0; 1,145.68 unmet, bankrupt.
+    let fx = build (setup bornJan1970 |> belowPeak |> noRuleOf55)
+    put fx acctRothIra Cash 1364.68
+    put fx acctRothIra Bonds 10000.0
+    putBasis fx acctRothIra 3854.32
+    let r = fund fx (monthOf (m 2027 6) 5000.0)
+    Assert.Equal(0.0, float r.rothEarningsWithdrawn)
+    Assert.Equal(0.0, float r.rothAdditionalTaxBase)
+    near 1145.68 (float r.unfunded)
+    isTrue "bankrupt" r.bankrupt
+
+// =============================================================================
+// REQ-MC-9.11 — the order among Roth accounts
+// =============================================================================
+
+let private secondRothIra () =
+    extraAccount "Example Second Roth IRA" StartState.TaxTreatment.Roth Exemplar.primaryName HouseholdConfig.RothIra
+
+[<Fact>]
+let ``REQ-MC-9.11 among Roth accounts, a Roth IRA is drawn before a Roth employer plan holding a larger balance`` () =
+    // Primary 61; the policy does not roll. Roth IRA 10,000; Roth 401k 60,000; nothing else. Outflows
+    // 4,000: the Roth IRA pays (6,000); the Roth 401k untouched.
+    let fx = build (setup bornMar1966 |> withoutRollover)
+    put fx acctRothIra Stocks 10000.0
+    put fx acctRoth401k Stocks 60000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 6000.0 (bal fx acctRothIra)
+    near 60000.0 (bal fx acctRoth401k)
+
+[<Fact>]
+let ``REQ-MC-9.11 between two Roth IRAs, the older owner's is drawn before the younger owner's even when the younger owner's holds the larger balance`` () =
+    // Primary 61, spouse 62, both past 59½. The primary's Roth IRA 50,000; the spouse's 10,000. Outflows
+    // 4,000: the spouse's pays (6,000); the primary's untouched.
+    let fx = build (setup bornMar1966 |> withSpouse bornMar1965)
+    put fx acctRothIra Stocks 50000.0
+    put fx acctSpouseRothIra Stocks 10000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 6000.0 (bal fx acctSpouseRothIra)
+    near 50000.0 (bal fx acctRothIra)
+
+[<Fact>]
+let ``REQ-MC-9.11 between one owner's two Roth IRAs, the one with the larger balance at the withdrawal is drawn first`` () =
+    // Primary 61, with a second Roth IRA. Roth IRA 10,000; the second 30,000. Outflows 4,000: the second
+    // pays (26,000); the first untouched.
+    let fx = build { setup bornMar1966 with extra = [ secondRothIra () ] }
+    put fx acctRothIra Stocks 10000.0
+    put fx "Example Second Roth IRA" Stocks 30000.0
+    fund fx (monthOf (m 2027 6) 4000.0) |> ignore
+    near 26000.0 (bal fx "Example Second Roth IRA")
+    near 10000.0 (bal fx acctRothIra)
+
 // =============================================================================
 // REQ-MC-9.11 — the Roth employer plan
 // =============================================================================
@@ -276,23 +332,32 @@ let ``REQ-MC-9.12 from its holder's 65, the HSA pays the household's out-of-pock
 [<Fact>]
 let ``REQ-MC-9.12 from its holder's 65, the HSA pays both Persons' Medicare Part B and Part D premiums with their surcharges in the month they arrive`` () =
     // Holder 67, spouse 66 (born 1 April 1961). Each Person's invented Part B and Part D premiums with
-    // surcharges: 349.83 and 293.10, 642.93 for the household, arriving in June as outflows of 642.93:
-    // the HSA pays all 642.93 (19,357.07); the brokerage untouched.
+    // surcharges, passed separately: 349.83 the holder's, 293.10 the spouse's, 642.93 for the household,
+    // arriving in June as outflows of 642.93: the HSA pays all 642.93 (19,357.07), not the holder's 349.83
+    // alone; the brokerage untouched.
     let fx = build (setup (LocalDate(1960, 1, 15)) |> withSpouse (LocalDate(1961, 4, 1)))
     put fx acctHsa Stocks 20000.0
     put fx acctBrokerage Stocks 10000.0
-    let r = fund fx { monthOf (m 2027 6) 642.93 with medicare = 642.93 }
+    let premiums: Funding.PersonPremiums list =
+        [ { medicarePartsBAndD = usd 349.83; supplementalCoverage = usd 0.0; marketplace = usd 0.0 }
+          { medicarePartsBAndD = usd 293.10; supplementalCoverage = usd 0.0; marketplace = usd 0.0 } ]
+    let r = fund fx { monthOf (m 2027 6) 642.93 with premiums = premiums }
     near 19357.07 (bal fx acctHsa)
     near 10000.0 (bal fx acctBrokerage)
     near 642.93 (r.hsaWithdrawals |> List.sumBy (fun (_, w) -> float w.paysMedicare))
 
 [<Fact>]
 let ``REQ-MC-9.12 from its holder's 65, the HSA pays neither supplemental coverage nor marketplace premiums`` () =
-    // Holder 67. June's outflows 1,000: supplemental coverage 440 and the spouse's marketplace premium
-    // 560, no qualified costs. The HSA untouched (20,000); the brokerage pays (9,000).
+    // Holder 67, the spouse 48 on the marketplace. June's premiums: the holder's Part B and D 300 and
+    // supplemental coverage 440; the spouse's marketplace premium 560; outflows 1,300, no other costs.
+    // The HSA pays the 300 only (19,700); the brokerage pays the supplemental and marketplace 1,000
+    // (9,000).
     let fx = hsaSetup (LocalDate(1960, 1, 15))
-    fund fx (monthOf (m 2027 6) 1000.0) |> ignore
-    near 20000.0 (bal fx acctHsa)
+    let premiums: Funding.PersonPremiums list =
+        [ { medicarePartsBAndD = usd 300.0; supplementalCoverage = usd 440.0; marketplace = usd 0.0 }
+          { medicarePartsBAndD = usd 0.0; supplementalCoverage = usd 0.0; marketplace = usd 560.0 } ]
+    fund fx { monthOf (m 2027 6) 1300.0 with premiums = premiums } |> ignore
+    near 19700.0 (bal fx acctHsa)
     near 9000.0 (bal fx acctBrokerage)
 
 [<Fact>]

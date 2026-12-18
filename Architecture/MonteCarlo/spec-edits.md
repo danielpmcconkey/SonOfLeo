@@ -106,3 +106,10 @@ review (`/tmp/mc/s6-fix.md`). The least-favourable readings among them are also 
 | # | Where | The change (text added) | Reason | Ruling |
 |---|---|---|---|---|
 | M6-1 | REQ-MC-3.6 | "In the as-of year, the deferrals made before the as-of date count against that year's limit: each month of the year before the as-of month (the as-of month is simulated whole, REQ-MC-6.1) is taken as paid at the configured base salary in force, with the configured pre-tax, Roth and bonus deferral percentages, in date order as above. (2026-12-18)" | The limit is per calendar year, but the Life starts at the as-of month; the spec did not say what of the as-of year's limit was already used. The build already did this (`InitialState.accumulateBeforeAsOf`); tests in `WorkingLife.fs` pin the pre-tax and Roth cases. | build lead, merge brief |
+
+## Slice 7 fixer rulings (2026-12-18)
+
+| # | Where | The change (text added) | Reason | Ruling |
+|---|---|---|---|---|
+| S7-1 | REQ-MC-10.4 | "Which asset class is reduced is the bucket's whatever class it spends: while the bucket rule spends cash, an equal value of cash is exchanged for stocks in the same way, as far as the tax-deferred accounts' cash holdings allow. (2026-12-18)" | The requirement described the mirroring exchange only for bonds; its principle ("which asset class is reduced is the bucket's") covers cash too. The build already mirrored cash (`s7-failures.md`). | Slice 7 fixer ruling on s7-failures |
+| S7-2 | REQ-MC-9.11 | "Among Roth accounts the order draws Roth IRAs before Roth employer plans; within a kind, the older owner's accounts before the younger's; within a kind and owner, the larger balance first. (2026-12-18)" | The spec gave no order among Roth accounts (REQ-MC-9.13 covers only tax-deferred ones); the build already used this order, which mirrors REQ-MC-9.13 (review AR-4). | Slice 7 fixer ruling AR-4 |

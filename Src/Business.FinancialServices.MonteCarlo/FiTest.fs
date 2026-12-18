@@ -41,12 +41,15 @@ type FiTestInputs =
       marketHistory: MarketHistory
       replayStartMonths: Month.Month list
       replayMinimumWindowYears: int
-      fundedRatioMinimum: float }
+      fundedRatioMinimum: float
+      // The current rules data's rule-of-55 age, for the position check.
+      ruleOf55Age: int }
 
 let inputsFrom
     (household: HouseholdConfig)
     (currentRulesVersion: string)
     (alternateRulesVersions: string list)
+    (ruleOf55Age: int)
     (history: MarketHistory)
     : Result<FiTestInputs, MonteCarloError> =
     let c = configuration household
@@ -75,7 +78,8 @@ let inputsFrom
               marketHistory = history
               replayStartMonths = t.replays.startMonths
               replayMinimumWindowYears = t.replays.minimumWindowYears
-              fundedRatioMinimum = t.fundedRatioMinimum }
+              fundedRatioMinimum = t.fundedRatioMinimum
+              ruleOf55Age = ruleOf55Age }
     | other ->
         let values = String.Join(", ", other |> List.map string)
         Error(HouseholdCorrelationsInvalid values)
@@ -916,7 +920,7 @@ let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrd
                       householdPath = path
                       chartLives = chart
                       approximation = approximation
-                      positionCheck = PositionCheck.compute inputs.household ctx.candidates curve
+                      positionCheck = PositionCheck.compute inputs.ruleOf55Age inputs.household ctx.candidates curve
                       livesSimulated =
                         (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length }))))
 

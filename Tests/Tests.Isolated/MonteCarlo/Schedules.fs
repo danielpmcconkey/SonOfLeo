@@ -475,6 +475,6 @@ let ``REQ-MC-6.5 a Person born on January 1 attains an age in the year before th
           Availability.AccountFacts.ownerBirthdate = owner
           Availability.AccountFacts.isPrimarysLastEmployerPlan = true
           Availability.AccountFacts.permitsPartialWithdrawalsAfterSeparation = true }
-    let classifyFor owner = Availability.classify owner (m 2025 12) (m 2025 12) (plan owner)
+    let classifyFor owner = Availability.classify 55 owner (m 2025 12) (m 2025 12) (plan owner)
     Assert.Equal(Availability.Available, classifyFor januaryFirst)
     Assert.Equal(Availability.Locked, classifyFor januarySecond)

@@ -14,8 +14,9 @@ let private basisWithin (account: HouseholdAccount) (value: float<usdToday>) : f
     account.contributionBasis |> max 0.0<usdToday> |> min value
 
 /// The Start State's holdings, with no growth or saving, judged with the candidate as the Retirement Date and each
-/// owner's age at it, after the policy's rollover of the Roth employer plan into the Roth IRA.
-let positionAt (household: HouseholdConfig) (candidate: Month.Month) : TodayPosition =
+/// owner's age at it, after the policy's rollover of the Roth employer plan into the Roth IRA. ruleOf55Age is the rules
+/// data's.
+let positionAt (ruleOf55Age: int) (household: HouseholdConfig) (candidate: Month.Month) : TodayPosition =
     let c = configuration household
     let primaryBirthdate = (primary household).birthdate
     let ownerBirthdate (account: HouseholdAccount) =
@@ -32,7 +33,7 @@ let positionAt (household: HouseholdConfig) (candidate: Month.Month) : TodayPosi
                   isPrimarysLastEmployerPlan = account.accountName = c.employment.employerPlan.account
                   permitsPartialWithdrawalsAfterSeparation = c.employment.employerPlan.permitsPartialWithdrawalsAfterSeparation }
             let rolled = rolledIntoRothIraAtRetirement household account.accountName
-            match classifyAfterRollover primaryBirthdate candidate candidate rolled facts with
+            match classifyAfterRollover ruleOf55Age primaryBirthdate candidate candidate rolled facts with
             | Available -> value, value
             | ContributionBasisOnly -> basisWithin account value, value
             | Locked -> 0.0<usdToday>, value
@@ -51,11 +52,11 @@ type PositionCheck =
       earliestMet: Month.Month option }
 
 /// requirements.[k] is candidates.[k]'s.
-let compute (household: HouseholdConfig) (candidates: Month.Month[]) (requirements: CandidateRequirement[]) : PositionCheck =
+let compute (ruleOf55Age: int) (household: HouseholdConfig) (candidates: Month.Month[]) (requirements: CandidateRequirement[]) : PositionCheck =
     let byCandidate =
         candidates
         |> Array.mapi (fun k candidate ->
-            let position = positionAt household candidate
+            let position = positionAt ruleOf55Age household candidate
             { candidate = candidate
               position = position
               meetsRequirement = meets requirements.[k] position })

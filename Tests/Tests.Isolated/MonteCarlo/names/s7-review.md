@@ -99,3 +99,45 @@ Fix: none needed for slice 7, since the baseline converts nothing. If a policy t
 Problem: the order among Roth accounts (Roth IRAs before Roth employer plans, then older owner, then larger balance)
 is not in the spec. 9.13 covers only tax-deferred accounts.
 Fix: flag it for the spec owner, or state it in a rationale comment.
+
+## Disposition (fixer, 2026-12-18)
+
+- **s7-failures (cash mirroring):** by ruling, the name was aimed wrong. Renamed to claim cash is mirrored like
+  bonds (`s7-step9-concerns.md`, "Fixer rulings applied"); the Src is kept; REQ-MC-10.4 clarified (`spec-edits.md`
+  S7-1). The test passes.
+- **CR-1 — fixed.** `Funding.fundMonth` splits each account's planned draw: the part that funds outflows goes through
+  the bucket rule (`withdraw`); the excess is sold as the account's stocks (`withdrawSpending … [Stocks, rest]`,
+  mirrored where the account holds too few) and reinvested as brokerage stocks. Test: `REQ-MC-9.5 REQ-MC-10.4 below
+  the Equity Peak, a planned tax-deferred withdrawal above the month's outflows reduces bonds only by the outflows …`
+  (planned 6,000, outflows 4,000: household bonds fall by 4,000; household stocks unchanged). Design §3.8 notes it.
+- **CR-2 — fixed.** Before each capped tax-deferred draw, gains realised by the month's brokerage sales so far (not
+  yet charged) are taken off the cap room. Test: `REQ-MC-9.7 REQ-MC-9.3 before 59½, gains the brokerage realised
+  earlier in the month count against the ACA cap room …` (the reviewer's case: the 401k pays 1,200, Roth basis
+  2,800).
+- **CR-3 — fixed.** `drawRoth` counts `min amount got`, so a split that returns a hair more than the basis never
+  books earnings. Test (REQ-MC-9.8 / 9.11): a Roth IRA withdrawal of its whole basis split between cash and bonds,
+  numbers chosen so the parts sum 4.5e-13 over; earnings and the additional-tax base exactly 0.
+- **CR-4 — fixed.** The exhausted order runs only while `need > unfundedTolerance`, so a rounding remainder neither
+  draws dust nor sets `orderExhausted`. Test (REQ-MC-9.8): an IRA meeting outflows in full whose cash/bond split
+  sums 4.5e-13 under; the order is not exhausted.
+- **CR-5 — fixed.** `MonthInputs.medicarePartsBAndD` is replaced by `premiums: PersonPremiums list` (each Person's
+  Part B and D, supplemental coverage, marketplace); `fundMonth` gives the HSA only the Part B and D sum. The "both
+  Persons'" test passes the two Persons' premiums separately (349.83 and 293.10); the "neither supplemental nor
+  marketplace" test passes a Part B and D premium beside supplemental and marketplace ones and sees the HSA pay only
+  the former. Both were seen to fail against a Src that pays the wrong premiums.
+- **CR-6 — covered** by CR-1's test (planned withdrawal above outflows, `reinvested`, `plannedWithdrawalTaken`).
+- **AR-1 — fixed.** One rule-of-55 function, `Availability.ruleOf55`, taking the rules data's age
+  (`additionalTax.ruleOf55.age`). `AdditionalTax.ruleOf55Applies` is deleted. The age is read once into
+  `InitialState.Context.ruleOf55Age` for the engine; `PositionCheck.positionAt`/`compute` take it, and
+  `FiTest.FiTestInputs` carries it (`inputsFrom` takes it). `classify`, `classifyAfterRollover` and
+  `TaxDeferredOrder.carriesAdditionalTax` take it as their first argument; test call sites pass it (the rules data's
+  `ruleOf55Age` in Taxes.fs; 55 in stubs).
+- **AR-2 — fixed.** `FundedMonth.earlyDistributionBase` is removed; the type's comment says why the tax inputs take
+  it as zero.
+- **AR-3 — noted** in design §3.8 (move conversions into `LifeState` if a policy turns them on). No code change.
+- **AR-4 — fixed by spec.** The order (Roth IRAs before Roth employer plans; older owner first; larger balance) is
+  written into REQ-MC-9.11 (`spec-edits.md` S7-2) and tested: three REQ-MC-9.11 tests in RothHsa.fs (kind, owner,
+  balance).
+- **Slice rulings:** ruling 1 noted in `s7-step9-concerns.md` (already, and restated); ruling 2's rule-of-55/Roth
+  reading flagged in `flags.md` ("Slice 7 ruling 2"); rulings 3 and 4 needed no change (the 15th-of-month tests cite
+  REQ-MC-6.5).

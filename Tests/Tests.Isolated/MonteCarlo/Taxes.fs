@@ -482,9 +482,15 @@ let ``REQ-MC-7.7 REQ-MC-6.5 an employer-plan distribution after separation in or
     let rules = yearRules 2026
     // Born 1971: turns 55 in 2026. Separation in 2026 or 2027 qualifies; in 2025 it does not.
     let bornMidYear1971 = NodaTime.LocalDate(1971, 6, 15)
-    eqBool true (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2026)
-    eqBool true (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2027)
-    eqBool false (AdditionalTax.ruleOf55Applies rules bornMidYear1971 2025)
+    let lastPlan: Availability.AccountFacts =
+        { kind = HouseholdConfig.EmployerPlan
+          ownerBirthdate = bornMidYear1971
+          isPrimarysLastEmployerPlan = true
+          permitsPartialWithdrawalsAfterSeparation = true }
+    let separatedIn year = Availability.ruleOf55 rules.ruleOf55Age bornMidYear1971 (Month.create year 3) lastPlan
+    eqBool true (separatedIn 2026)
+    eqBool true (separatedIn 2027)
+    eqBool false (separatedIn 2025)
     // At 55 years 0 months, a qualifying employer-plan distribution bears no additional tax.
     eqBool false (AdditionalTax.earlyDistributionApplies rules (55 * 12) true)
 
@@ -501,7 +507,7 @@ let ``REQ-MC-7.7 REQ-MC-6.5 an IRA distribution after separation in the year the
           isPrimarysLastEmployerPlan = lastPlan
           permitsPartialWithdrawalsAfterSeparation = lastPlan }
     let carries kind lastPlan =
-        TaxDeferredOrder.carriesAdditionalTax born (Month.create 2026 3) (Month.create 2026 9) (facts kind lastPlan)
+        TaxDeferredOrder.carriesAdditionalTax (yearRules 2026).ruleOf55Age born (Month.create 2026 3) (Month.create 2026 9) (facts kind lastPlan)
     eqBool true (carries HouseholdConfig.Ira false)
     eqBool false (carries HouseholdConfig.EmployerPlan true)
     // So the IRA's 20,000 is the additional tax's base: 10% × 20,000 = 2,000 added to federal tax.

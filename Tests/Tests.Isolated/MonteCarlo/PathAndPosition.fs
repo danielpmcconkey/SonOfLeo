@@ -139,7 +139,7 @@ let ``REQ-MC-12.8 the path's crossing shares change when only the deciding set's
 //   From 2035-01: the primary's Roth 401k (50,000), Rollover IRA (150,000) and Roth IRA (90,000) whole: 1,217,700.
 //   From 2038-04: the spouse's IRA and Roth IRA too: 1,327,700.
 let private checkAt (candidates: Month.Month list) (requirements: CandidateRequirement list) =
-    PositionCheck.compute household.Value (candidates |> List.toArray) (requirements |> List.toArray)
+    PositionCheck.compute 55 household.Value (candidates |> List.toArray) (requirements |> List.toArray)
 
 let private positions (check: PositionCheck.PositionCheck) =
     check.byCandidate |> List.map (fun c -> float c.position.availableToday, float c.position.countableToday)
@@ -190,5 +190,5 @@ let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Ro
         HouseholdConfiguration.edited [ HouseholdConfiguration.put "policy.rollRothEmployerPlanAtRetirement" "false" ]
         |> HouseholdConfiguration.readOn (HouseholdConfiguration.exemplarStartState ())
         |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
-    let check = PositionCheck.compute notRolling [| m 2030 7; m 2035 1 |] [| unreachable; unreachable |]
+    let check = PositionCheck.compute 55 notRolling [| m 2030 7; m 2035 1 |] [| unreachable; unreachable |]
     Assert.Equal<(float * float) list>([ 972700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)

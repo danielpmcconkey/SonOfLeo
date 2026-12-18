@@ -18,22 +18,26 @@ type AccountFacts =
       isPrimarysLastEmployerPlan: bool
       permitsPartialWithdrawalsAfterSeparation: bool }
 
-/// The rule of 55 reaches only the plan the configuration names as the primary Person's last, not its Roth part.
-let ruleOf55 (primaryBirthdate: LocalDate) (retirementDate: Month.Month) (facts: AccountFacts) : bool =
+/// The rule of 55, the one judgement of it: separation (the Retirement Date) in or after the calendar year the primary
+/// Person turns the rules data's rule-of-55 age. It reaches only the plan the configuration names as the primary
+/// Person's last, not its Roth part. A Person attains an age the day before the birthday, so one born on January 1
+/// turns it in the year before.
+let ruleOf55 (ruleOf55Age: int) (primaryBirthdate: LocalDate) (retirementDate: Month.Month) (facts: AccountFacts) : bool =
     facts.kind = EmployerPlan
     && facts.isPrimarysLastEmployerPlan
     && facts.permitsPartialWithdrawalsAfterSeparation
-    && Month.year retirementDate >= Ages.yearTurning primaryBirthdate 55
+    && Month.year retirementDate >= Ages.yearTurning primaryBirthdate ruleOf55Age
 
 // Each account is judged by its own owner's age; a jointly held account is a brokerage, which is always available.
 let classify
+    (ruleOf55Age: int)
     (primaryBirthdate: LocalDate)
     (retirementDate: Month.Month)
     (month: Month.Month)
     (facts: AccountFacts)
     : Availability =
     let ownerIsFiftyNineAndAHalf = Ages.hasReached facts.ownerBirthdate 59 6 month
-    let ruleOf55 = ruleOf55 primaryBirthdate retirementDate facts
+    let ruleOf55 = ruleOf55 ruleOf55Age primaryBirthdate retirementDate facts
     match facts.kind with
     | Hsa -> NotCountable
     | Brokerage -> Available
@@ -53,6 +57,7 @@ let rolledIntoRothIraAtRetirement (household: HouseholdConfig) (accountName: str
 /// `classify` with the policy's rollover: from the Retirement Date a rolled Roth employer plan is judged as a Roth IRA,
 /// so before 59½ its contribution basis is available and the rest locked.
 let classifyAfterRollover
+    (ruleOf55Age: int)
     (primaryBirthdate: LocalDate)
     (retirementDate: Month.Month)
     (month: Month.Month)
@@ -64,4 +69,4 @@ let classifyAfterRollover
             { facts with kind = RothIra }
         else
             facts
-    classify primaryBirthdate retirementDate month judgedAs
+    classify ruleOf55Age primaryBirthdate retirementDate month judgedAs

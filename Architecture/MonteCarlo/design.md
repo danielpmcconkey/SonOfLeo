@@ -616,7 +616,17 @@ unplanned withdrawal may use (REQ-MC-9.2).
   stocks — or stocks first when the index is at its Peak. When the chosen account lacks that class,
   it sells what it holds and an equal value of the bucket's class is exchanged into stocks inside
   tax-deferred accounts (rule-of-55 plan first, then REQ-MC-9.13 order), as far as their holdings of
-  that class allow.
+  that class allow. Only the part of a planned tax-deferred withdrawal that funds outflows follows
+  the bucket rule; the excess is taken as the account's stocks (mirrored the same way where it holds
+  too few) and reinvested as brokerage stocks, so it leaves the household's mix unchanged
+  (2026-12-18, slice 7 review CR-1).
+- **Cap room within a month:** brokerage gains realised earlier in the month are taken off the
+  room before a capped tax-deferred draw (2026-12-18, slice 7 review CR-2).
+- **Roth conversions** are threaded through `Funding.MonthInputs.rothConversions` and returned as
+  `rothConversionsAfter`, while contribution basis lives in `LifeState`: one Roth fact in two
+  places, and the caller carries the conversions month to month. That is acceptable while the
+  baseline converts nothing; if a policy turns conversions on, move them into `LifeState` beside
+  the basis (2026-12-18, slice 7 review AR-3).
 - **A brokerage sale** chooses, within the class, the slot with the least unrealised gain per dollar
   of value; basis out is average cost × fraction sold; the holding period comes from the lot ring,
   oldest first; gains go to the tax year and to ACA income.

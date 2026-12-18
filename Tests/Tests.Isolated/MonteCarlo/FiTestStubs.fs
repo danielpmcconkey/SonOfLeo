@@ -128,7 +128,8 @@ let inputs (candidates: Month.Month list) : FiTestInputs =
       marketHistory = inventedHistory 1200
       replayStartMonths = []
       replayMinimumWindowYears = 30
-      fundedRatioMinimum = 1.0 }
+      fundedRatioMinimum = 1.0
+      ruleOf55Age = 55 }
 
 let candidate = m 2030 7
 
