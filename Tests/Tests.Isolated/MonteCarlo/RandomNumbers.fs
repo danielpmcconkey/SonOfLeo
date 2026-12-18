@@ -19,15 +19,19 @@ let ``REQ-MC-5.4 a stated seed gives the stated first ten standard normal draws`
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.4 a stated seed gives the stated first ten Student-t draws for 5 degrees of freedom and different stated draws for 10`` () =
+let ``REQ-MC-5.4 a stated seed gives the stated first ten Student-t draws for 5 degrees of freedom`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.4 with parameter uncertainty on a stated seed, set values and standard deviations give the stated stock and bond expected returns`` () =
+let ``REQ-MC-5.4 a stated seed gives the stated first ten Student-t draws for 10 degrees of freedom`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.4 the code version names the random number generator and the normal and Student-t draw algorithm`` () =
+let ``REQ-MC-5.4 with parameter uncertainty on, a stated seed, stated set expected returns and stated standard deviations give the stated drawn stock and bond expected returns`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-5.4 the code version names the build's random number generator and its normal and Student-t draw algorithms`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -35,5 +39,5 @@ let ``REQ-MC-5.4 the code version names the random number generator and the norm
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-5.6 the seeds of the first ten thousand Futures of the training, validation and test sets share no value across sets`` () =
+let ``REQ-MC-5.6 no seed is shared between any two of the training, validation and test sets, checked over the first ten thousand Futures of each`` () =
     Assert.Fail "placeholder: not yet written"

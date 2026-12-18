@@ -35,7 +35,15 @@ let ``REQ-MC-5.1 a month's cash return is that month's inflation plus the set's 
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-5.2 each exemplar Assumption Set carries its source's name and date`` () =
+let ``REQ-MC-5.2 each exemplar Assumption Set names its stated source and that source's stated publication date`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-5.2 each exemplar Assumption Set gives every listed parameter, and each stock and bond expected return states whether it is geometric or arithmetic`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-5.2 an Assumption Set missing a listed parameter fails, naming the set and the parameter`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -63,7 +71,7 @@ let ``REQ-MC-5.2 a set whose own correlations are not positive semidefinite fail
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.2 REQ-MC-5.8 a stock-bond override that leaves the correlations positive semidefinite but singular is accepted`` () =
+let ``REQ-MC-5.2 REQ-MC-5.8 a stock-bond override that leaves the correlations positive semidefinite but singular lets the Run proceed to generate Futures`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -71,7 +79,7 @@ let ``REQ-MC-5.2 REQ-MC-5.8 a stock-bond override that leaves the correlations p
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-5.3 an arithmetic mean A and volatility s give annual log variance ln(1 + s^2 over (1 + A)^2) and log mean ln(1 + A) less half that variance`` () =
+let ``REQ-MC-5.3 an arithmetic mean A and volatility sigma give annual log variance s^2 = ln(1 + sigma^2 over (1 + A)^2) and log mean ln(1 + A) less half of s^2`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -79,7 +87,7 @@ let ``REQ-MC-5.3 a stated geometric mean and volatility solve to the stated arit
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 the solved arithmetic mean and log variance satisfy both equations to within 1e-12`` () =
+let ``REQ-MC-5.3 the geometric solve iterates until A and s^2 each change by less than 1e-12, and the result satisfies both equations`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -91,7 +99,7 @@ let ``REQ-MC-5.3 the monthly log mean and log variance are the annual ones divid
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 inflation's monthly deviation variance is the annual variance over 12 plus twice the sum for k 1 to 11 of (12 - k) times persistence to the k`` () =
+let ``REQ-MC-5.3 inflation's monthly deviation variance is the annual variance divided by (12 plus twice the sum for k 1 to 11 of (12 - k) times persistence to the k)`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -131,23 +139,23 @@ let ``REQ-MC-5.3 the sum of each year's twelve monthly inflation rates measures 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 monthly cash returns measure the monthly inflation mean plus the monthly real cash spread within four standard errors`` () =
+let ``REQ-MC-5.3 monthly cash returns measure the monthly inflation mean plus the monthly real cash spread, and inflation's monthly variance, within four standard errors`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 REQ-MC-5.8 under the configured negative and positive stock-bond values the stock-bond, stock-inflation and bond-inflation draws measure the overridden correlations within four standard errors`` () =
+let ``REQ-MC-5.3 REQ-MC-5.8 under each configured stock-bond value, the stock-bond draws measure that value and the stock-inflation and bond-inflation draws measure the set's own correlations, within four standard errors`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 REQ-MC-5.8 without an override the stock-bond draws measure the set's own stock-bond correlation within four standard errors`` () =
+let ``REQ-MC-5.3 REQ-MC-5.8 without an override, the stock-bond, stock-inflation and bond-inflation draws measure the set's own correlations within four standard errors`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 with fat tails on each series' monthly log mean and log variance and the pairwise correlations measure the normal draw's within four standard errors`` () =
+let ``REQ-MC-5.3 with fat tails on, each series' monthly log mean and log variance and its pairwise correlations measure the Assumption Set's monthly values within four standard errors`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.3 with parameter uncertainty on the drawn stock and bond expected returns across Futures measure the set's values and the configured standard deviations within four standard errors`` () =
+let ``REQ-MC-5.3 with parameter uncertainty on, the drawn stock and bond expected returns across Futures measure the set's values and the configured standard deviations within four standard errors`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -163,7 +171,7 @@ let ``REQ-MC-5.4 Future n of a set is identical when generated alone, after othe
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.4 with parameter uncertainty on and zero volatility every month's stock and bond return is the monthly form of that Future's one drawn expected return`` () =
+let ``REQ-MC-5.4 with parameter uncertainty on and zero volatility, every month's stock and bond return is the monthly form of that Future's one drawn expected return`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -175,7 +183,7 @@ let ``REQ-MC-5.5 a Future's cumulative inflation in each month is the product of
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-5.5 a Future's stock index is 1 at the as-of month and grows by each month's stock return`` () =
+let ``REQ-MC-5.5 a Future's stock index is 1 at the as-of month and each later month is the previous month's index times one plus that month's stock return`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -192,8 +200,4 @@ let ``REQ-MC-5.5 a Future whose stock returns are all negative has an Equity Pea
 
 [<Fact>]
 let ``REQ-MC-5.8 a stock-bond override replaces the set's stock-bond correlation and leaves its stock-inflation and bond-inflation correlations`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-5.8 the exemplar configuration's two stock-bond values are one negative and one positive`` () =
     Assert.Fail "placeholder: not yet written"
