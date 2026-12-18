@@ -38,6 +38,11 @@ stored with every Run (REQ-MC-4.4).
   **Derived** values are arithmetic on sourced values, with the arithmetic stated. **Proposed**
   marks a proposed regulation, not final law.
 - Amounts are dollars; percentages are percent.
+- **Rounding** where a row states none: a projected value is kept to the cent, except every
+  Medicare premium (the Part B standard premium and the Part D base beneficiary premium), which
+  goes to the nearest $0.10. The poverty guidelines go to the nearest $10 and the wage index to
+  the cent, as their rows say. Rounding to the nearest step takes a half step up, as every tie a
+  row here states does.
 
 ---
 
@@ -317,7 +322,9 @@ simulator ignores that case.
 
 **Projection:** CPI. Law uses CPI-W, third-quarter average over the third quarter of the last
 COLA year, rounded to the nearest 0.1% (20 CFR 404.275); the simulator uses the Life's
-inflation over the twelve months to September, rounded to 0.1%, never below zero.
+inflation over the twelve months to September, rounded to 0.1%, never below zero. Months of those
+twelve before the as-of date grow at the configured as-of inflation rate, as for every row
+(REQ-MC-4.3).
 
 ### 8.5 Claiming age
 
@@ -488,7 +495,8 @@ Single thresholds are half of each MFJ figure except the top, which is 500,000 (
   from the tax year two years before (1395r(i)(4); 20 CFR 418.1010).
 - **Threshold projection:** CPI, single thresholds rounded to the nearest $1,000, MFJ = 2× single
   (1395r(i)(5)). The top threshold (500,000 single / 750,000 MFJ) is Frozen through 2027 and CPI
-  from 2028.
+  from 2028. The MFJ top is not twice the single top: from 2028 it is projected from its own
+  750,000 by CPI, rounded to the nearest $1,000.
 - **Surcharge projection (derived):** law sets the premium at 35/50/65/80/85% of cost against
   the standard 25% for Part B, and the Part D surcharge against a base of 25.5%. So the surcharges
   are multiples of the projected premiums:

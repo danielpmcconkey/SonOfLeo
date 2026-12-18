@@ -198,6 +198,20 @@ let ``REQ-MC-4.2 two rows with the same last value and rule but different roundi
     }
     |> check
 
+[<Fact>]
+let ``REQ-MC-4.2 a value projected to exactly half a step under nearest rounding rounds up to the next step`` () =
+    // Prices rise 25% in January 2027 and not at all after: F = 1.25 over 2027, exact in binary.
+    let path = IndexPath.create (Month.january 2027) 0.0 (Array.init 24 (fun i -> if i = 0 then 0.25 else 0.0))
+    result {
+        let! r = row "invented.nearest100" [ 2027, 1000.0 ] Cpi (Some { mode = Nearest; step = 100.0 })
+        let! rules = inventedRules [ r ]
+        let! v = r |> valueOf configured rules path 2028
+        // 1000 × 1.25 = 1250, exactly half way between 1200 and 1300; the half step rounds up to 1300
+        // (rounding half to even would give 1200).
+        Assert.Equal(1300.0, v)
+    }
+    |> check
+
 // =============================================================================
 // Carrying a value forward (REQ-MC-4.3)
 // =============================================================================

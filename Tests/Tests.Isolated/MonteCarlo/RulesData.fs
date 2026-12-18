@@ -250,8 +250,8 @@ let ``REQ-MC-4.3 the 2026 and 2027 bend points and wage base are the published v
     )
     result {
         let! awi = Invented.row "invented.awi" [ 2023, 10000.0; 2024, 11000.0; 2025, 12000.0 ] Wage (Some { mode = Nearest; step = 0.01 })
-        let! bend = Invented.row "invented.bend" [ 2027, 999.0 ] (BendPointsFromAwi(180.0, "invented.awi", 2023)) (Some { mode = NearestHalfUp; step = 1.0 })
-        let! wageBase = Invented.row "invented.wageBase" [ 2026, 100000.0; 2027, 100500.0 ] (WageBaseFromAwi(60600.0, "invented.awi", 2023)) (Some { mode = NearestHalfUp; step = 300.0 })
+        let! bend = Invented.row "invented.bend" [ 2027, 999.0 ] (BendPointsFromAwi(180.0, "invented.awi", 2023)) (Some { mode = Nearest; step = 1.0 })
+        let! wageBase = Invented.row "invented.wageBase" [ 2026, 100000.0; 2027, 100500.0 ] (WageBaseFromAwi(60600.0, "invented.awi", 2023)) (Some { mode = Nearest; step = 300.0 })
         let! invented = Invented.inventedRules [ awi; bend; wageBase ]
         let! b = bend |> Projection.valueFor (defaults ()) invented quarterPercentAMonth 2027
         let! w = wageBase |> Projection.valueFor (defaults ()) invented quarterPercentAMonth 2027

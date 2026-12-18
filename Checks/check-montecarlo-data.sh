@@ -4,7 +4,11 @@
 #   - a document's SHA-256 (line endings read as LF) differs from the hash recorded in its
 #     derived file, or a version string differs from the document's header;
 #   - a rules row's value differs from the Markdown cell, code block or text its `md` locator
-#     names, or its rule, rounding, source, "not checked" or ✔ marks disagree with the document;
+#     names, or its rule, rounding, derivation parameters, source, "not checked" or ✔ marks
+#     disagree with the document;
+#   - the rules file's row ids differ from the list below, or its "not checked" rows differ from
+#     design §7.2's list;
+#   - a table's flag, rounding or count differs from the document's literal;
 #   - a Markdown table row or code block of the rules document is claimed by no row or table
 #     and is not in the allowlist below;
 #   - an Assumption Set value, convention or "filled" mark differs from the Summary table;
@@ -156,6 +160,112 @@ def check_literal_in(where, haystack, lit):
         return False
     return True
 
+# The document's rule literal for a row, and the rule it means. A literal a section uses for a row
+# that states its own method means that method there.
+RULE_OF_LITERAL = {
+    'CPI': 'CPI', 'Chained': 'Chained', 'Wage': 'Wage', 'Frozen': 'Frozen', 'Scheduled': 'Scheduled',
+    'Trend': 'Trend', 'CPI from 2028': 'CPI', 'default': 'Frozen', 'for reference': 'Frozen',
+    "Its default is Part B's": 'Frozen', 'no effect': 'Frozen',
+    'MFJ = 2× single': 'IrmaaMfjFromSingle',
+    'multiples of the projected premiums': 'IrmaaSurchargeMultiple',
+}
+RULE_OF_LITERAL_IN = {('8.4', 'CPI'): 'ColaSeptToSept', ('8.1', 'Wage'): 'BendPointsFromAwi',
+                      ('8.3', 'Wage'): 'WageBaseFromAwi'}
+# The derivation parameters each named method must have read from the document.
+PARAMETER_FIELDS = {'BendPointsFromAwi': {'baseAmount', 'awiAtBaseYear'},
+                    'WageBaseFromAwi': {'baseAmount', 'awiBaseYear'},
+                    'IrmaaSurchargeMultiple': {'ratio'}}
+# Design §7.2: the rows of version 2027.1 that are "not checked".
+EXPECTED_NOT_CHECKED = {'limits.electiveDeferral', 'limits.catchUp50', 'limits.catchUp60to63',
+                        'limits.rothCatchUpWageThreshold'}
+# Every row of the rules file, so a deleted or added row is seen (a row's label alone may be claimed
+# by another row). A new rules version updates this list.
+EXPECTED_ROW_IDS = {
+    'federal.ordinaryBracket.mfj.10', 'federal.ordinaryBracket.single.10',
+    'federal.ordinaryBracket.mfj.12', 'federal.ordinaryBracket.single.12',
+    'federal.ordinaryBracket.mfj.22', 'federal.ordinaryBracket.single.22',
+    'federal.ordinaryBracket.mfj.24', 'federal.ordinaryBracket.single.24',
+    'federal.ordinaryBracket.mfj.32', 'federal.ordinaryBracket.single.32',
+    'federal.ordinaryBracket.mfj.35', 'federal.ordinaryBracket.single.35',
+    'federal.ordinaryBracket.mfj.37', 'federal.ordinaryBracket.single.37',
+    'federal.standardDeduction.mfj', 'federal.standardDeduction.single',
+    'federal.additionalDeduction65.married', 'federal.additionalDeduction65.unmarried',
+    'federal.seniorDeduction.perPerson', 'federal.seniorDeduction.phaseOutRate',
+    'federal.seniorDeduction.phaseOutThreshold.mfj',
+    'federal.seniorDeduction.phaseOutThreshold.single', 'federal.capitalGainsBracket.mfj.0',
+    'federal.capitalGainsBracket.single.0', 'federal.capitalGainsBracket.mfj.15',
+    'federal.capitalGainsBracket.single.15', 'federal.capitalGainsBracket.mfj.20',
+    'federal.capitalGainsBracket.single.20', 'federal.niit.rate', 'federal.niit.threshold.mfj',
+    'federal.niit.threshold.single', 'federal.capitalLoss.ordinaryIncomeLimit',
+    'federal.capitalLoss.ordinaryIncomeLimit.mfs', 'socialSecurityTaxation.baseAmount.mfj',
+    'socialSecurityTaxation.baseAmount.single', 'socialSecurityTaxation.adjustedBaseAmount.mfj',
+    'socialSecurityTaxation.adjustedBaseAmount.single', 'socialSecurityTaxation.tierOneRate',
+    'socialSecurityTaxation.tierTwoRate', 'additionalTax.earlyDistribution.rate',
+    'additionalTax.earlyDistribution.age', 'additionalTax.ruleOf55.age',
+    'additionalTax.rothConversion.years', 'additionalTax.hsaNonQualified.rate',
+    'additionalTax.hsaNonQualified.endsAtAge', 'limits.electiveDeferral', 'limits.catchUp50',
+    'limits.catchUp60to63', 'limits.rothCatchUpWageThreshold', 'limits.hsa.selfOnly',
+    'limits.hsa.family', 'limits.hsa.catchUp', 'limits.catchUp50.age',
+    'limits.catchUp60to63.firstAge', 'limits.catchUp60to63.lastAge', 'limits.hsa.catchUp.age',
+    'roth.qualified.age', 'roth.qualified.years', 'rental.depreciation.recoveryYears',
+    'rental.passiveLoss.allowance', 'rental.passiveLoss.phaseOutRate',
+    'rental.passiveLoss.phaseOutStart', 'rental.passiveLoss.phaseOutEnd', 'state.nc.rate',
+    'state.nc.standardDeduction.mfj', 'state.nc.standardDeduction.single',
+    'state.nc.constitutionalCeiling', 'socialSecurity.eligibilityAge',
+    'socialSecurity.indexingYearOffset', 'socialSecurity.aime.years',
+    'socialSecurity.aime.divisorMonths', 'socialSecurity.pia.firstRate',
+    'socialSecurity.pia.secondRate', 'socialSecurity.pia.thirdRate',
+    'socialSecurity.bendPoint.first', 'socialSecurity.bendPoint.second', 'socialSecurity.awi',
+    'socialSecurity.wageBase', 'socialSecurity.cola',
+    'socialSecurity.workerReduction.firstMonthsRate',
+    'socialSecurity.workerReduction.firstMonths',
+    'socialSecurity.workerReduction.furtherMonthsRate',
+    'socialSecurity.delayedCredit.monthlyRate', 'socialSecurity.delayedCredit.endAge',
+    'socialSecurity.delayedCredit.bornFromYear', 'socialSecurity.spousal.fractionOfWorkerPia',
+    'socialSecurity.spousalReduction.firstMonthsRate',
+    'socialSecurity.spousalReduction.firstMonths',
+    'socialSecurity.spousalReduction.furtherMonthsRate', 'aca.eligibleIncome.minimum',
+    'aca.eligibleIncome.maximum', 'aca.medicaidLine', 'aca.medicaidLine.underAge',
+    'aca.povertyGuideline.size1', 'aca.povertyGuideline.size2', 'aca.povertyGuideline.size3',
+    'aca.povertyGuideline.size4', 'aca.povertyGuideline.size5', 'aca.povertyGuideline.size6',
+    'aca.povertyGuideline.size7', 'aca.povertyGuideline.size8',
+    'aca.povertyGuideline.additionalPerson', 'medicare.partB.premium',
+    'medicare.partB.deductible', 'medicare.partA.inpatientDeductible',
+    'medicare.partD.basePremium', 'medicare.partD.deductible', 'medicare.partD.outOfPocketCap',
+    'medicare.medicalTrendDefault', 'medicare.irmaa.threshold.single.1',
+    'medicare.irmaa.threshold.single.2', 'medicare.irmaa.threshold.single.3',
+    'medicare.irmaa.threshold.single.4', 'medicare.irmaa.threshold.single.5',
+    'medicare.irmaa.threshold.mfj.1', 'medicare.irmaa.threshold.mfj.2',
+    'medicare.irmaa.threshold.mfj.3', 'medicare.irmaa.threshold.mfj.4',
+    'medicare.irmaa.threshold.mfj.5', 'medicare.irmaa.partB.surcharge.1',
+    'medicare.irmaa.partD.surcharge.1', 'medicare.irmaa.partB.surcharge.2',
+    'medicare.irmaa.partD.surcharge.2', 'medicare.irmaa.partB.surcharge.3',
+    'medicare.irmaa.partD.surcharge.3', 'medicare.irmaa.partB.surcharge.4',
+    'medicare.irmaa.partD.surcharge.4', 'medicare.irmaa.partB.surcharge.5',
+    'medicare.irmaa.partD.surcharge.5', 'economic.realWageDifferential',
+    'economic.awiGrowthReference',
+}
+
+def rounding_of(lit):
+    """(mode, step) a rounding literal states."""
+    l = norm(lit).lower()
+    mode = 'Down' if 'down' in l else 'Nearest'
+    if 'cent' in l:
+        step = 0.01
+    elif '0.1%' in l:
+        step = 0.001
+    elif m := re.search(r'\$([\d,]+(?:\.\d+)?)', l):
+        step = float(m.group(1).replace(',', ''))
+    elif 'dollar' in l:
+        step = 1.0
+    else:
+        step = None
+    return mode, step
+
+def rounding_matches(rnd, lit):
+    mode, step = rounding_of(lit)
+    return rnd is not None and rnd['mode'] == mode and step is not None and close(rnd['to'], step)
+
 for path in rules_files:
     rules = json.load(open(path, encoding='utf-8'))
     m = re.search(r'^# Monte Carlo — Rules Data, version (\S+)', rules_md, re.M)
@@ -259,8 +369,27 @@ for path in rules_files:
         rule_lit = md.get('rule')
         if rule_lit:
             check_literal_in(f'{where} rule', text, rule_lit)
+            meant = RULE_OF_LITERAL_IN.get((sec, rule_lit), RULE_OF_LITERAL.get(rule_lit))
+            if meant is None:
+                fail(f'{where}: rule literal "{rule_lit}" means no rule this check knows')
+            elif proj['rule'] != meant:
+                fail(f'{where}: rule {proj["rule"]} but the document says "{rule_lit}" ({meant})')
+            # An amount in a table with a Projection column takes its rule from its own row's cell.
+            amount_cells = [c for c in md.get('cells', {}).values() if 'literal' not in c]
+            if amount_cells and sec in tabs and ti < len(tabs[sec]) and 'Projection' in tabs[sec][ti]['header']:
+                t_ = tabs[sec][ti]
+                r_ = find_row(t_, amount_cells[0]['row'])
+                pc = r_[t_['header'].index('Projection')] if r_ else ''
+                if norm(rule_lit) not in norm(pc):
+                    fail(f'{where}: rule "{rule_lit}" is not in the row\'s Projection cell "{norm(pc)}"')
         elif not (proj['rule'] == 'Frozen' and md.get('ruleNote')):
             fail(f'{where}: no rule literal from the document')
+        if proj['rule'] == 'IrmaaMfjFromSingle' and proj.get('singleRow') != rid.replace('.mfj.', '.single.'):
+            fail(f'{where}: derived from {proj.get("singleRow")}, not its own tier\'s single threshold')
+        if proj['rule'] == 'IrmaaSurchargeMultiple':
+            want_premium = 'medicare.partB.premium' if '.partB.' in rid else 'medicare.partD.basePremium'
+            if proj.get('premiumRow') != want_premium:
+                fail(f'{where}: a multiple of {proj.get("premiumRow")}, not {want_premium}')
         rnd = proj.get('rounding')
         if rnd:
             lit = md.get('rounding')
@@ -279,6 +408,8 @@ for path in rules_files:
             part = part.strip().rstrip('.')
             if part and norm(part) not in norm(text):
                 fail(f'{where}: source "{part}" not found in section {sec}')
+        if md.get('notChecked') and r['checked'] is not False:
+            fail(f'{where}: the document marks it "not checked" but checked is {r["checked"]}')
         if r['checked'] is False:
             nc = md.get('notChecked')
             if not nc or not check_literal_in(f'{where} not checked', text, nc) or 'not checked' not in nc:
@@ -286,28 +417,91 @@ for path in rules_files:
             if not r.get('checkedNote'):
                 fail(f'{where}: checked is false without a checkedNote')
             claimed_not_checked.add(sec)
+        covered = set()
         for p in md.get('parameters', []):
             ps = p.get('section', sec)
             if 'row' in p:
                 _, raw = cell(f'{where} parameter', ps, p.get('table', 0), p['row'], p['column'])
-                if raw is not None:
-                    check_literal_in(f'{where} parameter', raw, p['literal'])
+                found = raw is not None and check_literal_in(f'{where} parameter', raw, p['literal'])
             else:
-                check_literal_in(f'{where} parameter', secs.get(ps, ''), p['literal'])
+                found = check_literal_in(f'{where} parameter', secs.get(ps, ''), p['literal'])
+            field = p.get('field')
+            if not field:
+                fail(f'{where}: parameter "{p["literal"]}" names no field'); continue
+            covered.add(field)
+            if not found:
+                continue
+            if field == 'ratio':
+                m = re.search(r'([\d.]+)(?:/([\d.]+))?', p['literal'])
+                num, den = float(m.group(1)), float(m.group(2) or 1)
+                if not (close(num, proj.get('numerator') or 0) and close(den, proj.get('denominator') or 0)):
+                    fail(f'{where}: {proj.get("numerator")}/{proj.get("denominator")} but the document says "{p["literal"]}"')
+            elif field == 'awiAtBaseYear':
+                lv, _ = literal_value(p['literal'])
+                awi = next((x for x in rules['rows'] if x['id'] == proj.get('awiRow')), None)
+                at = awi['values'].get(str(proj.get('awiBaseYear'))) if awi else None
+                if at is None or not close(lv, at):
+                    fail(f'{where}: AWI({proj.get("awiBaseYear")}) is {at} but the document divides by "{p["literal"]}"')
+            elif field in ('baseAmount', 'awiBaseYear'):
+                lv, _ = literal_value(p['literal'])
+                if proj.get(field) is None or not close(lv, proj[field]):
+                    fail(f'{where}: {field} {proj.get(field)} but the document says "{p["literal"]}"')
+            else:
+                fail(f'{where}: parameter field {field} is not one this check knows')
+        missing = PARAMETER_FIELDS.get(proj['rule'], set()) - covered
+        if missing:
+            fail(f'{where}: no document literal for {", ".join(sorted(missing))}')
+
+    not_checked = {r['id'] for r in rules['rows'] if r['checked'] is False}
+    if not_checked != EXPECTED_NOT_CHECKED:
+        fail(f'rules rows marked checked: false are {sorted(not_checked)}, but design §7.2 lists {sorted(EXPECTED_NOT_CHECKED)}')
+    if idset != EXPECTED_ROW_IDS:
+        for i in sorted(EXPECTED_ROW_IDS - idset):
+            fail(f'rules row {i} is missing (a new rules version must update EXPECTED_ROW_IDS)')
+        for i in sorted(idset - EXPECTED_ROW_IDS):
+            fail(f'rules row {i} is not expected (a new rules version must update EXPECTED_ROW_IDS)')
 
     # ---- tables ----
     T = rules['tables']
-    def table_md(name, items):
+    # What a table's literal means for a flag the simulator reads.
+    FLAG_OF_LITERAL = {'None': False, 'Repealed from January 2024': False, 'No cap, from 2026': False,
+                       'Deducted in full': True, 'Yes, since 2023-12-01': True, 'Not modelled:': False,
+                       'Federal AGI': 'FederalAgi'}
+    def table_md(name, items, table=None, fields=()):
+        covered = set()
         for it in items:
             s = it['section']
             if 'row' in it:
                 _, raw = cell(f'table {name}', s, it.get('table', 0), it['row'], it['column'])
-                if raw is not None:
-                    check_literal_in(f'table {name}', raw, it['literal'])
+                found = raw is not None and check_literal_in(f'table {name}', raw, it['literal'])
             else:
-                check_literal_in(f'table {name}', secs.get(s, ''), it['literal'])
+                found = check_literal_in(f'table {name}', secs.get(s, ''), it['literal'])
             if 'not checked' in it['literal']:
                 claimed_not_checked.add(s)
+            field = it.get('field')
+            if field is None:
+                continue
+            covered.add(field)
+            if not found:
+                continue
+            have = table.get(field) if table is not None else None
+            lit = it['literal']
+            if field.endswith('Rounding'):
+                if not rounding_matches(have, lit):
+                    fail(f'table {name}: {field} {have} but the document says "{lit}"')
+            elif field.endswith('LagYears') or field.endswith('lookbackYears') or field == 'lookbackYears':
+                ys = [int(y) for y in re.findall(r'\b(\d{4})\b', lit)]
+                want = ys[1] - ys[0] if len(ys) == 2 else 1 if 'prior year' in lit else literal_value(lit)[0]
+                if want is None or have != want:
+                    fail(f'table {name}: {field} {have} but the document says "{lit}"')
+            elif lit in FLAG_OF_LITERAL:
+                if have != FLAG_OF_LITERAL[lit]:
+                    fail(f'table {name}: {field} {have} but the document says "{lit}"')
+            else:
+                fail(f'table {name}: no meaning known for "{lit}" ({field})')
+        for f in fields:
+            if f not in covered:
+                fail(f'table {name}: {f} has no document literal')
 
     for name in ('ordinaryBrackets', 'capitalGainsBrackets'):
         for e in T[name]:
@@ -445,14 +639,26 @@ for path in rules_files:
         for k, v in tier.items():
             if k.endswith('Row') and v not in idset:
                 fail(f'table irmaa: {v} is not a row')
-    table_md('irmaa', T['irmaa']['md'])
-    table_md('aca', T['aca']['md'])
-    table_md('socialSecurity', T['socialSecurity']['md'])
+    table_md('irmaa', T['irmaa']['md'], T['irmaa'], ('lookbackYears',))
+    # A tier's threshold is in the tier when the band below it ends "< X", not "≤ X".
+    t = tabs['10.2'][0]
+    for k, tier in enumerate(T['irmaa']['tiers']):
+        below = norm(t['rows'][k][0]) if k < len(t['rows']) else ''
+        want = below.startswith('<')
+        if not below[:1] in ('<', '≤') or tier['atThresholdInTier'] != want:
+            fail(f'table irmaa tier {k + 1}: atThresholdInTier {tier["atThresholdInTier"]} but the band below it is "{below}"')
+    if len(T['irmaa']['tiers']) != len(t['rows']) - 1:
+        fail('table irmaa: tier count differs from §10.2')
+    table_md('aca', T['aca']['md'], T['aca'], ('povertyGuidelineLagYears', 'excessAdvanceCreditRepaymentCapped'))
+    table_md('socialSecurity', T['socialSecurity']['md'], T['socialSecurity'],
+             ('indexedEarningsRounding', 'aimeRounding', 'piaRounding', 'monthlyBenefitRounding',
+              'spousalDelayedCredits', 'wepGpoApply'))
     for code, st in T['states'].items():
         for k, v in st.items():
             if k.endswith('Row') and v not in idset:
                 fail(f'table states.{code}: {v} is not a row')
-        table_md(f'states.{code}', st['md'])
+        table_md(f'states.{code}', st['md'], st,
+                 ('startingPoint', 'socialSecurityDeductedInFull', 'medicaidExpansion', 'revenueTriggeredCutsModelled'))
 
 # Rows of the document that carry no value the simulator reads: a rule of law coded where it is
 # used, a definition, or something the document says is not modelled.

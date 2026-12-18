@@ -197,3 +197,81 @@ The determinism check also fails when `Math.Pow` is seeded into a core file.
     Part B premium and the COLA. All match the comments.
   - No expected value is taken from the code under test.
   - No waived id is cited.
+
+## Disposition (fixer, 2026-12-18)
+
+Rulings from the build lead. After the fixes: `dotnet build SonOfLeo.slnx` 0 warnings; MonteCarlo
+tests 52/52 pass; `Tests.Isolated` 591/591 pass; `Checks/run-all.sh` 14 passed, 0 failed,
+1 skipped (traceability, off main).
+
+**Failures 1 and 2 (`s1-failures.md`).** Src bug, fixed: `medicare.partD.basePremium` rounds to
+`Nearest 0.1`, as every Medicare premium does (R3, now in the rules data's Conventions). Both
+tests pass unchanged.
+
+**Seeded changes.** Each of the reviewer's seeds was applied to the rules file one at a time, the
+check run, and the file restored. Every one now fails (exit 1), with the first message shown:
+
+- CR-1 `federal.ordinaryBracket.mfj.22` → CPI: `rule CPI but the document says "Chained" (Chained)`
+- CR-1 `limits.hsa.family` → CPI: `rule CPI but the document says "Chained" (Chained)`
+- CR-1 `limits.electiveDeferral` → Chained: `rule Chained but the document says "CPI" (CPI)`
+- CR-1 `aca.povertyGuideline.size3` → Chained: `rule Chained but the document says "CPI" (CPI)`
+- CR-1 `medicare.partB.premium` → CPI: `rule CPI but the document says "Trend" (Trend)`
+- CR-1 `medicare.irmaa.threshold.mfj.2` → CPI: `rule CPI but the document says "MFJ = 2× single" (IrmaaMfjFromSingle)`
+- CR-1 `state.nc.standardDeduction.mfj` → CPI: `rule CPI but the document says "Frozen" (Frozen)`
+- CR-2 bend point 2 `baseAmount` 1085 → 1086: `baseAmount 1086 but the document says "1,085"`
+- CR-2 bend point 1 `awiBaseYear` 1977 → 1978: `AWI(1978) is 10556.03 but the document divides by "9,779.44"`
+- CR-2 wage base `baseAmount` 60600 → 60000: `baseAmount 60000 but the document says "60,600 ×"`
+- CR-2 Part D surcharge 3 `numerator` 39.5 → 39: `39/25.5 but the document says "39.5/25.5"`
+- CR-3 `limits.electiveDeferral` `checked: true`: `the document marks it "not checked" but checked is True`
+- CR-4 `limits.hsa.catchUp` removed: `rules row limits.hsa.catchUp is missing (...)`
+- CR-4 `limits.catchUp50` removed: `rules rows marked checked: false are [...], but design §7.2 lists [...]` (and the missing-row message)
+- CR-4 `federal.niit.threshold.mfj` removed: `rules row federal.niit.threshold.mfj is missing (...)`
+- CR-5 `socialSecurity.piaRounding.to` 0.1 → 1: `piaRounding {'mode': 'Down', 'to': 1} but the document says "rounded down to $0.10"`
+- CR-5 `states.NC.medicaidExpansion` → false: `medicaidExpansion False but the document says "Yes, since 2023-12-01"`
+- CR-5 `aca.povertyGuidelineLagYears` → 0: `povertyGuidelineLagYears 0 but the document says "2026 guidelines apply to 2027 coverage"`
+- CR-5 IRMAA tier 5 `atThresholdInTier` → false: `atThresholdInTier False but the band below it is "< 750,000"`
+
+- **CR-1: fixed.** Each row's rule literal now maps to the rule it means (a table in the script;
+  in §8.1, §8.3 and §8.4 the literal means that section's named method), and the check fails when
+  the row's `projection.rule` differs. An amount in a table with a Projection column must find its
+  literal in its own row's Projection cell. Also added: an MFJ IRMAA threshold must derive from its
+  own tier's single row, and a surcharge from its own part's premium.
+- **CR-2: fixed.** Each parameter locator names the field it states (`baseAmount`, `awiBaseYear`,
+  `awiAtBaseYear`, `ratio`), and the check compares the literal's value with that field. Each named
+  method must have every field it needs covered. The second bend point gained the 9,779.44 locator,
+  and the wage base's one literal was split into `60,600 ×` and `AWI(1992)`.
+- **CR-3: fixed.** The check fails when a row with a `notChecked` locator is not `checked: false`,
+  and when the set of `checked: false` ids differs from design §7.2's list (held in the script).
+- **CR-4: fixed.** The check compares the row ids with an expected list (`EXPECTED_ROW_IDS`; a new
+  rules version updates it). The loader (`RulesData.create`) now also refuses a file without
+  either row the code reads by name (`RulesData.RowIds.readByName`: the real-wage differential and
+  the medical-trend default), as it already did for every row a table or derivation names. Seen
+  with `readRulesData` on the embedded file with one row removed: it loads intact, and is refused
+  with `RulesRowNotFound` without `economic.realWageDifferential`, `medicare.medicalTrendDefault`,
+  `socialSecurity.awi`, `medicare.partD.basePremium` or `state.nc.rate`.
+- **CR-5: fixed.** Each table literal that states a flag, rounding or count names its field. The
+  check reads the literal (a rounding's mode and step; a lag from its two years or "prior year";
+  a count word; a fixed list of yes/no phrases) and compares it. Every such field of the
+  social-security, ACA, IRMAA and state tables must be covered. Each IRMAA tier's
+  `atThresholdInTier` is compared with the band below it ("< X" puts X in the tier, "≤ X" does
+  not), and the tier count with §10.2.
+- **CR-6: fixed.** `NearestHalfUp` is gone; `Nearest` rounds a half step up, the tie every
+  stated rule in the rules data takes (R3, Conventions). The JSON, the converter, design §7.2 and
+  three invented test rows follow. Tie test added:
+  `REQ-MC-4.2 a value projected to exactly half a step under nearest rounding rounds up to the next step`,
+  seen to fail with ties-to-even in the Src.
+- **CR-7: fixed.** The "(REQ-MC-4.2, 4.3)" parenthesis is gone from `valueFor`'s comment; the
+  description stays.
+- **CR-8: not fixed now.** The converters' refusals have no test in slice 1. REQ-MC-4.4 (the
+  version stored with the Run, where the loading lives) is slice 14's; the refusals are to be
+  verified and reported there.
+- **CR-9: fixed.** `settings` reads the differential and the trend at the row's last set year.
+- **CR-10: fixed.** The wage base is carried forward once, from the last set year to the year
+  asked, in one pass with no recursion through earlier years and no shared mutable state.
+- **AR-1: left.** Slice 2 moves `intPow` and `twelfthRoot` into `DeterministicMath.fs`.
+
+**Spec edits (R1–R3)** are written into `Specs/Data/MonteCarloRules.md` (§10.2, §8.4,
+Conventions), logged as edits 22–24 in `Architecture/MonteCarlo/spec-edits.md`. R1 is added to
+`flags.md` as a less-favourable choice. The MFJ top IRMAA row already projected from its own value;
+its rounding now cites the §10.2 sentence instead of a note.
+

@@ -297,3 +297,15 @@ one perturbed alone). Failure text is xUnit's, abridged to the lines that show t
 - **RulesData.fs** `REQ-MC-4.3 each Part D IRMAA surcharge after 2027 is 9.5, 24.5, 39.5, 54.5 and 59.5 ÷ 25.5 × that year's projected Part D base premium`
   - `Assert.Equal() Failure: Collections differ` — Expected 17.85 / 46.02 / 74.2 / 102.37 / 111.77, Actual 17.85 / 46.04 / 74.23 / 102.42 / 111.81
 
+## Fixer (step 12)
+
+- **RulesProjection.fs** `REQ-MC-4.2 a value projected to exactly half a step under nearest rounding rounds up to the next step` (added per CR-6)
+  - perturbation (Src): `| Nearest -> floor (q + 0.5 + eps)` -> `| Nearest -> Math.Round(q, MidpointRounding.ToEven)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1300`
+  - `Actual:   1200`
+- The two tests listed above as failing against the Src now pass after the Part D base premium's
+  rounding moved to $0.10 (failures 1 and 2 of `s1-failures.md`); their assertions are unchanged.
+- **RulesData.fs**: three invented rows' `{ mode = NearestHalfUp; ... }` became `{ mode = Nearest; ... }`
+  when the two modes were merged (CR-6). Same behaviour; no assertion or name changed.
+

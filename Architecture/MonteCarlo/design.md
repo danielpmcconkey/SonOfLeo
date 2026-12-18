@@ -877,8 +877,9 @@ made under rules 2027.1 can be re-run and re-reported after the file moves to 20
   scheduled year), `Trend` (naming the configured trend), or a named row method: `ColaSeptToSept`,
   `BendPointsFromAwi`, `WageBaseFromAwi`, `IrmaaMfjFromSingle`, `IrmaaSurchargeMultiple`
   (REQ-MC-4.3's rows that state their own method).
-- `rounding.mode` is `Down`, `Nearest` or `NearestHalfUp`, `to` a dollar step (0.01 for "to the
-  cent", 0.10 for Medicare premiums).
+- `rounding.mode` is `Down` or `Nearest` (a half step rounds up, as every tie the rules data states
+  does; merged from `Nearest` and `NearestHalfUp`, slice 1 review CR-6), `to` a dollar step (0.01
+  for "to the cent", 0.10 for Medicare premiums).
 - **Projection (REQ-MC-4.2, 4.3):** for a year Y after the last set year L, value(Y) =
   round(value(L) × F), F = the growth of the rule's index over the Y − L years ending January 1 of
   Y. The CPI factor over that period is the Life's index ratio, with any part before the as-of

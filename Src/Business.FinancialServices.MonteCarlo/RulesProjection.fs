@@ -7,16 +7,17 @@ open Business.FinancialServices.MonteCarlo.RulesData
 open Business.FinancialServices.MonteCarlo.SharedContracts
 
 let defaultChainedGap = 0.002
-let realWageDifferentialRow = "economic.realWageDifferential"
-let medicalTrendDefaultRow = "medicare.medicalTrendDefault"
+let realWageDifferentialRow = RowIds.realWageDifferential
+let medicalTrendDefaultRow = RowIds.medicalTrendDefault
 
 // Annual rates: the chained-CPI gap, the real-wage differential and the medical trend over consumer prices.
 type ProjectionSettings = { chainedGap: float; realWageDifferential: float; medicalTrend: float }
 
-let private firstSetValue (rowId: string) (rules: RulesData) : Result<float, MonteCarloError> =
+// The row's latest set value: a rate the rules data revises is read at its newest year.
+let private lastSetValue (rowId: string) (rules: RulesData) : Result<float, MonteCarloError> =
     rules
     |> RulesData.row rowId
-    |> Result.map (fun r -> r |> RulesRow.setValue (RulesRow.firstYear r) |> Option.defaultValue 0.0)
+    |> Result.map (fun r -> r |> RulesRow.setValue (RulesRow.lastYear r) |> Option.defaultValue 0.0)
 
 /// The configured values where the configuration states them; otherwise the 0.2-point gap and the rules data's
 /// differential and Part B trend.
@@ -29,7 +30,7 @@ let settings
     let orRow (configured: float option) (rowId: string) =
         match configured with
         | Some v -> Ok v
-        | None -> rules |> firstSetValue rowId
+        | None -> rules |> lastSetValue rowId
     match orRow configuredDifferential realWageDifferentialRow, orRow configuredMedicalTrend medicalTrendDefaultRow with
     | Error e, _
     | _, Error e -> Error e
@@ -63,8 +64,9 @@ let private twelfthRoot (a: float) : float =
         i <- i + 1
     x
 
-/// Rounds once by the row's rule. Down and the nearest modes treat a quotient within 10⁻⁹ (relative) of a whole
-/// step as that step, so float noise in an exact product does not lose a step.
+/// Rounds once by the row's rule. Nearest takes a half step up, as every tie the rules data states does. Both modes
+/// treat a quotient within 10⁻⁹ (relative) of a whole step as that step, so float noise in an exact product does not
+/// lose a step.
 let roundBy (rounding: Rounding) (x: float) : float =
     let inverse = if rounding.step < 1.0 then Some(Math.Round(1.0 / rounding.step)) else None
     let q =
@@ -75,8 +77,7 @@ let roundBy (rounding: Rounding) (x: float) : float =
     let n =
         match rounding.mode with
         | Down -> floor (q + eps)
-        | Nearest
-        | NearestHalfUp -> floor (q + 0.5 + eps)
+        | Nearest -> floor (q + 0.5 + eps)
     match inverse with
     | Some k -> n / k
     | None -> n * rounding.step
@@ -127,7 +128,7 @@ let private growthFor (row: RulesRow) (year: int) (from: Month.Month) (until: Mo
         let last = path |> IndexPath.endMonth |> Month.addMonths -1
         InflationPathTooShort(RulesRow.id row, year, Month.toString lacking, Month.toString last))
 
-/// The row's value for the year (REQ-MC-4.2, 4.3): a value law set is used as it stands; a later year's is the
+/// The row's value for the year: a value law set is used as it stands; a later year's is the
 /// last set value times the rule's index growth over the years ending January 1 of the year, rounded once; a row
 /// that states its own method follows it. Bend points before the first set year come from the formula on the
 /// published wage index, as law derives them.
@@ -179,11 +180,19 @@ let rec valueFor
             | _, Error e -> Error e
             | Ok awi, Ok awiBase -> Ok(rounded (baseAmount * awi / awiBase))
         | WageBaseFromAwi(baseAmount, awiRow, awiBaseYear) ->
-            match valueFor settings rules path (year - 1) row, other awiRow (year - 2), other awiRow awiBaseYear with
-            | Error e, _, _
-            | _, Error e, _
-            | _, _, Error e -> Error e
-            | Ok prior, Ok awi, Ok awiBase -> Ok(max prior (rounded (baseAmount * awi / awiBase)))
+            // Carried forward once from the last set year: each year's base is the larger of the prior base and
+            // the formula's, so the base never falls.
+            match other awiRow awiBaseYear with
+            | Error e -> Error e
+            | Ok awiBase ->
+                let rec forward (prior: float) (y: int) =
+                    if y > year then
+                        Ok prior
+                    else
+                        match other awiRow (y - 2) with
+                        | Error e -> Error e
+                        | Ok awi -> forward (max prior (rounded (baseAmount * awi / awiBase))) (y + 1)
+                forward last (lastYear + 1)
         | IrmaaMfjFromSingle singleRow -> other singleRow year |> Result.map (fun single -> rounded (2.0 * single))
         | IrmaaSurchargeMultiple(premiumRow, numerator, denominator) ->
             other premiumRow year |> Result.map (fun premium -> rounded (numerator / denominator * premium))

@@ -3,10 +3,10 @@ module Business.FinancialServices.MonteCarlo.RulesData
 open NodaTime
 open Business.FinancialServices.MonteCarlo.MonteCarloError
 
+// Nearest rounds a half step up.
 type RoundingMode =
     | Down
     | Nearest
-    | NearestHalfUp
 
 type Rounding = { mode: RoundingMode; step: float }
 
@@ -196,6 +196,12 @@ type RulesData =
           indexById: Map<string, int>
           tables: RulesTables }
 
+/// The rows the simulator reads by name. A rules file without any of them is refused.
+module RowIds =
+    let realWageDifferential = "economic.realWageDifferential"
+    let medicalTrendDefault = "medicare.medicalTrendDefault"
+    let readByName = [ realWageDifferential; medicalTrendDefault ]
+
 let version (rules: RulesData) = rules.version
 let rows (rules: RulesData) = rules.rows
 let tables (rules: RulesData) = rules.tables
@@ -232,7 +238,8 @@ let create (version: string option) (rows: RulesRow list) (tables: RulesTables) 
           for KeyValue(_, s) in tables.states do
               yield s.rateRow
               yield s.standardDeductionMfjRow
-              yield s.standardDeductionSingleRow ]
+              yield s.standardDeductionSingleRow
+          yield! RowIds.readByName ]
     match repeated, referenced |> List.tryFind (fun r -> not (known.Contains r)) with
     | Some(rowId, _), _ -> Error(RulesRowIdRepeated rowId)
     | None, Some missing -> Error(RulesRowNotFound missing)

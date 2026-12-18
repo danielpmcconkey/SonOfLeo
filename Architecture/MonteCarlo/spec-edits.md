@@ -50,3 +50,15 @@ favourable reading pending Dan's ruling. Both remain flags (`flags.md` 1 and 2).
 | I-16's first clarification ("A replay's window runs from the candidate to the earlier of the end of history and the Horizon") | Replaced by edit 18 per AR-3. |
 | I-21's healthcare clause ("Healthcare in the Funded Ratio follows the age curve and Medicare entry …") | Dropped per AR-7: the spec's literal words are built and flagged (`flags.md`). |
 | I-25 (the bucket algorithm "if Hobson wants it in the spec") | Not a proposed wording, only an offer. REQ-MC-10.2, 10.3, 2.9 and 9.13 already fix each choice the algorithm makes; it stays in the design (§3.8). |
+
+## Rules data edits from the slice 1 rulings (2026-12-18)
+
+Written into `Specs/Data/MonteCarloRules.md` per the build lead's rulings R1–R3 on slice 1
+(`/tmp/mc/s1-rulings.md`). The rules version stays 2027.1: no value law set changes. The derived
+`rules-2027.1.json` carries the document's new SHA-256, and `check-montecarlo-data.sh` passes.
+
+| # | Where | The change (text added) | Reason | Ruling |
+|---|---|---|---|---|
+| 22 | Rules data §10.2, Threshold projection | "The MFJ top is not twice the single top: from 2028 it is projected from its own 750,000 by CPI, rounded to the nearest $1,000." | The section said MFJ = 2× single and that the top was CPI from 2028, without saying whether the MFJ top (750,000, not 2 × 500,000) follows the single top. Projecting its own lower figure is the less favourable reading (a lower threshold brings the surcharge sooner); flagged in `flags.md`. | R1 |
+| 23 | Rules data §8.4 | "Months of those twelve before the as-of date grow at the configured as-of inflation rate, as for every row (REQ-MC-4.3)." | The COLA states its own period (twelve months to September), so REQ-MC-4.3's general stand-in for months before the as-of date did not plainly reach it. | R2 |
+| 24 | Rules data Conventions | "**Rounding** where a row states none: a projected value is kept to the cent, except every Medicare premium (the Part B standard premium and the Part D base beneficiary premium), which goes to the nearest $0.10. The poverty guidelines go to the nearest $10 and the wage index to the cent, as their rows say. Rounding to the nearest step takes a half step up, as every tie a row here states does." | Several rows (the Medicare amounts, the IRMAA surcharges) state no rounding; the Part D base premium was rounded to the cent while the Part B premium went to $0.10 (REQ-MC-8.4 treats both as premiums). Ties: the rules data's stated ties (bend points, wage base) round up, so one half-up mode serves every nearest rounding (review CR-6). | R3 |

@@ -25,7 +25,6 @@ let private ``convert [RoundingInput] to [Rounding]`` (rowId: string) (input: Ro
     match input.mode with
     | "Down" -> Ok { mode = Down; step = input.``to`` }
     | "Nearest" -> Ok { mode = Nearest; step = input.``to`` }
-    | "NearestHalfUp" -> Ok { mode = NearestHalfUp; step = input.``to`` }
     | other -> fail (RulesRoundingModeUnknown(rowId, other))
 
 let private ``convert [ProjectionInput] to [ProjectionRule]`` (rowId: string) (p: ProjectionInput) : Result<ProjectionRule, IAppError> =
