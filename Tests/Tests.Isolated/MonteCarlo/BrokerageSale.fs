@@ -25,7 +25,7 @@ let ``REQ-MC-2.9 after a partial sale the holding's remaining cost basis per sha
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-2.9 a sale no larger than the oldest purchase takes its holding period from that purchase alone, though later purchases are short-term`` () =
+let ``REQ-MC-2.9 a sale no larger than the oldest purchase, when that purchase is held more than a year and later ones are not, is long-term in full`` () =
     Assert.Fail placeholder
 
 [<Fact>]

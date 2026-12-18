@@ -13,11 +13,15 @@ let private placeholder = "placeholder: not yet written"
 // =============================================================================
 
 [<Fact>]
-let ``REQ-MC-3.4 the primary Person works in the month before the Retirement Date's month and not in the Retirement Date's month`` () =
+let ``REQ-MC-3.4 a month is a working month exactly when its first day is before the Retirement Date: with a Retirement Date of the 1st that month is not worked, with any later day in the month it is`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.4 no base salary, deferral, match or other monthly contribution is paid in the Retirement Date's month or any month after it`` () =
+let ``REQ-MC-3.4 with a Retirement Date after the 1st of a month, that month's base salary, deferrals and match are paid in full and the next month's are not`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.4 no base salary, deferral, match or other monthly contribution is paid in any month that begins on or after the Retirement Date`` () =
     Assert.Fail placeholder
 
 // =============================================================================
@@ -40,6 +44,10 @@ let ``REQ-MC-3.5 a salary effective on January 1 is not raised in that same Janu
 let ``REQ-MC-3.5 the raise compounds: N Januaries after the effective date the annual amount is the configured amount times (1 + raise) to the power N`` () =
     Assert.Fail placeholder
 
+[<Fact>]
+let ``REQ-MC-3.5 before its effective date the base salary is the configured amount, with no raise applied backwards`` () =
+    Assert.Fail placeholder
+
 // =============================================================================
 // The employer plan
 // =============================================================================
@@ -49,7 +57,7 @@ let ``REQ-MC-3.6 a working month's pre-tax deferral is the pre-tax percentage of
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 a working month's Roth deferral is the Roth percentage of that month's base salary and is contributed as Roth money, not to the pre-tax balance`` () =
+let ``REQ-MC-3.6 a working month's Roth deferral is the Roth percentage of that month's base salary, contributed to the configured Roth employer plan, whose contribution basis rises by the same amount, and not to the pre-tax balance`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -61,7 +69,15 @@ let ``REQ-MC-3.6 a configured bonus deferral contributes its percentage of the b
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 the employer match in a month is the schedule's employer percentage for the deferral percentage, times that month's base salary`` () =
+let ``REQ-MC-3.6 the employer match in a month is the schedule's employer percentage for the combined pre-tax and Roth deferral percentage, times that month's base salary`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 a deferral percentage between two schedule points earns the employer percentage of the highest point at or below it`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 a bonus deferral earns no employer match`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -93,19 +109,23 @@ let ``REQ-MC-3.6 a bonus deferral larger than what remains of the year's limit d
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 in the as-of year, the months before the as-of date count against the limit as deferrals at the configured salary and percentages`` () =
+let ``REQ-MC-3.6 in the bonus month the month's salary deferrals count against the limit before the bonus deferral`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 a Person who turns 50 in December of the year has the age-50 catch-up in that whole year's limit, and one who turns 50 the next year does not`` () =
+let ``REQ-MC-3.6 REQ-MC-7.10 in the as-of year, the months before the as-of date count against the limit as deferrals at the configured salary and percentages`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 for a Person who turns 60 in the year, the 60-to-63 catch-up replaces the age-50 catch-up in the limit`` () =
+let ``REQ-MC-3.6 REQ-MC-6.5 a Person who turns 50 in December of the year has the age-50 catch-up in that whole year's limit, and one who turns 50 the next year does not`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 for a Person who turns 64 in the year, the limit carries the age-50 catch-up, not the 60-to-63 one`` () =
+let ``REQ-MC-3.6 REQ-MC-6.5 for a Person who turns 60 in the year, the 60-to-63 catch-up replaces the age-50 catch-up in the limit`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 REQ-MC-6.5 for a Person who turns 64 in the year, the limit carries the age-50 catch-up, not the 60-to-63 one`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -117,7 +137,11 @@ let ``REQ-MC-3.6 when the prior year's wages equal the Roth catch-up threshold, 
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.6 the annual employer contribution is the band's percentage of the year's base salary, paid in the configured month of the next year`` () =
+let ``REQ-MC-3.6 in the as-of year the Roth catch-up test's prior-year wages are the configured base salary in force for the prior year plus the bonus paid in it`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 the annual employer contribution is the band's percentage of the year's base salary, paid in the configured month of the next year and in no other month`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -133,11 +157,23 @@ let ``REQ-MC-3.6 years of service count from the configured service start date: 
     Assert.Fail placeholder
 
 [<Fact>]
+let ``REQ-MC-3.6 a band includes its lower bound and excludes its upper bound`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 age and years of service count completed whole years on January 1: a service start date of January 2 counts one year fewer than one of January 1`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of January 1 still pays the annual contribution for the year before, in that year's configured month after the Retirement Date`` () =
     Assert.Fail placeholder
 
 [<Fact>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 1 pays no annual contribution for that year`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 15 still pays that year's annual contribution in the next year's configured month`` () =
     Assert.Fail placeholder
 
 // =============================================================================
@@ -157,7 +193,11 @@ let ``REQ-MC-3.7 a dated lump contribution enters its account in its own month a
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.7 REQ-MC-3.4 a lump contribution dated in the Retirement Date's month is not contributed`` () =
+let ``REQ-MC-3.7 REQ-MC-3.4 a lump contribution dated in a month that begins on or after the Retirement Date is not contributed`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.7 REQ-MC-3.4 a lump contribution dated in the month before the Retirement Date's month is contributed`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -169,7 +209,11 @@ let ``REQ-MC-3.7 an HSA limit for family coverage uses the family limit, not the
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.7 an HSA holder who turns 55 in the year has the HSA catch-up in that year's limit, and one who turns 55 the next year does not`` () =
+let ``REQ-MC-3.7 an HSA limit for self-only coverage uses the self-only limit, not the family one`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.7 REQ-MC-6.5 an HSA holder who turns 55 in the year has the HSA catch-up in that year's limit, and one who turns 55 the next year does not`` () =
     Assert.Fail placeholder
 
 // =============================================================================
@@ -185,11 +229,11 @@ let ``REQ-MC-3.8 the bonus is paid in the configured month and in no other month
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.8 REQ-MC-3.4 no bonus is paid in a year whose bonus month is the Retirement Date's month`` () =
+let ``REQ-MC-3.8 REQ-MC-3.4 no bonus is paid in a year whose Retirement Date is the 1st of the bonus month`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.8 REQ-MC-3.4 a bonus is paid in the year when the Retirement Date's month is the month after the bonus month`` () =
+let ``REQ-MC-3.8 REQ-MC-3.4 a bonus is paid in the year when the Retirement Date is the 1st of the month after the bonus month`` () =
     Assert.Fail placeholder
 
 // =============================================================================
@@ -201,11 +245,19 @@ let ``REQ-MC-3.9 an outstanding grant vests at its as-of value times the growth 
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.9 a new grant of the configured value is made on the configured day of each year the primary Person works, and vests at that value times the stock index growth from grant to vesting`` () =
+let ``REQ-MC-3.9 a new grant of the configured value is made on the configured day of each year the primary Person works on that day`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.9 a new grant vests on the same day three years later when no vesting period is configured, and the configured number of years later when one is`` () =
+let ``REQ-MC-3.9 a new grant vests at its grant value times the stock total-return index growth from grant date to vesting date`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.9 with no vesting period configured, a new grant vests on its grant day three years later`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.9 a new grant vests on its grant day the configured number of years later`` () =
     Assert.Fail placeholder
 
 [<Fact>]
@@ -217,15 +269,19 @@ let ``REQ-MC-3.9 a grant vests all at once: its whole value is proceeds in its v
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.9 REQ-MC-3.4 no new grant is made in a year whose grant day falls in or after the Retirement Date's month`` () =
+let ``REQ-MC-3.9 REQ-MC-3.4 no new grant is made in a year whose grant day falls in a month that begins on or after the Retirement Date`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.9 a grant whose vesting month is the Retirement Date's month is forfeited and pays nothing`` () =
+let ``REQ-MC-3.9 a grant whose vesting month begins on the Retirement Date is forfeited and pays nothing`` () =
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.9 a grant whose vesting month is the month before the Retirement Date's month pays its full vesting value`` () =
+let ``REQ-MC-3.9 a grant whose vesting month begins before the Retirement Date pays its full vesting value`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.9 every grant outstanding at the Retirement Date whose vesting month begins on or after it is forfeited, including grants vesting years later`` () =
     Assert.Fail placeholder
 
 // =============================================================================
@@ -257,7 +313,15 @@ let ``REQ-MC-3.10 each year keeps back a fresh allowance: an allowance a year di
     Assert.Fail placeholder
 
 [<Fact>]
-let ``REQ-MC-3.10 with zero inflation every year keeps back exactly the configured allowance, and with positive inflation a later year keeps back the allowance grown by the Life's consumer prices`` () =
+let ``REQ-MC-3.10 each year keeps back the configured allowance grown by the Life's consumer prices from the as-of date to January 1 of that year`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.10 the as-of year's allowance is the configured allowance discounted from the as-of date back to January 1 at the as-of inflation rate`` () =
+    Assert.Fail placeholder
+
+[<Fact>]
+let ``REQ-MC-3.10 proceeds paid in the as-of year before the as-of date count against that year's allowance`` () =
     Assert.Fail placeholder
 
 // =============================================================================
