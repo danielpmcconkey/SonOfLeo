@@ -108,3 +108,54 @@ ever runs, it should be an error rather than a silent ratio.
 
 No household facts found: the birthdates, records and incomes are all invented. Nothing writes to
 SonOfLeo or reads it.
+
+## Disposition (fixer, 2026-12-18)
+
+- **s5-failures (138%): fixed.** `AcaCredit.forYear` withholds the credit at or below the lower
+  limit. The Medicaid-expansion flag is now read from the configured state's rules
+  (`StateRules.medicaidExpansion`, rules data §7.1): `forYear` takes the state's `StateRules`, not a
+  bool. REQ-MC-8.2 is edited to "At or below" (`spec-edits.md` Slice 5 a) and flagged as least
+  favourable (`flags.md` Slice 5 a).
+- **CR-1: fixed.** `Hsa.qualifiedCosts` returns `QualifiedCosts { outOfPocket; medicarePartsBAndD }`
+  (Medicare zeroed before the holder's 65th birthday). `qualifiedPayment` pays out-of-pocket first,
+  then Medicare premiums, then the unreimbursed total. It returns each part paid and
+  `outOfPocketUnpaid`, the amount the caller adds with `addPaidFromOtherMoney`. The placeholder
+  "Medicare premiums paid from other money do not raise the unreimbursed total" is written.
+  Out-of-pocket first is the less favourable order: paying premiums first would leave more
+  out-of-pocket to raise the total.
+- **CR-2: fixed as ruled.** `Medicare.firstMonth birthdate` is the month the Person attains 65 by
+  the rules data's rule (`SocialSecurity.attainsAge`, the day before the birthday).
+  `Medicare.isCovered` takes the birthdate. `Marketplace.isCovered` / `householdPremiumForMonth`
+  end marketplace coverage there; each Person is given as (birthdate, age on the month's first day).
+  REQ-MC-8.2 and 8.4 are edited (`spec-edits.md` Slice 5 b). The two placeholder names are
+  renamed (recorded in `s5-step9-concerns.md`). They are written rather than carried, because
+  their behaviour is now this slice's Src. The HSA keeps age on the month's first day.
+- **CR-3: kept, noted.** One poverty line per coverage year (the prior year's) serves both the
+  credit and the Medicaid line. This is noted in `AcaCredit.forYear`'s doc comment.
+  `aca.medicaidLine.underAge` is still unread; it is harmless, since only Persons under 65 are
+  on the marketplace.
+- **CR-4: fixed.** The income-to-poverty ratio, band edges, the cap and the lower limit are compared
+  rounded to 10⁻⁹. The rounded ratio also drives interpolation, so an exact edge gives the band's
+  initial percentage. New tests cover exactly 138% of the two-person line (quotient
+  1.3800000000000001) and exactly 133% of the one-person line (1.3299999999999998).
+- **CR-5: carried.** No slice-5 function builds the spouse's record. The test is now a placeholder
+  carried to slice 8 (`s5-carried.md`).
+- **CR-6: fixed.** `Medicare.premiumsForMonth` takes the household's Medicare income by tax year
+  and calls `lookbackYear` itself. The lookback test now checks that a 2027-only income puts
+  January 2029 in the second tier and leaves January 2028 and January 2030 with no surcharge.
+- **CR-7: fixed.** New tests: dual entitlement where own PIA is above half the worker's and the
+  early own benefit is below the reduced spousal benefit (own, 1,099, is paid; a max-only rule
+  would pay 1,283); a claiming age below 62; a tax household of 0; a tax household of 10.
+- **AR-1: fixed.** `RulesValue` and the public `lastSetValue` now live in `RulesProjection`.
+  `SocialSecurity.frozenValue` is gone (a private alias of `lastSetValue` stays). `AcaCredit`,
+  `Medicare`, `Hsa` and `EarningsRecord` no longer open `SocialSecurity`. `Medicare` calls
+  `SocialSecurity.attainsAge` for the rules data's attaining-an-age rule, a domain reason.
+- **AR-2: deferred to merge.** Slice 2 (`DeterministicMath`, not yet merged) moves `intPow` and
+  `twelfthRoot` out of `RulesProjection`. `Marketplace` keeps its copies, with a comment, until that
+  merge; at the merge `Marketplace.medicalGrowth` switches to `DeterministicMath`.
+- **AR-3: fixed.** `Medicare.eligibilityAge` (65) is the one source. `Marketplace` reaches it
+  through `Medicare.isCovered`, and `Hsa.qualifiedCosts` uses it. The additional-tax row is used
+  only for the additional tax. `Medicare.fs` now compiles before `Marketplace.fs`.
+- **AR-4: fixed.** The REQ id is gone from `EarningsRecord.fs`; the comment keeps the reason.
+- **AR-5: fixed.** `Marketplace.ageCurveRatio` returns `Error(RulesTableBandInvalid("ageCurve", ...))`
+  for an age the curve lacks. `premiumForMonth` and `householdPremiumForMonth` return `Result`.

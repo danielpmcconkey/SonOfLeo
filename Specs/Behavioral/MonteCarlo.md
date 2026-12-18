@@ -620,8 +620,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 ## 8. Healthcare
 
 - **REQ-MC-8.1** Before the Retirement Date, healthcare is the employer's and is not modelled.
-- **REQ-MC-8.2** From the Retirement Date until a Person reaches 65, that Person is covered on the
-  ACA marketplace. The household's premium is, for each covered Person, the configured age-21
+- **REQ-MC-8.2** From the Retirement Date until the month a Person's Medicare begins (REQ-MC-8.4),
+  that Person is covered on the ACA marketplace. The household's premium is, for each covered Person, the configured age-21
   benchmark premium for the household's rating area times the rules data's age-curve ratio for the
   Person's age, grown by the configured medical trend over the Life's consumer-price inflation
   (REQ-MC-4.2). (The premium varies by county, so it is the household's, not public law's.) The
@@ -629,9 +629,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   which includes non-taxable Social Security), the year's applicable percentages, and the poverty
   line the rules data applies to that coverage year (the prior year's), for the tax household the
   configuration gives by year (default: the two Persons). Above the rules data's income cap there
-  is no credit. Below the rules data's lower limit (in a Medicaid expansion state, Medicaid
-  eligibility) there is no credit either: Medicaid is not modelled, and the household pays the
-  full premium. (2026-12-17)
+  is no credit. At or below the rules data's lower limit (in a state the rules data records as a
+  Medicaid expansion state, Medicaid eligibility) there is no credit either: Medicaid is not
+  modelled, and the household pays the full premium. (2026-12-17; 2026-12-18)
   - *Why Medicaid is not modelled:* the household would not arrange its income to qualify. (Dan,
     2026-12-17: "I wouldn't be trying to seek out the 138% poverty line just to save a few bucks
     on health care.")
@@ -640,7 +640,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   year's actual income, and the difference from the estimate is paid or refunded in the
   December true-up (REQ-MC-7.9) — as current law has it, with no cap on repaying an excess.
   (2026-12-17)
-- **REQ-MC-8.4** From 65, a Person is on Medicare: Part B and Part D premiums from the rules data,
+- **REQ-MC-8.4** From the month a Person attains 65 by the rules data's rule (the day before the
+  65th birthday: for a Person born on the 1st, the month before the birthday month; otherwise the
+  birthday month), a Person is on Medicare (2026-12-18): Part B and Part D premiums from the rules data,
   each with the income-related surcharge for the tier of the household's Medicare income (modified
   adjusted gross income as the rules data defines it for the surcharge) from two years earlier,
   plus configured supplemental coverage per Person, in today's dollars. For a year wholly before

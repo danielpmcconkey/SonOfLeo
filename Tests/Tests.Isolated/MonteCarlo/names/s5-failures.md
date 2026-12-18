@@ -12,3 +12,6 @@
   `ratio < lowerLimit`, and should use `<=`. REQ-MC-8.2 still says "Below the rules data's lower
   limit". The ruling has the fixer change that to "at or below". Until then the spec's text and
   the Src agree, and the rules data and the ruling disagree with both.
+
+**Fixed (2026-12-18).** `AcaCredit.forYear` gives no credit at or below the lower limit, and REQ-MC-8.2
+now says "At or below" (`spec-edits.md` Slice 5 a; flagged in `flags.md`). The test passes.

@@ -1,11 +1,12 @@
 module Business.FinancialServices.MonteCarlo.Marketplace
 
+open NodaTime
 open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.RulesData
 
-let medicareAge = 65
-
+// intPow and twelfthRoot repeat RulesProjection's until slice 2's DeterministicMath merges; then both use that.
 let private intPow (x: float) (n: int) : float =
     let mutable result = 1.0
     let mutable b = x
@@ -38,35 +39,48 @@ let medicalGrowth (cpiGrowth: float) (trend: float) (months: int) : float<usd/us
     let trendGrowth = if months >= 0 then whole * part else 1.0 / (whole * part)
     cpiGrowth * trendGrowth * 1.0<usd/usdToday>
 
-let ageCurveRatio (curve: AgeCurve) (age: int) : float =
+/// The age curve's ratio for an age; an age the curve does not list fails.
+let ageCurveRatio (curve: AgeCurve) (age: int) : Result<float, MonteCarloError> =
     if age >= curve.openFrom then
-        curve.openRatio
+        Ok curve.openRatio
     else
         match curve.ratios |> Map.tryFind age with
-        | Some ratio -> ratio
-        | None -> curve.ratios |> Map.toList |> List.head |> snd
+        | Some ratio -> Ok ratio
+        | None -> Error(RulesTableBandInvalid("ageCurve", $"no ratio for age {age}"))
 
-/// A Person is on the marketplace from the Retirement Date until 65 (their age on the month's first day).
-let isCovered (retirementDate: Month.Month) (month: Month.Month) (age: int) : bool =
-    Month.index month >= Month.index retirementDate && age < medicareAge
+/// A Person is on the marketplace from the Retirement Date's month until the month before Medicare begins.
+let isCovered (retirementDate: Month.Month) (month: Month.Month) (birthdate: LocalDate) : bool =
+    Month.index month >= Month.index retirementDate && not (Medicare.isCovered birthdate month)
 
 /// One covered Person's benchmark premium for the month: the configured age-21 premium times the age-curve ratio
 /// for their age, grown by the medical trend over the Life's inflation.
-let premiumForMonth (curve: AgeCurve) (benchmarkAge21: float<usdToday>) (growth: float<usd/usdToday>) (age: int) : float<usd> =
-    benchmarkAge21 * ageCurveRatio curve age * growth
+let premiumForMonth
+    (curve: AgeCurve)
+    (benchmarkAge21: float<usdToday>)
+    (growth: float<usd/usdToday>)
+    (age: int)
+    : Result<float<usd>, MonteCarloError> =
+    ageCurveRatio curve age |> Result.map (fun ratio -> benchmarkAge21 * ratio * growth)
 
-/// The household's benchmark premium for the month, over the Persons covered in it.
+/// The household's benchmark premium for the month, over the Persons covered in it. Each Person is given by
+/// birthdate (which decides coverage) and age on the month's first day (which rates the premium).
 let householdPremiumForMonth
     (curve: AgeCurve)
     (benchmarkAge21: float<usdToday>)
     (growth: float<usd/usdToday>)
     (retirementDate: Month.Month)
     (month: Month.Month)
-    (ages: int list)
-    : float<usd> =
-    ages
-    |> List.filter (isCovered retirementDate month)
-    |> List.sumBy (premiumForMonth curve benchmarkAge21 growth)
+    (persons: (LocalDate * int) list)
+    : Result<float<usd>, MonteCarloError> =
+    let rec sum (total: float<usd>) (rest: (LocalDate * int) list) =
+        match rest with
+        | [] -> Ok total
+        | (birthdate, _) :: tail when not (isCovered retirementDate month birthdate) -> sum total tail
+        | (_, age) :: tail ->
+            match premiumForMonth curve benchmarkAge21 growth age with
+            | Ok premium -> sum (total + premium) tail
+            | Error e -> Error e
+    sum 0.0<usd> persons
 
 /// The month's marketplace outflow: the premium less an equal share, over the plan's months, of the credit the
 /// year's plan estimated.

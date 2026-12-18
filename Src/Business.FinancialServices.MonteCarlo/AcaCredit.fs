@@ -1,11 +1,11 @@
 module Business.FinancialServices.MonteCarlo.AcaCredit
 
+open System
 open App.Utility.Result
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.RulesData
-open Business.FinancialServices.MonteCarlo.SocialSecurity
 
 type CreditForYear =
     { povertyLine: float<usd>
@@ -26,7 +26,7 @@ let householdIncome (agi: float<usd>) (taxExemptInterest: float<usd>) (nonTaxabl
 
 /// The poverty line the coverage year uses: the guideline of the year the rules data's lag gives (the prior year's),
 /// for the tax household's size.
-let povertyLine (rules: RulesData) (valueOf: RulesValue) (coverageYear: int) (householdSize: int) : Result<float<usd>, MonteCarloError> =
+let povertyLine (rules: RulesData) (valueOf: RulesProjection.RulesValue) (coverageYear: int) (householdSize: int) : Result<float<usd>, MonteCarloError> =
     let year = coverageYear - (RulesData.tables rules).aca.povertyGuidelineLagYears
     if householdSize < 1 then
         Error(AcaTaxHouseholdSizeNotPositive(coverageYear, householdSize))
@@ -39,24 +39,30 @@ let povertyLine (rules: RulesData) (valueOf: RulesValue) (coverageYear: int) (ho
             return (largest + additional * float (householdSize - Rows.largestListedSize)) * 1.0<usd>
         }
 
+// Ratios and limits are compared rounded to 10⁻⁹, so income that is exactly an edge times the poverty line lands on
+// the edge whatever the float quotient's last bit.
+let private edge (x: float) : float = Math.Round(x, 9, MidpointRounding.AwayFromZero)
+
 /// The required contribution's share of income at an income-to-poverty ratio; None outside the bands (no credit).
 let applicablePercentage (bands: ApplicableBand list) (incomeToPoverty: float) : float option =
-    let r = incomeToPoverty
+    let r = edge incomeToPoverty
     bands
-    |> List.tryFind (fun b -> (b.fromRatioToPoverty |> Option.forall (fun f -> r >= f)) && r < b.toRatioToPoverty)
-    |> Option.orElse (bands |> List.tryFind (fun b -> r = b.toRatioToPoverty))
+    |> List.tryFind (fun b -> (b.fromRatioToPoverty |> Option.forall (fun f -> r >= edge f)) && r < edge b.toRatioToPoverty)
+    |> Option.orElse (bands |> List.tryFind (fun b -> r = edge b.toRatioToPoverty))
     |> Option.map (fun b ->
         match b.fromRatioToPoverty with
         | Some f when b.toRatioToPoverty > f -> b.initial + (b.final - b.initial) * (r - f) / (b.toRatioToPoverty - f)
         | _ -> b.initial)
 
 /// The year's premium tax credit: for each coverage month, the household's benchmark premium less a twelfth of the
-/// applicable percentage of household income, never below zero. None above the income cap, and none below the
-/// lower limit (the Medicaid line in an expansion state, else the eligibility minimum): Medicaid is not modelled.
+/// applicable percentage of household income, never below zero. None above the income cap, and none at or below the
+/// lower limit (the Medicaid line where the configured state's rules data says it expanded Medicaid, else the
+/// eligibility minimum): Medicaid is not modelled. Both the credit and the Medicaid line measure income against the
+/// one poverty line of the coverage year (the prior year's guideline), though Medicaid itself uses the current one.
 let forYear
     (rules: RulesData)
-    (valueOf: RulesValue)
-    (medicaidExpansion: bool)
+    (valueOf: RulesProjection.RulesValue)
+    (state: StateRules)
     (householdSize: int)
     (year: int)
     (income: float<usd>)
@@ -65,10 +71,12 @@ let forYear
     result {
         let! poverty = povertyLine rules valueOf year householdSize
         let! bands = RulesProjection.applicablePercentageBands rules year
-        let! lowerLimit = frozenValue (if medicaidExpansion then Rows.medicaidLine else Rows.eligibleMinimum) rules
+        let! lowerLimit =
+            RulesProjection.lastSetValue (if state.medicaidExpansion then Rows.medicaidLine else Rows.eligibleMinimum) rules
         let cap = (RulesData.tables rules).applicablePercentage.noCreditAboveRatioToPoverty
         let ratio = income / poverty
-        let percentage = if ratio > cap || ratio < lowerLimit then None else applicablePercentage bands ratio
+        let percentage =
+            if edge ratio > edge cap || edge ratio <= edge lowerLimit then None else applicablePercentage bands ratio
         let credit =
             match percentage with
             | None -> 0.0<usd>

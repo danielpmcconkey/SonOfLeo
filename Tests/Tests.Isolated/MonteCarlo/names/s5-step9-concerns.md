@@ -75,3 +75,22 @@ one stays a placeholder until the slice named has merged.
   100%). No requirement says where it comes from. The tests pass true (North Carolina expanded).
   The configuration or the state's rules row should supply it. This is worth a line in the spec
   or the rules data.
+
+## Fixer rulings (2026-12-18)
+
+- **Renamed (review CR-2).** Medicare, and so the end of marketplace coverage, begins in the month
+  the Person attains 65 by the rules data's rule (the day before the birthday). REQ-MC-8.2 and 8.4
+  now say so (`spec-edits.md` Slice 5 b):
+  - `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on the marketplace that month and on Medicare from the next`
+    → `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on Medicare from that month, with no marketplace premium, and on the marketplace the month before`
+  - `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from that month, with no marketplace premium`
+    → `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from the month before, with no marketplace premium that month`
+  The ruling said to carry them. But the fix puts the start month in this slice's Src
+  (`Medicare.firstMonth` from the birthdate, used by `Marketplace.isCovered`), and fix-general says
+  never to skip a test whose behaviour the slice built. So both are written here, not carried.
+  The HSA's "from the 65th birthday" keeps the age on the month's first day.
+- **Written (review CR-1).** `REQ-MC-8.7 Medicare premiums paid from other money do not raise the
+  unreimbursed total`: the HSA now gets out-of-pocket and Medicare premiums as separate inputs.
+- **Carried.** The other 15 step-9 placeholders and the CR-5 spouse-record test (`s5-carried.md`).
+- The Medicaid-expansion flag noted above now comes from the configured state's rules data
+  (`StateRules.medicaidExpansion`, rules data §7.1). `AcaCredit.forYear` takes the state's rules.

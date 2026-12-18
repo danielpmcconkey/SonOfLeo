@@ -1,11 +1,11 @@
 module Business.FinancialServices.MonteCarlo.Medicare
 
+open NodaTime
 open App.Utility.Result
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.RulesData
-open Business.FinancialServices.MonteCarlo.SocialSecurity
 
 // One Person's Medicare costs for a month.
 type MonthlyPremiums =
@@ -18,7 +18,15 @@ type MonthlyPremiums =
 let partBPremiumRow = "medicare.partB.premium"
 let partDBasePremiumRow = "medicare.partD.basePremium"
 
-let isCovered (age: int) : bool = age >= Marketplace.medicareAge
+/// The age Medicare begins, which ends marketplace coverage. The HSA's Medicare premiums use it too.
+let eligibilityAge = 65
+
+/// The first month on Medicare: the month the Person attains 65 by the rules data's rule (the day before the
+/// birthday). Born on the 1st, that is the month before the birthday month; otherwise the birthday month.
+let firstMonth (birthdate: LocalDate) : Month.Month =
+    birthdate |> SocialSecurity.attainsAge eligibilityAge 0 |> Month.ofDate
+
+let isCovered (birthdate: LocalDate) (month: Month.Month) : bool = Month.index month >= Month.index (firstMonth birthdate)
 
 /// Medicare income for the surcharge: AGI plus tax-exempt interest. Non-taxable Social Security is not added.
 let householdIncome (agi: float<usd>) (taxExemptInterest: float<usd>) : float<usd> = agi + taxExemptInterest
@@ -38,7 +46,7 @@ let incomeOfTaxYear
 
 /// The surcharge tier (0 for none) for joint filers' Medicare income against the premium year's thresholds. Income
 /// at a threshold stays in the lower tier, except where the rules data puts it in the tier (the top one).
-let tier (rules: RulesData) (valueOf: RulesValue) (premiumYear: int) (income: float<usd>) : Result<int, MonteCarloError> =
+let tier (rules: RulesData) (valueOf: RulesProjection.RulesValue) (premiumYear: int) (income: float<usd>) : Result<int, MonteCarloError> =
     let tiers = (RulesData.tables rules).irmaa.tiers
     let rec go (reached: int) (index: int) (rest: IrmaaTier list) =
         match rest with
@@ -52,14 +60,14 @@ let tier (rules: RulesData) (valueOf: RulesValue) (premiumYear: int) (income: fl
     go 0 1 tiers
 
 /// One Person's Medicare costs for a month from 65: the year's Part B and Part D premiums from the rules data (each
-/// rounded to $0.10 there), the surcharges for the tier of the household's Medicare income from two years earlier,
-/// and the configured supplemental coverage grown by the medical trend over the Life's inflation.
+/// rounded to $0.10 there), the surcharges for the tier of the household's Medicare income (by tax year) from two
+/// years earlier, and the configured supplemental coverage grown by the medical trend over the Life's inflation.
 let premiumsForMonth
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (supplementalToday: float<usdToday>)
     (growth: float<usd/usdToday>)
-    (lookbackIncome: float<usd>)
+    (medicareIncomeOf: int -> float<usd>)
     (month: Month.Month)
     : Result<MonthlyPremiums, MonteCarloError> =
     let year = Month.year month
@@ -67,7 +75,7 @@ let premiumsForMonth
     result {
         let! partB = valueOf year partBPremiumRow
         let! partD = valueOf year partDBasePremiumRow
-        let! reached = tier rules valueOf year lookbackIncome
+        let! reached = tier rules valueOf year (medicareIncomeOf (lookbackYear rules year))
         let! surchargeB, surchargeD =
             match (RulesData.tables rules).irmaa.tiers |> List.tryItem (reached - 1) with
             | None -> Ok(0.0, 0.0)

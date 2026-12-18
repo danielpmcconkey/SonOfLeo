@@ -4,7 +4,6 @@ open App.Utility.Result
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
-open Business.FinancialServices.MonteCarlo.SocialSecurity
 
 type FutureEarningsLevel =
     | WageBase
@@ -27,7 +26,7 @@ let configuredLevel (level: FutureEarningsLevel) (wageGrowth: float<usd/usdToday
     | TodayAmount amount -> min (amount * wageGrowth) wageBase
 
 /// The Retirement Date year's earnings: that year's wages before the Retirement Date as income tax counts them
-/// (REQ-MC-7.10, which leaves out pre-tax deferrals), capped at the wage base.
+/// (so without pre-tax deferrals), capped at the wage base.
 let retirementYearEarnings (wages: float<usd>) (wageBase: float<usd>) : float<usd> = max 0.0<usd> (min wages wageBase)
 
 /// The primary Person's whole record for a Retirement Date: the configured years before the as-of year, the
@@ -35,7 +34,7 @@ let retirementYearEarnings (wages: float<usd>) (wageBase: float<usd>) : float<us
 /// wage base, and nothing after. wageGrowth gives the Life's wage index growth from the as-of date to January 1 of a
 /// year.
 let primaryRecord
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (level: FutureEarningsLevel)
     (wageGrowth: int -> float<usd/usdToday>)
     (asOfYear: int)

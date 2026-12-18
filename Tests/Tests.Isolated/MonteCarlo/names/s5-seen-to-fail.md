@@ -560,3 +560,401 @@ perturbation (`s5-failures.md`). Its perturbations still changed the failure it 
   - `Assert.Equal() Failure: Collections differ`
   - `Expected: ["X1000.00", "1500.00", "0.00", "0.00"]`
   - `Actual:   ["1000.00", "1500.00", "0.00", "0.00"]`
+
+## Fixer (2026-12-18): tests changed or added by the slice 5 fix
+
+Every test in `Healthcare.fs` that is not carried, and the two new tests in `SocialSecurity.fs`, was
+perturbed again after the fix (helpers and signatures changed under all of them). The same scheme as
+above: round k perturbs each test's k-th assertion alone (a string expected prefixed with `X`, a
+number prefixed with `1`, `None` made `Some 0.5`, `false` made `true`), rebuild, run, read, revert.
+Every perturbed test failed.
+
+### Healthcare.fs
+
+- `REQ-MC-8.2 ACA income above 400 percent of the poverty line receives no credit` (assertion 1)
+  - perturbation: `None -> Some 0.5`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(0.5)`
+  - `Actual:   null`
+- `REQ-MC-8.2 ACA income above 400 percent of the poverty line receives no credit` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income below 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income below 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 2)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1500.00"`
+- `REQ-MC-8.2 ACA income includes non-taxable Social Security, so adding non-taxable benefits at unchanged taxable income lowers the credit` (assertion 1)
+  - perturbation: `"50000.00" -> "X50000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X50000.00", "58000.00"]`
+  - `Actual:   ["50000.00", "58000.00"]`
+- `REQ-MC-8.2 ACA income includes non-taxable Social Security, so adding non-taxable benefits at unchanged taxable income lowers the credit` (assertion 2)
+  - perturbation: `"14026.19" -> "X14026.19"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X14026.19", "12651.07"]`
+  - `Actual:   ["14026.19", "12651.07"]`
+- `REQ-MC-8.2 ACA income of exactly 133 percent of the poverty line takes the 133-150 band's initial percentage, though its float quotient lands just below 1.33` (assertion 1)
+  - perturbation: `0.0323 -> 10.0323`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(10.0323)`
+  - `Actual:   Some(0.0323)`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 2)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1500.00"`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the two-person poverty line receives no credit, though its float quotient lands just above 1.38` (assertion 1)
+  - perturbation: `None -> Some 0.5`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(0.5)`
+  - `Actual:   null`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the two-person poverty line receives no credit, though its float quotient lands just above 1.38` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income of exactly 400 percent of the poverty line receives a credit at the 300-400 band's percentage` (assertion 1)
+  - perturbation: `0.1022 -> 10.1022`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(10.1022)`
+  - `Actual:   Some(0.1022)`
+- `REQ-MC-8.2 ACA income of exactly 400 percent of the poverty line receives a credit at the 300-400 band's percentage` (assertion 2)
+  - perturbation: `"4509.60" -> "X4509.60"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X4509.60"`
+- `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on Medicare from that month, with no marketplace premium, and on the marketplace the month before` (assertion 1)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on Medicare from that month, with no marketplace premium, and on the marketplace the month before` (assertion 2)
+  - perturbation: `false -> true`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [True, True]`
+  - `Actual:   [False, True]`
+- `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from the month before, with no marketplace premium that month` (assertion 1)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from the month before, with no marketplace premium that month` (assertion 2)
+  - perturbation: `false -> true`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [True, True]`
+  - `Actual:   [False, True]`
+- `REQ-MC-8.2 a Person under 65 is charged the configured age-21 benchmark premium times the age-curve ratio for their age` (assertion 1)
+  - perturbation: `"893.00" -> "X893.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.2 a tax household larger than eight uses the eight-person poverty line plus the additional-person amount for each further person` (assertion 1)
+  - perturbation: `"67080.00" -> "X67080.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X67080.00"`
+- `REQ-MC-8.2 a tax household of no people fails, naming the year and the size` (assertion 1)
+  - perturbation: `2027 -> 12027`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (12027, 0)`
+  - `Actual:   Tuple (2027, 0)`
+- `REQ-MC-8.2 marketplace premium is first charged in the Retirement Date's month and not in the month before` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 1)
+  - perturbation: `1.2012275 -> 11.2012275`
+  - `Assert.Equal() Failure: Values are not within 10 decimal places`
+  - `Expected: 11.2012275 (rounded from 11.2012275)`
+  - `Actual:   1.2012274999999999 (rounded from 1.2012274999999999)`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 2)
+  - perturbation: `1.17507915 -> 11.17507915`
+  - `Assert.Equal() Failure: Values are not within 8 decimal places`
+  - `Expected: 11.17507915 (rounded from 11.17507915)`
+  - `Actual:   1.17507915 (rounded from 1.1750791510574929)`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 3)
+  - perturbation: `"1630.07" -> "X1630.07"`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]`
+  - `Actual:   Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]`
+- `REQ-MC-8.2 the credit for a coverage year measures income against the previous year's poverty line` (assertion 1)
+  - perturbation: `"21640.00" -> "X21640.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X21640.00", "21150.00", "21640.00"]`
+  - `Actual:   ["21640.00", "21150.00", "21640.00"]`
+- `REQ-MC-8.2 the credit is zero when the applicable percentage of ACA income exceeds the benchmark premium` (assertion 1)
+  - perturbation: `0.1022 -> 10.1022`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(10.1022)`
+  - `Actual:   Some(0.1022)`
+- `REQ-MC-8.2 the credit is zero when the applicable percentage of ACA income exceeds the benchmark premium` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 the household's premium sums the age-rated premium of each Person under 65 and nothing for a Person on Medicare` (assertion 1)
+  - perturbation: `"2833.00" -> "X2833.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.2 the premium tax credit is the household's benchmark premium less the applicable percentage of ACA income` (assertion 1)
+  - perturbation: `"12293.61" -> "X12293.61"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X12293.61"`
+- `REQ-MC-8.2 within a poverty-line band the applicable percentage rises linearly from the band's initial to its final percentage` (assertion 1)
+  - perturbation: `"0.055400" -> "X0.055400"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.055400", "0.077200", "0.047960"]`
+  - `Actual:   ["0.055400", "0.077200", "0.047960"]`
+- `REQ-MC-8.3 actual income above the income cap makes the December true-up repay the entire estimated credit, uncapped` (assertion 1)
+  - perturbation: `"9000.00" -> "X9000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X9000.00"`
+- `REQ-MC-8.3 each month's marketplace outflow is the month's premium less one twelfth of the credit the year's plan estimated` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1000.00"`
+- `REQ-MC-8.3 when actual income gives a larger credit than the estimate the December true-up refunds the difference` (assertion 1)
+  - perturbation: `"-1200.00" -> "X-1200.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X-1200.00"`
+- `REQ-MC-8.3 when actual income gives a smaller credit than the estimate the December true-up charges the whole difference` (assertion 1)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2000.00"`
+- `REQ-MC-8.4 Medicare income exactly at a tier's upper threshold is charged that tier's surcharge, not the next tier's` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 Medicare income exactly at a tier's upper threshold is charged that tier's surcharge, not the next tier's` (assertion 2)
+  - perturbation: `"83.70" -> "X83.70"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X83.70", "15.40"]`
+  - `Actual:   ["83.70", "15.40"]`
+- `REQ-MC-8.4 a Part B or Part D premium or surcharge after 2027 is the 2027 value grown by the Life's inflation compounded with the configured medical trend` (assertion 1)
+  - perturbation: `"225.50" -> "X225.50"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X225.50", "44.50", "225.50", "42.75", "0.00"]`
+  - `Actual:   ["225.50", "44.50", "225.50", "42.75", "0.00"]`
+- `REQ-MC-8.4 a Person on Medicare whose household Medicare income two years earlier is in the lowest tier pays the Part B standard and Part D base premiums with no surcharge` (assertion 1)
+  - perturbation: `"209.40" -> "X209.40"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X209.40", "41.33", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["209.40", "41.33", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.4 each Person on Medicare adds the configured supplemental coverage grown from today's dollars by inflation compounded with the medical trend` (assertion 1)
+  - perturbation: `"360.37" -> "X360.37"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X360.37"`
+- `REQ-MC-8.4 for a lookback year wholly before the Retirement Date's year Medicare income is the configured base salary plus that year's bonus` (assertion 1)
+  - perturbation: `"170000.00" -> "X170000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X170000.00", "170000.00", "400000.00"]`
+  - `Actual:   ["170000.00", "170000.00", "400000.00"]`
+- `REQ-MC-8.4 household Medicare income two years earlier in a surcharge tier adds that tier's Part B and Part D surcharges` (assertion 1)
+  - perturbation: `"209.40" -> "X209.40"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X209.40", "41.33", "209.40", "39.70", "0.00"]`
+  - `Actual:   ["209.40", "41.33", "209.40", "39.70", "0.00"]`
+- `REQ-MC-8.4 non-taxable Social Security does not count toward the surcharge tier's income` (assertion 1)
+  - perturbation: `"220000.00" -> "X220000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X220000.00"`
+- `REQ-MC-8.4 non-taxable Social Security does not count toward the surcharge tier's income` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 projected Part B and Part D premiums are rounded to the nearest $0.10` (assertion 1)
+  - perturbation: `"242.80" -> "X242.80"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X242.80", "47.90"]`
+  - `Actual:   ["242.80", "47.90"]`
+- `REQ-MC-8.4 the surcharge tier compares the two Persons' combined Medicare income with the rules data's joint thresholds, so income placing one Person alone in a surcharge tier but the couple below the joint threshold incurs no surcharge` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 the surcharge tier follows Medicare income from two years earlier, not the current or previous year's` (assertion 1)
+  - perturbation: `2027 -> 12027`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [12027, 2028]`
+  - `Actual:   [2027, 2028]`
+- `REQ-MC-8.4 the surcharge tier follows Medicare income from two years earlier, not the current or previous year's` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `REQ-MC-8.5 each month from the Retirement Date charges each Person one twelfth of the configured yearly out-of-pocket amount grown from today's dollars by inflation compounded with the medical trend` (assertion 1)
+  - perturbation: `"586.07" -> "X586.07"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X586.07"`
+- `REQ-MC-8.7 Medicare premiums paid from other money do not raise the unreimbursed total` (assertion 1)
+  - perturbation: `"5300.00" -> "X5300.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X5300.00", "5000.00"]`
+  - `Actual:   ["5300.00", "5000.00"]`
+- `REQ-MC-8.7 a non-qualified HSA withdrawal from 65 is ordinary income with no additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "3000.00", "0.00", "0.00"]`
+  - `Actual:   ["0.00", "3000.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 a non-qualified HSA withdrawal from 65 is ordinary income with no additional tax` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "3000.00", "3000.00", "0.00"]`
+  - `Actual:   ["0.00", "3000.00", "3000.00", "0.00"]`
+- `REQ-MC-8.7 an HSA reimbursement lowers the unreimbursed total, so a later withdrawal is tax-free only up to the remainder` (assertion 1)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2000.00"`
+- `REQ-MC-8.7 an HSA reimbursement lowers the unreimbursed total, so a later withdrawal is tax-free only up to the remainder` (assertion 2)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2000.00", "0.00"]`
+  - `Actual:   ["2000.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying marketplace premiums before 65 is ordinary income plus the 20 percent additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "1200.00", "1200.00", "0.00"]`
+  - `Actual:   ["0.00", "1200.00", "1200.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying marketplace premiums from 65 is ordinary income with no additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "1200.00", "0.00", "0.00"]`
+  - `Actual:   ["0.00", "1200.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying out-of-pocket costs in the month they arrive is tax-free before 65` (assertion 1)
+  - perturbation: `"800.00" -> "X800.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X800.00", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["800.00", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying out-of-pocket costs in the month they arrive is tax-free from 65` (assertion 1)
+  - perturbation: `"800.00" -> "X800.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X800.00", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["800.00", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums before 65 is ordinary income plus the additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "250.00", "250.00", "0.00"]`
+  - `Actual:   ["0.00", "250.00", "250.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums from 65 is ordinary income with no additional tax, though Part B and D premiums the same month are tax-free` (assertion 1)
+  - perturbation: `"349.83" -> "X349.83"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X349.83", "250.00", "0.00", "0.00"]`
+  - `Actual:   ["349.83", "250.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying the spouse's Medicare premiums before the holder reaches 65 is ordinary income plus the additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "349.83", "349.83", "0.00"]`
+  - `Actual:   ["0.00", "349.83", "349.83", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal within the configured unreimbursed qualified expenses is tax-free whatever it pays` (assertion 1)
+  - perturbation: `"3000.00" -> "X3000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X3000.00", "0.00", "0.00", "2000.00"]`
+  - `Actual:   ["3000.00", "0.00", "0.00", "2000.00"]`
+- `REQ-MC-8.7 from the holder's 65th birthday an HSA withdrawal paying the household's Part B and Part D premiums with surcharges is tax-free` (assertion 1)
+  - perturbation: `"699.66" -> "X699.66"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X699.66", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["699.66", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 qualified out-of-pocket costs paid from other money raise the unreimbursed total by their amount` (assertion 1)
+  - perturbation: `"5700.00" -> "X5700.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X5700.00"`
+- `REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income plus the additional tax before 65` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1000.00", "1500.00", "1500.00", "0.00"]`
+  - `Actual:   ["1000.00", "1500.00", "1500.00", "0.00"]`
+- `REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income with no additional tax from 65` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1000.00", "1500.00", "0.00", "0.00"]`
+  - `Actual:   ["1000.00", "1500.00", "0.00", "0.00"]`
+
+### SocialSecurity.fs
+
+- `REQ-MC-3.20 a claiming age below the rules data's eligibility age fails, naming the claiming age and the eligibility age` (assertion 1)
+  - perturbation: `61 -> 161`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (161, 11, 62)`
+  - `Actual:   Tuple (61, 11, 62)`
+- `REQ-MC-7.2 a Person entitled to both whose own primary insurance amount exceeds half the worker's but whose early own benefit is below the reduced spousal benefit receives own` (assertion 1)
+  - perturbation: `"1571.10" -> "X1571.10"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1571.10"`
+- `REQ-MC-7.2 a Person entitled to both whose own primary insurance amount exceeds half the worker's but whose early own benefit is below the reduced spousal benefit receives own` (assertion 2)
+  - perturbation: `1099.0 -> 11099.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 11099`
+  - `Actual:   1099`
+
+### Failing for the reason named (Src perturbed)
+
+Each Src fix was undone in turn (all five together, each reaching different tests), the tests run, and
+the Src restored:
+
+- ratio rounding to 10⁻⁹ removed (CR-4); Medicare's first month taken as the month the Person is 65
+  on its first day (CR-2); the HSA's unpaid figure counting Medicare premiums too (CR-1); the surcharge
+  tier taking the premium year's income (CR-6); the dual-entitlement rule as `max own spousal` (CR-7).
+
+Failed, as expected:
+
+- `SocialSecurity.REQ-MC-7.2 a Person entitled to both whose own primary insurance amount exceeds half the worker's but whose early own benefit is below the reduced spousal benefit receives own`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1099`
+  - `Actual:   1283`
+- `Healthcare.REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 15th is on Medicare from that month, with no marketplace premium, and on the marketplace the month before`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `Healthcare.REQ-MC-8.4 the surcharge tier follows Medicare income from two years earlier, not the current or previous year's`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `Healthcare.REQ-MC-8.7 Medicare premiums paid from other money do not raise the unreimbursed total`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["5300.00", "5000.00"]`
+  - `Actual:   ["5649.83", "5249.83"]`
+- `Healthcare.REQ-MC-8.2 ACA income of exactly 138 percent of the two-person poverty line receives no credit, though its float quotient lands just above 1.38`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: null`
+  - `Actual:   Some(0.035447058823529415)`
+- `Healthcare.REQ-MC-8.2 REQ-MC-8.4 REQ-MC-6.5 a Person turning 65 on the 1st is on Medicare from the month before, with no marketplace premium that month`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+  - `Actual:   [Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError], Microsoft.FSharp.Core.FSharpResult`2[System.String,Business.FinancialServices.MonteCarlo.MonteCarloError+MonteCarloError]]`
+- `SocialSecurity.REQ-MC-7.2 a Person entitled to both who claims own early receives own plus the reduced excess, which is below the larger of own and spousal`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [918, 962]`
+  - `Actual:   [918, 1283]`
+- `Healthcare.REQ-MC-8.2 ACA income of exactly 133 percent of the poverty line takes the 133-150 band's initial percentage, though its float quotient lands just below 1.33`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(0.0323)`
+  - `Actual:   Some(0.0215)`

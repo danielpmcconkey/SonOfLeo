@@ -7,9 +7,6 @@ open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.RulesData
 
-// A rules row's value for a year on the Life's path: RulesProjection.valueOf settings rules path.
-type RulesValue = int -> string -> Result<float, MonteCarloError>
-
 type ClaimingAge = { years: int; months: int }
 
 // Everything about one Person's own benefit that is fixed once the earnings record is.
@@ -44,11 +41,7 @@ module private Rows =
     let spousalFirstMonths = "socialSecurity.spousalReduction.firstMonths"
     let spousalFurtherMonthsRate = "socialSecurity.spousalReduction.furtherMonthsRate"
 
-/// A frozen parameter row's value: its last set value.
-let frozenValue (rowId: string) (rules: RulesData) : Result<float, MonteCarloError> =
-    rules
-    |> RulesData.row rowId
-    |> Result.map (fun r -> r |> RulesRow.setValue (RulesRow.lastYear r) |> Option.defaultValue 0.0)
+let private frozenValue = RulesProjection.lastSetValue
 
 let private usd (x: float) : float<usd> = x * 1.0<usd>
 
@@ -104,7 +97,7 @@ let firstBenefitMonth (rules: RulesData) (claimingAge: ClaimingAge) (birthdate: 
 /// years after the indexing year at face value.
 let indexedEarnings
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (birthdate: LocalDate)
     (earnings: Map<int, float<usd>>)
     : Result<(int * float<usd>) list, MonteCarloError> =
@@ -134,7 +127,7 @@ let indexedEarnings
 /// The highest 35 years of indexed earnings (missing years are zeros) over 420 months, rounded down to the dollar.
 let averageIndexedMonthlyEarnings
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (birthdate: LocalDate)
     (earnings: Map<int, float<usd>>)
     : Result<float<usd>, MonteCarloError> =
@@ -155,7 +148,7 @@ let averageIndexedMonthlyEarnings
 /// points, rounded down to $0.10.
 let primaryInsuranceAmount
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (birthdate: LocalDate)
     (earnings: Map<int, float<usd>>)
     : Result<float<usd>, MonteCarloError> =
@@ -176,7 +169,7 @@ let primaryInsuranceAmount
 /// of Y, from the eligibility year on, each rounded down to $0.10.
 let piaInMonth
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (eligibilityYear: int)
     (piaAtEligibility: float<usd>)
     (month: Month.Month)
@@ -233,7 +226,7 @@ let spousalFactor (rules: RulesData) (birthdate: LocalDate) (spousalStart: Month
 /// a PIA of zero, so the Person receives the spousal benefit only.
 let entitlement
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (claimingAge: ClaimingAge)
     (earnings: Map<int, float<usd>>)
     (birthdate: LocalDate)
@@ -266,7 +259,7 @@ let spousalStart (person: Entitlement) (worker: Entitlement) : Month.Month =
 /// half the worker's PIA over own PIA. Each monthly amount is rounded down to the dollar after reductions.
 let scheduledBenefit
     (rules: RulesData)
-    (valueOf: RulesValue)
+    (valueOf: RulesProjection.RulesValue)
     (person: Entitlement)
     (worker: Entitlement)
     (month: Month.Month)
