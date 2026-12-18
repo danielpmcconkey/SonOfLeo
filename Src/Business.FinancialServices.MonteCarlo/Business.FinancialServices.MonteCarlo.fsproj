@@ -17,6 +17,17 @@
     <Compile Include="SharedContracts.fs" />
     <Compile Include="EmbeddedData.fs" />
     <Compile Include="RulesProjection.fs" />
+    <Compile Include="TaxYear.fs" />
+    <Compile Include="FederalTax.fs" />
+    <Compile Include="CapitalLoss.fs" />
+    <Compile Include="NetInvestmentIncomeTax.fs" />
+    <Compile Include="SocialSecurityTaxation.fs" />
+    <Compile Include="AdditionalTax.fs" />
+    <Compile Include="Depreciation.fs" />
+    <Compile Include="PassiveLoss.fs" />
+    <Compile Include="StateTax.fs" />
+    <Compile Include="TaxForYear.fs" />
+    <Compile Include="WagesAloneTax.fs" />
   </ItemGroup>
 
   <ItemGroup>
