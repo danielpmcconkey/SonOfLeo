@@ -1,0 +1,5 @@
+# Slice 11: tests failing against the Src (step 11)
+
+| Test | Observed | Expected | Src or spec | Why |
+|---|---|---|---|---|
+| `REQ-MC-12.7 a replay start month whose history covers the window cut short at the Horizon, though less than the configured minimum window, gives a replay` (Replays.fs) | With the Horizon's last month 2040-06 and the candidate 2030-07, the start month 2010-01 (192 months of history, to 2025-12) gives no replay Life. | One replay Life from 2010-01 at each tested pair: its history covers the 120-month window, which the Horizon cuts short. | Src | Slice ruling 1 (REQ-MC-12.7): a start month qualifies when its history covers the window as cut short at the Horizon. `Replay.qualifies` asks for the full `12 × minimumWindowYears` months whatever the candidate and Horizon, and `FiTest.context` filters the start months once for the whole Run, before any candidate is known. The fix needs the check per candidate: months held from the start month ≥ months from the candidate to `windowEnd` inclusive. |

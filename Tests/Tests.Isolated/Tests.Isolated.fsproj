@@ -49,6 +49,7 @@
     <Compile Include="MonteCarlo\RandomNumbers.fs" />
     <Compile Include="MonteCarlo\Futures.fs" />
     <Compile Include="MonteCarlo\HistoricalReplay.fs" />
+    <Compile Include="MonteCarlo\FiTestStubs.fs" />
     <Compile Include="MonteCarlo\HouseholdConfiguration.fs" />
     <Compile Include="MonteCarlo\StartState.fs" />
     <Compile Include="MonteCarlo\Schedules.fs" />
@@ -59,6 +60,11 @@
     <Compile Include="MonteCarlo\WorkingLife.fs" />
     <Compile Include="MonteCarlo\BrokerageSale.fs" />
     <Compile Include="MonteCarlo\ProjectionLife.fs" />
+    <Compile Include="MonteCarlo\Percentile.fs" />
+    <Compile Include="MonteCarlo\Search.fs" />
+    <Compile Include="MonteCarlo\Replays.fs" />
+    <Compile Include="MonteCarlo\PathAndPosition.fs" />
+    <Compile Include="MonteCarlo\FiTestOrchestration.fs" />
   </ItemGroup>
 
   <ItemGroup>

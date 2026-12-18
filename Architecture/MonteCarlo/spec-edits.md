@@ -92,3 +92,11 @@ review (`/tmp/mc/s6-fix.md`). The least-favourable readings among them are also 
 | S6-4 | REQ-MC-3.10 | The allowance is indexed to January 1 of each year by consumer prices from the as-of date (for the as-of year, by the as-of rate back from the as-of date); proceeds paid in the as-of year before the as-of date count against that year's allowance. | "Indexed by consumer prices" did not say to which date, nor how the as-of year's allowance and its earlier proceeds are treated. | s6 ruling 5 |
 | S6-5 | REQ-MC-6.1 | The earnings record recorded at a candidate is every completed year and the current year's wages so far; the as-of month is simulated whole. | "The Social Security earnings record to date" and the as-of month's partial month were open. | s6 ruling 6 |
 | S6-6 | REQ-MC-7.10 | "employee pre-tax plan contributions and contributions to the primary Person's own HSA" (was "employee pre-tax plan and HSA contributions"). | The build had subtracted contributions to an HSA the spouse holds from the primary Person's wages (review CR-8 d). | review CR-8 d |
+
+## Slice 11 fixer rulings (2026-12-18)
+
+| # | Where | The change (text added) | Reason | Ruling |
+|---|---|---|---|---|
+| S11-1 | REQ-MC-12.7 | "whose history covers at least that candidate's window (below)" (was "the configured minimum window"); and "A start month qualifies per candidate: its history need cover only the window as cut short at the Horizon. (2026-12-18)" | The window already ended at the Horizon if sooner; the qualifying rule still asked for the full configured window, so a start month whose history covered the cut window gave no replay (`s11-failures.md`). Least-favourable reading: more replays, each able to fail a candidate; flagged in `flags.md`. | Slice 11 rulings 1; fixer ruling on s11-failures |
+| S11-2 | REQ-MC-12.6 | "by more than two of its own standard errors (*p* the test share). (2026-12-18)" | Which share's standard error was meant was open; it is the test share's own, √(*p*(1 − *p*)/N). The build already did this. | Slice 11 rulings 2 |
+| S11-3 | REQ-MC-14.1 | "(none, not zero, when no Life is bankrupt) (2026-12-18)" after "the median Years Short among bankrupt Lives" | The median of no values is undefined; reporting zero would read as "bankrupt Lives fell short by nothing". The build already gives none. | Slice 11 rulings 3 |

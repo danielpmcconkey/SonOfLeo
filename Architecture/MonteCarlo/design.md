@@ -209,8 +209,9 @@ set is reserved and unused in version 1 (the search uses validation, measurement
 
 **I-16. The replay window. (a)** Ruled from the spec's text (AR-3). REQ-MC-12.7 names a "configured
 minimum window" and then judges "within the window" and "at the window's end": the window is that
-configured span, starting at the candidate. A start month qualifies when history from it holds at
-least the configured window's months. The replay Life lives past the window for as many months as
+configured span, starting at the candidate. A start month qualifies, per candidate, when history
+from it holds at least that candidate's window's months, the window cut short at the Horizon
+(2026-12-18, slice 11 ruling). The replay Life lives past the window for as many months as
 history holds or until the Horizon (for the records: bankrupt month, Years Short), but passes or
 fails on the window alone: not bankrupt in any month of it, and its Funded Ratio at the end of its
 last month at least K. If the window would run past the Horizon, it ends at the Horizon (the last
@@ -827,7 +828,8 @@ raises the model version's major number (the Futures change).
   point's pass/fail, and even how many Lives it evaluated, are the same however tasks are scheduled.
 - **Errors** (AR-15). A Life returns `Result<RetirementOutcome, MonteCarloError>`; no exception
   crosses the parallel loop (an unexpected exception inside a task is caught at the task boundary
-  and wrapped as `MonteCarloError.UnexpectedFailure` with the Life's index). A task writes its
+  and wrapped as `MonteCarloError.LifeFailedUnexpectedly`, naming the Life (its scope, Future set or
+  replay start month, n, candidate and pair) and the exception's message). A task writes its
   `Result` into its slot. Every Life has a total-order index (residency group, scope, Future set,
   n, candidate, search, grid amount). On a failure the shared cancellation flag records the least
   failing index so far; a task skips only work whose index is greater than it, and work below it

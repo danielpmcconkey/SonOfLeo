@@ -10,6 +10,8 @@ open Business.FinancialServices.MonteCarlo.Units
 open Ui.InterfaceBridge.BoundaryConverters
 open Tests.Helpers.Railroad
 
+module Stubs = Tests.Isolated.MonteCarlo.FiTestStubs
+
 module SS = Business.FinancialServices.MonteCarlo.SocialSecurity
 module Earnings = Business.FinancialServices.MonteCarlo.EarningsRecord
 module Projection = Business.FinancialServices.MonteCarlo.RulesProjection
@@ -700,6 +702,20 @@ let ``REQ-MC-7.3 a benefit in a year after 2100 is paid at 65 percent of the sch
 let ``REQ-MC-7.3 a Life records each month's scheduled benefit beside its payable benefit, the scheduled amount undivided by the payable fraction`` () =
     Assert.Fail "placeholder: not yet written"
 
-[<Fact(Skip = "carried to slice 11: the FI test is slice 11's")>]
+[<Fact>]
 let ``REQ-MC-7.3 the FI test counts payable benefits, so a Life that passes on scheduled benefits but not on payable ones fails`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Through the FI test with stand-in Lives (slice 11): every Life asked for with scheduled benefits (the
+    // scheduled-Social-Security sensitivity) is fine; every Life of the main search (payable benefits) is bankrupt. The
+    // curve is unreachable; only the sensitivity passes, from zero. (That a Life pays payable benefits is the Life's.)
+    let outcome (r: SharedContracts.LifeRequest) =
+        if r.scope.variant = SharedContracts.ScheduledSocialSecurity then Stubs.fine else Stubs.bankrupt
+    let result, _ = Stubs.run Stubs.oneCandidate outcome
+    let scheduled =
+        (Stubs.variant SharedContracts.ScheduledSocialSecurity (Stubs.mainGroup "A" result)).candidateResults
+        |> Array.map (fun c -> c.candidateRequirement)
+    let requirement available total : Requirement.CandidateRequirement =
+        { availableRequirement = available; totalRequirement = total }
+    Assert.Equal<Requirement.CandidateRequirement list>(
+        [ requirement Requirement.Unreachable Requirement.Unreachable ], result.curve |> Array.toList)
+    Assert.Equal<Requirement.CandidateRequirement list>(
+        [ requirement (Stubs.reachable 0.0) (Stubs.reachable 0.0) ], scheduled |> Array.toList)
