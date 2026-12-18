@@ -14,8 +14,6 @@ open Tests.Isolated.MonteCarlo.Taxes
 // A rental loss here is rent below the year's tagged expenses; MAGI for the allowance is the year's
 // other income (interest), which is neither Social Security nor the rental.
 
-let private notYetReachable = "placeholder: not yet written (see names/s4-step9-concerns.md)"
-
 let private recoveryMonths () = Depreciation.recoveryMonths (yearRules 2026).depreciationRecoveryYears
 
 let private asset (basis: float<usd>) (year: int) (month: int) : Depreciation.DepreciationAsset =
@@ -41,22 +39,6 @@ let ``REQ-MC-7.8 the rental's net result for a year is its rent less its tagged 
                 rentalDepreciation = 3000.0<usd> }
     eq 17000.0 result.rentalNetResult
 
-[<Fact(Skip = "carried to slice 8: the tagged Floor Lines are chosen where the year's rental expenses are gathered")>]
-let ``REQ-MC-7.8 a Floor Line not tagged to the rental does not reduce the rental's net result`` () =
-    Assert.Fail notYetReachable
-
-[<Fact(Skip = "carried to slice 8: the Loan's interest is split from principal where the year's rental expenses are gathered")>]
-let ``REQ-MC-7.8 the principal part of the rental Loan's payments does not reduce the rental's net result while the interest part does`` () =
-    Assert.Fail notYetReachable
-
-[<Fact(Skip = "carried to slice 8: the Retirement Date's month starts the rental's year in the retirement month")>]
-let ``REQ-MC-7.8 in the Retirement Date's year the net result counts rent, tagged Floor Lines and Loan interest only from the Retirement Date's month`` () =
-    Assert.Fail notYetReachable
-
-[<Fact(Skip = "carried to slice 8: the rental's months are counted from the Retirement Date in the retirement month")>]
-let ``REQ-MC-7.8 no rental net result, depreciation or suspended loss arises for any month before the Retirement Date`` () =
-    Assert.Fail notYetReachable
-
 // =============================================================================
 // Depreciation
 // =============================================================================
@@ -72,10 +54,6 @@ let ``REQ-MC-7.8 an asset placed in service in a month depreciates in that year 
     eq (10000.0 * 8.5 / 12.0) (Depreciation.forYear (recoveryMonths ()) 2026 (asset 275000.0<usd> 2026 4))
     // Placed in service December 2026: half a month. 10,000 × 0.5 ÷ 12 = 416.666...
     eq (10000.0 * 0.5 / 12.0) (Depreciation.forYear (recoveryMonths ()) 2026 (asset 275000.0<usd> 2026 12))
-
-[<Fact(Skip = "carried to slice 8: the configured assets are summed where the year's rental figures are gathered")>]
-let ``REQ-MC-7.8 each asset depreciates from its own basis and month placed in service, and the year's depreciation is the sum over the assets`` () =
-    Assert.Fail notYetReachable
 
 [<Fact>]
 let ``REQ-MC-7.8 an asset's depreciation in the year its recovery period ends is the remainder that brings its total to its basis`` () =

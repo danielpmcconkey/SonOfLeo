@@ -679,19 +679,3 @@ let ``REQ-MC-6.5 REQ-MC-9.13 before the primary Person is 59½, the primary Pers
     near 0.0 (bal fx acctBrokerage)
     near 50000.0 (bal fx acctRolloverIra)
     near 2000.0 (float r.unfunded)
-
-// =============================================================================
-// REQ-MC-6.5 — rules that slice 8 applies by each Person's own age
-// =============================================================================
-
-[<Fact(Skip = "carried to slice 8: required minimum distributions (REQ-MC-9.9) are made in the retirement month's December; slice 7 builds no RMD")>]
-let ``REQ-MC-6.5 REQ-MC-9.9 each Person's first required minimum distribution is for the calendar year that Person reaches their own birth year's RMD age, and none is required in an earlier year, whatever the other Person's age`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 8: required minimum distributions (REQ-MC-9.9) are made in the retirement month's December; slice 7 builds no RMD")>]
-let ``REQ-MC-6.5 REQ-MC-9.9 a Person's required minimum distribution is drawn only from that Person's own tax-deferred accounts, the other Person's accounts unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 8: each Person's benefit is first paid in a Life by the retirement month (REQ-MC-7.2); slice 7 pays no Social Security")>]
-let ``REQ-MC-6.5 REQ-MC-3.20 each Person's Social Security benefit is first paid in the month the rules data gives for that Person's own claiming age and birthdate, whatever the other Person's age`` () =
-    Assert.Fail "placeholder: not yet written"

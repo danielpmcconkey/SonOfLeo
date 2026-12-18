@@ -192,14 +192,6 @@ let ``REQ-MC-3.19 the primary Person's configured earnings for years before the 
     }
     |> check
 
-[<Fact(Skip = "carried to slice 8: the record takes the Retirement Date year's wages as one figure; the retirement month's REQ-MC-7.10 wages make it up")>]
-let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year equal the REQ-MC-7.10 wages paid before the Retirement Date: base salary less pre-tax plan and HSA contributions plus bonus and vesting proceeds`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 8: the record takes the Retirement Date year's wages as one figure; the retirement month's REQ-MC-7.10 wages make it up")>]
-let ``REQ-MC-3.19 REQ-MC-7.10 while the Retirement Date's year wages are below the wage base, raising the pre-tax deferral percentage lowers that year's earnings by exactly the extra deferral`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year that exceed that year's wage base are recorded as the wage base`` () =
     // Wages of 250,000 in 2029 against its wage base of 196,800; wages of 150,000 stay 150,000.
@@ -210,10 +202,6 @@ let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year that excee
         Assert.Equal<(int * string) list>([ 2029, "150000.00" ], under |> entries [ 2029 ])
     }
     |> check
-
-[<Fact(Skip = "carried to slice 8: the record takes the Retirement Date year's wages as one figure; the retirement month's REQ-MC-7.10 wages make it up")>]
-let ``REQ-MC-3.19 REQ-MC-7.10 a Retirement Date of January 1 records zero earnings for its year`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-3.19 REQ-MC-7.10 when the Retirement Date falls in the as-of year that year's earnings are the wages before the Retirement Date, not the configured level`` () =
@@ -238,10 +226,6 @@ let ``REQ-MC-3.19 the primary Person's earnings are zero for every year after th
         Assert.Equal<(int * string) list>([ 2029, "90000.00" ], record |> entries [ 2029 ])
     }
     |> check
-
-[<Fact(Skip = "carried to slice 8: no code in this slice builds the spouse's record; the retirement month builds each Person's entitlement from the configured records")>]
-let ``REQ-MC-3.19 the spouse's record is used exactly as configured, with zero earnings for the as-of year and every later year`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-3.19 REQ-MC-3.1 a primary Person's configured earnings entry for the as-of year fails the Run before any Life is simulated, naming that entry`` () =

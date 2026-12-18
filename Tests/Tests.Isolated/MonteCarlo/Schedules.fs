@@ -51,10 +51,6 @@ let private expectedToday (charged: Month.Month -> bool) (months: Month.Month li
 // REQ-MC-3.13 — when a Floor Line is charged, and how much
 // =============================================================================
 
-[<Fact(Skip = "carried to slice 8: the Life's inflation is first applied to the Floor there")>]
-let ``REQ-MC-3.3 REQ-MC-3.13 a consumer-price-indexed Floor Line's charge in a month is its today's-dollar amount grown by the Life's inflation from the as-of date to that month, not from the Retirement Date`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-3.13 a fixed-nominal Floor Line is charged exactly its configured amount in every month it is charged`` () =
     let edits = noLoans @ [ put "floor" $"""[ {floorLine "\"indexation\": \"FixedNominal\", \"start\": \"RetirementDate\", \"end\": \"None\""} ]""" ]

@@ -72,10 +72,6 @@ let ``REQ-MC-8.2 a Person under 65 is charged the configured age-21 benchmark pr
         [ 50; 60; 64 ] |> List.map (premiumCents noGrowth)
     )
 
-[<Fact(Skip = "carried to slice 8: the month's age is an input here; the retirement month's outflows rate the premium by the Person's age in the month")>]
-let ``REQ-MC-8.2 REQ-MC-6.5 the premium's age is the Person's age on the month's first day, so a birthday on the 2nd keeps the previous age's ratio for that month`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-8.2 the household's premium sums the age-rated premium of each Person under 65 and nothing for a Person on Medicare`` () =
     // Retired since July 2030; in March 2031 ages 60 and 63: 500 × (2.714 + 2.952) = 2,833.00.
@@ -421,14 +417,6 @@ let ``REQ-MC-8.4 for a lookback year wholly before the Retirement Date's year Me
         [ 2028; 2029; 2030 ] |> List.map (Medicare.incomeOfTaxYear 2030 configured recorded >> cents)
     )
 
-[<Fact(Skip = "carried to slice 8: the tier takes the year's recorded Medicare income; the retirement month computes it")>]
-let ``REQ-MC-8.4 REQ-MC-7.10 for a lookback year that is the Retirement Date's year the surcharge tier uses the Medicare income REQ-MC-7.10 computes for that year: wages before the Retirement Date plus investment income from it on`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 8: premiums here are per Person; the retirement month's outflows add the household's")>]
-let ``REQ-MC-8.4 each Person on Medicare pays their own premiums and surcharges, so two Persons on Medicare pay both`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-8.4 each Person on Medicare adds the configured supplemental coverage grown from today's dollars by inflation compounded with the medical trend`` () =
     // 300 a month today; prices up 10% and 24 months at 4.5%: 300 × 1.1 × 1.045² = 360.36825 → 360.37.
@@ -470,14 +458,6 @@ let ``REQ-MC-8.5 each month from the Retirement Date charges each Person one twe
     // 6,000 a year today; prices up 5% and 30 months at 4.5%: 500 × 1.05 × 1.045^2.5 = 500 ×
     // 1.17214145 = 586.0707 → 586.07.
     Assert.Equal("586.07", OutOfPocket.forMonth 6000.0<usdToday> (Marketplace.medicalGrowth 1.05 0.045 30) |> cents)
-
-[<Fact(Skip = "carried to slice 8: out-of-pocket here is per month; the retirement month's outflows decide which months charge it")>]
-let ``REQ-MC-8.5 REQ-MC-8.1 in the Retirement Date's year out-of-pocket is charged for the months from the Retirement Date's month only, none before`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 8: out-of-pocket here is per Person; the retirement month's outflows add the household's")>]
-let ``REQ-MC-8.5 the household's out-of-pocket cost for a year is the configured per-Person amount counted once for each Person`` () =
-    Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
 // REQ-MC-8.7 — the HSA

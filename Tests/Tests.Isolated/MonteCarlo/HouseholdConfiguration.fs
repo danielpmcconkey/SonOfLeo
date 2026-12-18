@@ -685,6 +685,3 @@ let ``REQ-MC-3.22 a given real-wage differential is the value used, replacing th
     }
     |> railroadWrapper
 
-[<Fact(Skip = "carried to slice 8: the premium is first grown in a Life there")>]
-let ``REQ-MC-3.3 REQ-MC-3.22 the configured age-21 benchmark marketplace premium is in the as-of date's dollars, grown by the configured medical trend over the Life's consumer-price inflation from the as-of date`` () =
-    Assert.Fail "placeholder: not yet written"

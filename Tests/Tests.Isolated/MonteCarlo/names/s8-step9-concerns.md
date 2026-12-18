@@ -20,3 +20,20 @@
 
 ## Step 9 concerns
 
+No committed name is aimed wrong. Notes from reading the Src:
+
+1. **Which month's inflation a charge carries.** Slice 8 ruling 3 says a month's Floor Line and Lump Sum charges
+   include that month's own inflation. The Src grows every today's-dollar amount by `WorkingLife.inflationAt`, the
+   cumulative inflation at the month's *start*: the Floor and Lump Sums (two failures, s8-failures.md), and also the
+   spouse's income, the healthcare growth (`medicalGrowthAt`) and the pre-retirement Lump Sum. The ruling names only
+   the Floor and Lump Sums; the spouse-income and healthcare tests here are built with no inflation in the month
+   charged, so they hold under either reading. A ruling that settles the convention for every indexed amount would
+   let the fix be one change.
+2. **The RMD's prior December 31 balance in the Retirement Date's year** is the balance at the Retirement Date
+   (`TaxSettlement.start`). Failure, s8-failures.md.
+3. **REQ-MC-9.10's per-year parameter** cannot be configured. Failure, s8-failures.md.
+4. **"does not make the Life bankrupt" before the Retirement Date** (REQ-MC-3.14). The working life has no bankruptcy:
+   the test reaches it as the step succeeding, the shortfall being paid from earnings (`lumpSumFromEarnings`), and the
+   next working month following. That is the honest reach; noted in case a reader expects a bankrupt flag.
+5. **No RMD before the Retirement Date** is held by the order of the Life (`Rmd.topUp` has no Retirement Date guard;
+   only the retirement month calls it). The test lives a Person past the RMD age through a working December.

@@ -95,10 +95,6 @@ let ``REQ-MC-7.7 federal tax on an income where the joint and single schedules d
     let result = compute 2026 { noIncome with taxDeferredDistributions = 150000.0<usd> }
     eq 15340.0 result.federalIncomeTax
 
-[<Fact(Skip = "carried to slice 8: the year's income is summed from its months where December settles the year's tax")>]
-let ``REQ-MC-7.7 the income of every month in a calendar year is taxed together on the year's total, not month by month`` () =
-    Assert.Fail notYetReachable
-
 // =============================================================================
 // Ordinary income, each item stacked on the rest
 // =============================================================================
@@ -206,10 +202,6 @@ let ``REQ-MC-7.7 with provisional income above 44,000 taxable Social Security is
 // =============================================================================
 // Deductions
 // =============================================================================
-
-[<Fact(Skip = "carried to slice 8: the count of spouses 65 or older by year end is made where the year's tax is settled")>]
-let ``REQ-MC-7.7 REQ-MC-6.5 the standard deduction grows by the additional 65-or-older amount for each spouse 65 or older by year end`` () =
-    Assert.Fail notYetReachable
 
 [<Fact>]
 let ``REQ-MC-7.7 REQ-MC-6.5 the senior deduction is 6,000 per spouse 65 or older less 6 percent of MAGI over 150,000`` () =
