@@ -32,3 +32,28 @@
 - The grader's rewrites for names scoring 80 to 85 were applied as well where it proposed one (older owner
   "even when the younger owner's holds the larger balance"; "is first drawn" for the spouse's IRA; "no Roth
   earnings are drawn"). Each only strengthens the claim.
+
+## Step 9 (after reading the Src)
+
+No committed name is aimed wrong; none is left as a failing placeholder. Points about how a name is reached:
+
+- `REQ-MC-9.4 REQ-MC-6.5 the last month funded by the 59½ to 65 order is the last on whose first day the primary Person is still 64`.
+  `Funding.fundMonth` draws the same sources in the same order from 59½ to 65 and from 65 (tax-deferred within the cap
+  room, the brokerage, Roth); the two orders differ only in which cap the plan's room stands for (REQ-MC-9.4's ACA cap,
+  REQ-MC-9.5's bracket fill), which slice 9 sets. The test therefore reads the band the month is funded under
+  (`FundedMonth.band`) in January and February 2035. When slice 9 builds the plan, a test of the cap each band's plan
+  uses would reach the same claim through an outcome.
+- `REQ-MC-9.12 from its holder's 65, the HSA pays both Persons' Medicare Part B and Part D premiums ...` and
+  `... pays neither supplemental coverage nor marketplace premiums`: `fundMonth` takes the month's qualified costs
+  (out-of-pocket and the household's Part B and D) as inputs beside the outflows. These tests show the HSA pays the
+  household's Part B and D total it is given and nothing of the outflows outside the qualified inputs. That the
+  retirement month puts both Persons' premiums (and no supplemental or marketplace premium) into those inputs is
+  slice 8's.
+- REQ-MC-9.11's Roth employer plan without the rollover before 59½ is never drawn by `fundMonth` (ruling 2: no rule
+  of 55 for it, so its earnings would carry the additional tax). The proportion name is therefore reached through
+  `RothWithdrawal.splitEmployerPlan` directly; the from-59½ name and the never-drawn name go through `fundMonth`.
+- The two Forced Equity Sale names, the two RMD names and the Social Security name are carried (`s7-carried.md`):
+  nothing in slice 7 judges a Forced Equity Sale, makes an RMD or pays Social Security.
+- For slice 10: `fundMonth`'s HSA payments sell the HSA's stock part pro rata and add it to `stocksSold`. A Forced
+  Equity Sale is a fall in "the household's total equity holdings"; the buckets and countable wealth leave the HSA
+  out. Whether HSA equity counts should be settled before slice 10 judges Forced Equity Sales from `stocksSold`.
