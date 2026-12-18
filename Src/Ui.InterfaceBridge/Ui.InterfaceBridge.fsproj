@@ -33,6 +33,7 @@
     <Compile Include="BoundaryConverters\MonteCarloDataConverters.fs" />
     <Compile Include="BoundaryConverters\MonteCarloHouseholdConverters.fs" />
     <Compile Include="BoundaryConverters\MonteCarloStartStateConverters.fs" />
+    <Compile Include="BoundaryConverters\MonteCarloResultsConverters.fs" />
     <Compile Include="BoundaryConverters\ReportConverters.fs" />
     <Compile Include="ReportVisualizationAssets\HtmlComponents.fs" />
     <Compile Include="ReportVisualizationAssets\BaseCssDeclarations.fs" />
@@ -46,6 +47,7 @@
     <Compile Include="ReportWriters\NetWorthWriter.fs" />
     <Compile Include="ReportWriters\InvestmentWealthHistoryWriter.fs" />
     <Compile Include="ReportWriters\NetWorthHistoryWriter.fs" />
+    <Compile Include="ReportWriters\MonteCarloReportWriter.fs" />
     <Compile Include="CommandRoute.fs" />
     <Compile Include="Routes\PersonRoutes.fs" />
     <Compile Include="Routes\AccountRoutes.fs" />
@@ -65,6 +67,7 @@
     <ProjectReference Include="..\App.DataAccessLayer\App.DataAccessLayer.fsproj" />
     <ProjectReference Include="..\App.Session\App.Session.fsproj" />
     <ProjectReference Include="..\Business.FinancialServices.MonteCarlo\Business.FinancialServices.MonteCarlo.fsproj" />
+    <ProjectReference Include="..\Business.FinancialServices.MonteCarloResults\Business.FinancialServices.MonteCarloResults.fsproj" />
     <ProjectReference Include="..\Business.CrossDomainOrchestration\Business.CrossDomainOrchestration.fsproj" />
   </ItemGroup>
 
