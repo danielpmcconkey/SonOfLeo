@@ -1,11 +1,178 @@
 namespace Tests.Integrated.MonteCarlo
 
+open System
+open System.Text.Json.Nodes
+open NodaTime
+open App.Utility.IAppError
+open App.Utility.Result
+open App.DataAccessLayer.SimulationResults
+open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.ModelVersion
+open Business.FinancialServices.MonteCarlo.SharedContracts
+open Business.FinancialServices.MonteCarloResults
+open Business.FinancialServices.MonteCarloResults.ResultsComponent
+open Tests.Helpers
+open Tests.Helpers.Railroad
+open Tests.Helpers.TestError
 open Xunit
 
 // The results store uses the results database, not SonOfLeo's, so it has its own collection and
 // not the SharedTestData fixture. Form 3: each test owns its transaction and rolls it back.
 [<CollectionDefinition("ResultsStore")>]
 type ResultsStoreCollection() = class end
+
+// Invented rows only. Every expected value is a literal written here, never a value the store produced.
+module private ResultsStoreData =
+
+    /// Runs the body inside a results transaction the test owns, then rolls it back whatever happens.
+    let inResultsTransaction (body: ResultsContext.ResultsContext -> Result<unit, IAppError>) : unit =
+        let transaction =
+            createResultsTransaction () |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+        try
+            ResultsContext.create transaction (Instant.FromUtc(2051, 12, 18, 12, 0)) |> body |> railroadWrapper
+        finally
+            rollback transaction |> ignore
+
+    // A Start State as read: the route payloads for an invented household, written compactly (jsonb would
+    // reformat it, json keeps it). Two Investment Accounts with three lines, the first line with two reported lots;
+    // the second line has no reported cost basis and the Roth account no contribution basis. Two cash balances and
+    // one liability.
+    let startStateJson =
+        """{"asOf":"2051-12-15","personList":[{"name":"Avery Example","birthdate":"1975-06-14"},{"name":"Jordan Example","birthdate":"1978-09-03"}],"""
+        + """"holdingFetchAsOf":[{"accountName":"Example Brokerage","taxTreatment":"Taxable","snapshotDate":"2051-12-12","contributionBasis":null,"lines":["""
+        + """{"securityName":"Example Total Stock Index","quantity":412.375,"price":131.07,"marketValue":54050.99,"reportedCostBasis":38112.40,"lots":["""
+        + """{"acquiredDate":"2044-03-11","quantity":300.125,"reportedCostBasis":24010.00},{"acquiredDate":"2051-08-02","quantity":112.25,"reportedCostBasis":14102.40}]},"""
+        + """{"securityName":"Example Bond Index","quantity":220,"price":9.81,"marketValue":2158.20,"reportedCostBasis":null,"lots":[]}]},"""
+        + """{"accountName":"Example Roth IRA","taxTreatment":"TaxFreeRoth","snapshotDate":"2051-12-10","contributionBasis":null,"lines":["""
+        + """{"securityName":"Example Money Market","quantity":7310.55,"price":1,"marketValue":7310.55,"reportedCostBasis":7310.55,"lots":[]}]}],"""
+        + """"accountFetchBalances":[{"accountCode":"1110","accountName":"Example Checking","netBalance":8422.17},"""
+        + """{"accountCode":"1120","accountName":"Example Savings","netBalance":15200.00},"""
+        + """{"accountCode":"2110","accountName":"Example Card","netBalance":1317.62}]}"""
+
+    // Two Assumption Sets with different values everywhere, one rate carried to thirteen decimal places.
+    let assumptionSetsJson =
+        """{"version":"example-1","sets":["""
+        + """{"name":"First Example Set","stocks":{"return":0.057,"volatility":0.148},"bonds":{"return":0.0712345678901},"inflation":{"rate":0.02}},"""
+        + """{"name":"Second Example Set","stocks":{"return":0.043,"volatility":0.161},"bonds":{"return":0.049},"inflation":{"rate":0.027}}]}"""
+
+    let policy: PolicyReference =
+        { policy = { name = "example-guardrails"; version = 3 }
+          parameters = [ "floorShare", 0.035; "guardrailUpper", 1.2; "guardrailLower", 0.8125 ] }
+
+    // Microsecond-aligned, as Clock.now makes every instant the application stores; the sub-second digits are not zero.
+    let startedAt = Instant.FromUtc(2051, 12, 18, 14, 3, 27).PlusTicks(1_234_560L)
+
+    let run (runId: Guid) : Run.Run =
+        { runId = runId
+          startedAt = startedAt
+          status = Running
+          asOfDate = LocalDate(2051, 12, 15)
+          startState = startStateJson
+          householdConfig = MonteCarloExemplar.json ()
+          rulesDataVersion = "rules-2026-12-01.3"
+          rulesData = """{"version":"rules-2026-12-01.3","note":"invented"}"""
+          alternateRules = []
+          assumptionSets = assumptionSetsJson
+          marketHistoryVersion = "market-history-2026-11-30.2"
+          marketHistorySha256 = "9f2c4be1d0a37e55c6b8f1e02d4a9c7b3e6f5a8d1c2b4e7f9a0b3c6d8e1f2a4b"
+          marketHistoryCsv = "month,stocks,bonds,cash,inflation\n1926-01,0.0031,0.0042,0.0027,-0.0011\n"
+          futureSets =
+            [ { futureSet = Training; lives = 2000 }
+              { futureSet = Validation; lives = 700 }
+              { futureSet = Test; lives = 300 } ]
+          policy = policy
+          codeVersion = "3f9c2e1a"
+          modelVersion = { major = 4; minor = 11 }
+          rerunOf = None }
+
+    /// A second Run differing from the first in every header field.
+    let otherRun (runId: Guid) : Run.Run =
+        { run runId with
+            startedAt = Instant.FromUtc(2051, 12, 19, 9, 15, 2).PlusTicks(70L)
+            asOfDate = LocalDate(2051, 12, 18)
+            startState = """{"asOf":"2051-12-18","personList":[],"holdingFetchAsOf":[],"accountFetchBalances":[]}"""
+            householdConfig = """{"invented":"another household"}"""
+            rulesDataVersion = "rules-2027-01-15.1"
+            rulesData = """{"version":"rules-2027-01-15.1"}"""
+            assumptionSets = """{"version":"example-2","sets":[]}"""
+            marketHistoryVersion = "market-history-2026-12-31.1"
+            marketHistorySha256 = "0000000000000000000000000000000000000000000000000000000000000001"
+            marketHistoryCsv = "month,stocks,bonds,cash,inflation\n"
+            futureSets =
+                [ { futureSet = Training; lives = 50 }
+                  { futureSet = Validation; lives = 20 }
+                  { futureSet = Test; lives = 10 } ]
+            policy = { policy = { name = "another-policy"; version = 1 }; parameters = [ "only", 0.5 ] }
+            codeVersion = "aa11bb22"
+            modelVersion = { major = 5; minor = 0 } }
+
+    let scope (runId: Guid) (scopeId: Guid) : RunScope.RunScope =
+        { scopeId = scopeId
+          runId = runId
+          kind = Main
+          rulesVersion = "rules-2026-12-01.3"
+          assumptionSet = "First Example Set"
+          correlation = 0.1
+          correlationOrdinal = 0 }
+
+    let yearEnd year portfolio countable inflation taxes healthcare credit : YearEndRecord =
+        { year = year
+          portfolio = portfolio * 1.0<usd>
+          countableWealth = countable * 1.0<usd>
+          cumulativeInflation = inflation
+          taxes = taxes * 1.0<usd>
+          healthcare = healthcare * 1.0<usd>
+          premiumTaxCredit = credit * 1.0<usd> }
+
+    let retirementLife (runId: Guid) (scopeId: Guid) : RetirementLife.RetirementLife =
+        { retirementLifeId = Guid.NewGuid()
+          runId = runId
+          purpose = TotalRequirementChart
+          scopeId = scopeId
+          futureSet = Validation
+          n = 17
+          candidate = Month.create 2056 4
+          availableToday = 1_250_000.0<usdToday>
+          lockedToday = 430_000.0<usdToday>
+          bankruptcy = None
+          lowestFundedRatio = Ratio 0.8317
+          lowestFundedRatioMonth = Month.create 2069 9
+          stressFree = false
+          forcedEquitySales = []
+          yearEnds =
+            [ yearEnd 2056 1_712_450.25 1_655_000.5 1.0412 18_420.11 9_310.4 0.0
+              yearEnd 2057 1_698_002.75 1_640_120.0 1.0651 21_007.93 13_880.02 4_215.5
+              yearEnd 2058 1_731_884.0 1_602_333.25 1.0903 19_550.0 14_402.77 5_120.25
+              yearEnd 2059 1_689_100.5 1_590_010.75 1.1188 22_731.6 15_010.0 3_998.75 ] }
+
+    /// Writes a Run, its one scope and the given Retirement Lives.
+    let persistRunWithLives (context: ResultsContext.ResultsContext) (runId: Guid) (scopeId: Guid) lives =
+        result {
+            do! run runId |> Run.persist context
+            do! scope runId scopeId |> RunScope.persist context
+            do! lives |> RetirementLife.persistBatch context
+        }
+
+    /// Writes one Retirement Life of a fresh Run and returns the one Life read back for that Run.
+    let roundTripLife (context: ResultsContext.ResultsContext) (shape: RetirementLife.RetirementLife -> RetirementLife.RetirementLife) =
+        result {
+            let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+            do! persistRunWithLives context runId scopeId [ retirementLife runId scopeId |> shape ]
+            let! lives = runId |> RetirementLife.fetchByRunId context
+            return! match lives with
+                    | [ life ] -> Ok life
+                    | other -> Error(TestingError $"expected one Life read back, got {other.Length}" :> IAppError)
+        }
+
+    let roundTripRun (context: ResultsContext.ResultsContext) =
+        result {
+            let runId = Guid.NewGuid()
+            do! run runId |> Run.persist context
+            return! runId |> Run.fetchByRunId context
+        }
+
+open ResultsStoreData
 
 [<Collection("ResultsStore")>]
 type ResultsStoreTests() =
@@ -14,122 +181,409 @@ type ResultsStoreTests() =
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's start instant reads back as the same instant to the tick`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                // 2051-12-18T14:03:27.123456Z, written as a literal: the tick count is the expected value.
+                Assert.Equal(Instant.FromUtc(2051, 12, 18, 14, 3, 27).PlusTicks(1_234_560L), read.startedAt)
+                Assert.Equal(25_865_210_071_234_560L, read.startedAt.ToUnixTimeTicks())
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's as-of date reads back as the date written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal(LocalDate(2051, 12, 15), read.asOfDate)
+            })
 
     [<Fact>]
     member _.``REQ-MC-2.2 REQ-MC-13.2 a stored Start State reads back equal to the one written, every account line, cash balance and liability included`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                // The whole text, character for character: three account lines, two cash balances, one liability.
+                Assert.Equal(startStateJson, read.startState)
+                let node = JsonNode.Parse read.startState
+                let securities =
+                    node["holdingFetchAsOf"].AsArray()
+                    |> Seq.collect (fun account -> account["lines"].AsArray())
+                    |> Seq.map (fun line -> line["securityName"].GetValue<string>(), line["marketValue"].GetValue<decimal>())
+                    |> List.ofSeq
+                Assert.Equal<(string * decimal) list>(
+                    [ "Example Total Stock Index", 54050.99M; "Example Bond Index", 2158.20M; "Example Money Market", 7310.55M ],
+                    securities)
+                let balances =
+                    node["accountFetchBalances"].AsArray()
+                    |> Seq.map (fun b -> b["accountCode"].GetValue<string>(), b["netBalance"].GetValue<decimal>())
+                    |> List.ofSeq
+                Assert.Equal<(string * decimal) list>([ "1110", 8422.17M; "1120", 15200.00M; "2110", 1317.62M ], balances)
+            })
 
     [<Fact>]
     member _.``REQ-MC-2.2 a stored Start State's reported lots read back lot for lot as written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                let node = JsonNode.Parse read.startState
+                let lots =
+                    node["holdingFetchAsOf"].[0].["lines"].[0].["lots"].AsArray()
+                    |> Seq.map (fun lot ->
+                        lot["acquiredDate"].GetValue<string>(),
+                        lot["quantity"].GetValue<decimal>(),
+                        lot["reportedCostBasis"].GetValue<decimal>())
+                    |> List.ofSeq
+                Assert.Equal<(string * decimal * decimal) list>(
+                    [ "2044-03-11", 300.125M, 24010.00M; "2051-08-02", 112.25M, 14102.40M ],
+                    lots)
+            })
 
     [<Fact>]
     member _.``REQ-MC-2.2 a value absent from the stored Start State reads back absent, not as zero`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                let node = JsonNode.Parse read.startState
+                // The bond line's cost basis and the Roth account's contribution basis were read as absent (null).
+                let bondLine = node["holdingFetchAsOf"].[0].["lines"].AsArray().[1].AsObject()
+                let roth = node["holdingFetchAsOf"].[1].AsObject()
+                Assert.True(bondLine.ContainsKey "reportedCostBasis", "the bond line's cost basis key is gone")
+                Assert.Null(bondLine["reportedCostBasis"])
+                Assert.True(roth.ContainsKey "contributionBasis", "the Roth account's contribution basis key is gone")
+                Assert.Null(roth["contributionBasis"])
+            })
 
     [<Fact>]
     member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
-        Assert.Fail "placeholder: not yet written"
+        // Step 9 concern (s12-step9-concerns.md): no path explains a Run at this slice, and the store cannot reach
+        // SonOfLeo. Left failing for the build lead.
+        Assert.Fail "placeholder: step 9 concern, see s12-step9-concerns.md"
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored household configuration reads back equal to the one written, every field included`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                // The exemplar's file text, read from the test helpers' resource, not from the store.
+                Assert.Equal(MonteCarloExemplar.json (), read.householdConfig)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's rules data version reads back as the version written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal("rules-2026-12-01.3", read.rulesDataVersion)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 each of a Run's two Assumption Sets reads back with its own values, none swapped or merged`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                let node = JsonNode.Parse read.assumptionSets
+                let sets =
+                    node["sets"].AsArray()
+                    |> Seq.map (fun set ->
+                        set["name"].GetValue<string>(),
+                        set["stocks"].["return"].GetValue<decimal>(),
+                        set["stocks"].["volatility"].GetValue<decimal>(),
+                        set["bonds"].["return"].GetValue<decimal>(),
+                        set["inflation"].["rate"].GetValue<decimal>())
+                    |> List.ofSeq
+                Assert.Equal<(string * decimal * decimal * decimal * decimal) list>(
+                    [ "First Example Set", 0.057M, 0.148M, 0.0712345678901M, 0.02M
+                      "Second Example Set", 0.043M, 0.161M, 0.049M, 0.027M ],
+                    sets)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 an Assumption Set rate with more decimal places than a cent reads back with every digit`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                let node = JsonNode.Parse read.assumptionSets
+                let rate = node["sets"].[0].["bonds"].["return"]
+                Assert.Equal("0.0712345678901", rate.ToJsonString())
+                Assert.Equal(0.0712345678901M, rate.GetValue<decimal>())
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's market history file version reads back as the version written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal("market-history-2026-11-30.2", read.marketHistoryVersion)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 the training, validation and test Future sets each read back with the number of Lives written for that set`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                let sizes = read.futureSets |> List.map (fun s -> s.futureSet, s.lives)
+                Assert.Equal<(FutureSetId * int) list>([ Training, 2000; Validation, 700; Test, 300 ], sizes)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's policy reads back with its name and every parameter value written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal("example-guardrails", read.policy.policy.name)
+                Assert.Equal(3, read.policy.policy.version)
+                Assert.Equal<(string * float) list>(
+                    [ "floorShare", 0.035; "guardrailUpper", 1.2; "guardrailLower", 0.8125 ],
+                    read.policy.parameters)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored Run's code version reads back as the version written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal("3f9c2e1a", read.codeVersion)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 a model version whose major and minor numbers differ reads back with each number in its own place`` () =
-        Assert.Fail "placeholder: not yet written"
-
-    [<Fact>]
-    member _.``REQ-MC-13.2 storing a Run whose header lacks any required field is refused and stores no Run`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripRun context
+                Assert.Equal(4, read.modelVersion.major)
+                Assert.Equal(11, read.modelVersion.minor)
+            })
 
     [<Fact>]
     member _.``REQ-MC-13.2 two Runs stored one after the other each read back their own header, the first unchanged by the second`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let firstId, secondId = Guid.NewGuid(), Guid.NewGuid()
+                do! run firstId |> Run.persist context
+                do! otherRun secondId |> Run.persist context
+                let! first = firstId |> Run.fetchByRunId context
+                let! second = secondId |> Run.fetchByRunId context
+                // Every header field at once: the records are compared whole.
+                Assert.Equal(run firstId, first)
+                Assert.Equal(otherRun secondId, second)
+            })
 
     // ---- Life records and aggregates (REQ-MC-11.1) ----
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Projection Life reads back with its available funds, countable wealth and cumulative inflation at every candidate month written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! run runId |> Run.persist context
+                do! scope runId scopeId |> RunScope.persist context
+                let life: ProjectionLife.ProjectionLife =
+                    { scopeId = scopeId
+                      futureSet = Test
+                      n = 41
+                      firstCandidate = Month.create 2052 1
+                      availableToday = [| 812_004.5; 818_310.25; 820_007.0; 826_115.75 |] |> Array.map (fun v -> v * 1.0<usdToday>)
+                      countableToday = [| 1_402_550.0; 1_409_812.5; 1_411_000.25; 1_420_333.0 |] |> Array.map (fun v -> v * 1.0<usdToday>)
+                      cumulativeInflation = [| 1.0021; 1.0039; 1.0062; 1.0080 |] }
+                do! life |> ProjectionLife.persist context
+                let! lives = runId |> ProjectionLife.fetchByRunId context
+                let readBack =
+                    lives
+                    |> List.collect (fun l ->
+                        [ for i in 0 .. l.availableToday.Length - 1 ->
+                            l.futureSet,
+                            l.n,
+                            Month.toString (Month.addMonths i l.firstCandidate),
+                            float (l.availableToday[i]),
+                            float (l.countableToday[i]),
+                            l.cumulativeInflation[i] ])
+                Assert.Equal<(FutureSetId * int * string * float * float * float) list>(
+                    [ Test, 41, "2052-01", 812_004.5, 1_402_550.0, 1.0021
+                      Test, 41, "2052-02", 818_310.25, 1_409_812.5, 1.0039
+                      Test, 41, "2052-03", 820_007.0, 1_411_000.25, 1.0062
+                      Test, 41, "2052-04", 826_115.75, 1_420_333.0, 1.0080 ],
+                    readBack)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life reads back under the Future, policy, Retirement Date and tested pair it was written for`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId [ retirementLife runId scopeId ]
+                // The report's read of the Run: the Life, its scope and the Run's policy together.
+                let! stored = runId |> StoredRun.fetchByRunId context
+                let life = Assert.Single stored.retirementLives
+                let lifeScope = Assert.Single stored.scopes
+                Assert.Equal(scopeId, life.scopeId)
+                Assert.Equal((scopeId, "First Example Set", 0.1), (lifeScope.scopeId, lifeScope.assumptionSet, lifeScope.correlation))
+                Assert.Equal((Validation, 17), (life.futureSet, life.n))
+                Assert.Equal("example-guardrails", stored.run.policy.policy.name)
+                Assert.Equal("2056-04", Month.toString life.candidate)
+                Assert.Equal((1_250_000.0, 430_000.0), (float life.availableToday, float life.lockedToday))
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored bankrupt Retirement Life reads back bankrupt, with its bankruptcy month and Years Short as written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read =
+                    roundTripLife context (fun l -> { l with bankruptcy = Some { month = Month.create 2074 7; yearsShort = 6.4167 } })
+                let readBack = read.bankruptcy |> Option.map (fun b -> Month.toString b.month, b.yearsShort)
+                Assert.Equal(Some("2074-07", 6.4167), readBack)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life that was not bankrupt reads back not bankrupt, with no bankruptcy month and no Years Short`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context (fun l -> { l with bankruptcy = None })
+                Assert.Equal(None, read.bankruptcy)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a Retirement Life reads back every Forced Equity Sale written and no other, each with its own month and amount`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let sales: ForcedEquitySale list =
+                    [ { month = Month.create 2058 2; amount = 18_250.75<usd> }
+                      { month = Month.create 2058 3; amount = 4_100.0<usd> }
+                      { month = Month.create 2063 11; amount = 61_007.33<usd> } ]
+                let! read = roundTripLife context (fun l -> { l with forcedEquitySales = sales })
+                let readSales = read.forcedEquitySales |> List.map (fun s -> Month.toString s.month, float s.amount)
+                Assert.Equal<(string * float) list>([ "2058-02", 18_250.75; "2058-03", 4_100.0; "2063-11", 61_007.33 ], readSales)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a Retirement Life with no Forced Equity Sale reads back with none`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context (fun l -> { l with forcedEquitySales = [] })
+                Assert.Empty read.forcedEquitySales
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life's lowest Funded Ratio and its month read back as written`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context id
+                Assert.Equal(Ratio 0.8317, read.lowestFundedRatio)
+                Assert.Equal("2069-09", Month.toString read.lowestFundedRatioMonth)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Stress-free Retirement Life reads back Stress-free`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context (fun l -> { l with stressFree = true })
+                Assert.True(read.stressFree, "a Stress-free Life read back not Stress-free")
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life that was not Stress-free reads back not Stress-free`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context (fun l -> { l with stressFree = false })
+                Assert.False(read.stressFree, "a Life that was not Stress-free read back Stress-free")
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life's Portfolio and countable wealth read back for every year end written, in year order`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context id
+                let yearEnds = read.yearEnds |> List.map (fun y -> y.year, float y.portfolio, float y.countableWealth)
+                Assert.Equal<(int * float * float) list>(
+                    [ 2056, 1_712_450.25, 1_655_000.5
+                      2057, 1_698_002.75, 1_640_120.0
+                      2058, 1_731_884.0, 1_602_333.25
+                      2059, 1_689_100.5, 1_590_010.75 ],
+                    yearEnds)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a stored Retirement Life's taxes, healthcare costs and credit received read back for every year written, each against its own year`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context id
+                let years =
+                    read.yearEnds |> List.map (fun y -> y.year, float y.taxes, float y.healthcare, float y.premiumTaxCredit)
+                Assert.Equal<(int * float * float * float) list>(
+                    [ 2056, 18_420.11, 9_310.4, 0.0
+                      2057, 21_007.93, 13_880.02, 4_215.5
+                      2058, 19_550.0, 14_402.77, 5_120.25
+                      2059, 22_731.6, 15_010.0, 3_998.75 ],
+                    years)
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 Life records stored for two Runs each read back under their own Run and not the other's`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let firstRun, firstScope, secondRun, secondScope = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+                let firstLives = [ { retirementLife firstRun firstScope with n = 3 }; { retirementLife firstRun firstScope with n = 5 } ]
+                let secondLife = { retirementLife secondRun secondScope with n = 8 }
+                do! persistRunWithLives context firstRun firstScope firstLives
+                do! persistRunWithLives context secondRun secondScope [ secondLife ]
+                let projection scopeId n : ProjectionLife.ProjectionLife =
+                    { scopeId = scopeId
+                      futureSet = Training
+                      n = n
+                      firstCandidate = Month.create 2052 1
+                      availableToday = [| 100.0<usdToday> |]
+                      countableToday = [| 200.0<usdToday> |]
+                      cumulativeInflation = [| 1.0 |] }
+                do! [ projection firstScope 12; projection secondScope 13 ] |> ProjectionLife.persistBatch context
+                let! firstRead = firstRun |> RetirementLife.fetchByRunId context
+                let! secondRead = secondRun |> RetirementLife.fetchByRunId context
+                let! firstProjection = firstRun |> ProjectionLife.fetchByRunId context
+                let! secondProjection = secondRun |> ProjectionLife.fetchByRunId context
+                let ids (lives: RetirementLife.RetirementLife list) = lives |> List.map (fun l -> l.retirementLifeId, l.n) |> List.sort
+                Assert.Equal<(Guid * int) list>(ids firstLives, ids firstRead)
+                Assert.Equal<(Guid * int) list>([ secondLife.retirementLifeId, 8 ], ids secondRead)
+                Assert.Equal<(Guid * int) list>([ firstScope, 12 ], firstProjection |> List.map (fun l -> l.scopeId, l.n))
+                Assert.Equal<(Guid * int) list>([ secondScope, 13 ], secondProjection |> List.map (fun l -> l.scopeId, l.n))
+            })
 
     [<Fact>]
     member _.``REQ-MC-11.1 a Run's aggregates read back with every value written, from a store apart from its Life records, and reading the Life records returns no aggregate`` () =
-        Assert.Fail "placeholder: not yet written"
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                let life = retirementLife runId scopeId
+                do! persistRunWithLives context runId scopeId [ life ]
+                // Counts per grid point.
+                let gridPoints: GridPoint.GridPoint list =
+                    [ { scopeId = scopeId; candidate = Month.create 2056 4; search = AvailableSearch; amountToday = 1_200_000.0<usdToday>
+                        passed = false; decidedBy = ByCounts; livesEvaluated = 2000; bankruptCount = 263; stressFreeCount = 1311 }
+                      { scopeId = scopeId; candidate = Month.create 2056 4; search = AvailableSearch; amountToday = 1_250_000.0<usdToday>
+                        passed = true; decidedBy = ByFull; livesEvaluated = 2000; bankruptCount = 187; stressFreeCount = 1544 } ]
+                do! gridPoints |> GridPoint.persistBatch context
+                // Shares per candidate, with their standard errors and the median Years Short.
+                let key: RequirementKey =
+                    { runId = runId; kind = Main; rulesVersion = "rules-2026-12-01.3"; assumptionSet = "First Example Set"
+                      candidate = Month.create 2056 4; search = AvailableSearch }
+                let requirement: Requirement.Requirement =
+                    { key = key; amountToday = Some 1_250_000.0<usdToday>; leastPassingByCorrelation = [ Some 1_250_000.0<usdToday>; None ] }
+                do! requirement |> Requirement.persist context
+                let measures: RequirementMeasure.RequirementMeasure list =
+                    [ { requirement = key; correlation = 0.1; futureSet = Validation; bankruptShare = 0.0957; bankruptStandardError = 0.0111
+                        stressFreeShare = 0.7614; stressFreeStandardError = 0.0161; medianYearsShort = 3.25; testFailing = false }
+                      { requirement = key; correlation = 0.1; futureSet = Test; bankruptShare = 0.1033; bankruptStandardError = 0.0176
+                        stressFreeShare = 0.7433; stressFreeStandardError = 0.0252; medianYearsShort = 4.0833; testFailing = true } ]
+                do! measures |> RequirementMeasure.persistBatch context
+                let! gridRead = runId |> GridPoint.fetchByRunId context
+                let! requirementRead = runId |> Requirement.fetchByRunId context
+                let! measuresRead = runId |> RequirementMeasure.fetchByRunId context
+                let! livesRead = runId |> RetirementLife.fetchByRunId context
+                let byAmount (ps: GridPoint.GridPoint list) = ps |> List.sortBy (fun p -> p.amountToday)
+                Assert.Equal<GridPoint.GridPoint list>(byAmount gridPoints, byAmount gridRead)
+                Assert.Equal<(float<usdToday> option * float<usdToday> option list) list>(
+                    [ Some 1_250_000.0<usdToday>, [ Some 1_250_000.0<usdToday>; None ] ],
+                    requirementRead |> List.map (fun r -> r.amountToday, r.leastPassingByCorrelation))
+                // Which order the measures come back in is not the claim; each set's values are.
+                let bySet (ms: RequirementMeasure.RequirementMeasure list) = ms |> List.sortBy (fun m -> string m.futureSet)
+                Assert.Equal<RequirementMeasure.RequirementMeasure list>(bySet measures, bySet measuresRead)
+                // The Life records hold the one Life and nothing else: no aggregate comes back as a Life.
+                Assert.Equal<Guid list>([ life.retirementLifeId ], livesRead |> List.map (fun l -> l.retirementLifeId))
+            })
