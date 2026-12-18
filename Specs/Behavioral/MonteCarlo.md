@@ -86,7 +86,8 @@ Used exactly as defined here throughout this spec.
   permanently. No later earnings of any kind are modelled. (Dan, 2026-11-04: "Model my FI number
   as if I *don't* get a new job. … Don't model any "fallback" options.")
 - **Horizon.** The primary Person's configured horizon birthday (an age in the household
-  configuration). Both Persons are alive and filing jointly until then. (2026-11-04)
+  configuration). Both Persons are alive and filing jointly until then. (2026-11-04) A Life's
+  last month is the last that begins before the Horizon birthday. (2026-12-18)
 - **Bankrupt.** A Retirement Life is bankrupt in the first month the household cannot meet that
   month's required outflows (REQ-MC-7.6) from the withdrawals REQ-MC-9.8 permits. A month is
   judged on its outflows including that month's tax instalment; December's true-up
@@ -120,7 +121,9 @@ Used exactly as defined here throughout this spec.
   income-related surcharge; Social Security is the payable benefit (REQ-MC-7.3) as a flow indexed
   to prices; fixed nominal flows stay fixed. Every flow is discounted at the nominal rate
   (1 + real discount rate) × (1 + expected inflation) − 1. When the present value is zero or
-  less, the Life is fully funded and passes any minimum. (2026-12-17)
+  less, the Life is fully funded and passes any minimum. (2026-12-17) The ratio is measured at
+  each month's end, on the flows of the months after it; the nominal rate is applied monthly as
+  (1 + rate)^(1/12) − 1. (2026-12-18)
   - *Why:* a ratio that leaves out healthcare and tax, and counts tax-deferred money at face value,
     is easiest to pass in the marketplace years, when it should be hardest. (2026-12-17)
 - **Stress-free Life.** A Life that is not bankrupt, with no Forced Equity Sale, and whose Funded
@@ -151,7 +154,8 @@ Used exactly as defined here throughout this spec.
 - **Percentile Life.** Of a set of Lives ranked by a value at a candidate, ascending, the *p*th
   percentile Life is the one at rank ⌈*p* × N / 100⌉ (rank 1 at least), N the number of Lives.
   Lives with equal values rank by *n*, lowest first. The **median Life** is the 50th percentile
-  Life. (Percentiles of values, as opposed to the choice of a Life, follow REQ-MC-14.6.)
+  Life. (Percentiles of values, as opposed to the choice of a Life, follow REQ-MC-14.6.) Lives
+  are ranked by countable wealth in today's dollars, each deflated by its own inflation. (2026-12-18)
 
 ## 2. Start State
 
@@ -161,7 +165,8 @@ Used exactly as defined here throughout this spec.
   investment type, market value and reported cost basis, the account's contribution basis, and
   the line's reported lots where the snapshot has them), the balance of each ledger cash account
   and each ledger liability, and each Property's use. Balance Accounts are not read in version 1.
-  (2026-12-14)
+  (2026-12-14) An active Investment Account with no snapshot on or before the date is counted at
+  zero, and the report names it. (2026-12-18)
 - **REQ-MC-2.2** The Start State is stored whole, as read, with the Run (§13). A Run is explained
   by the Start State it stored, never by re-reading SonOfLeo for its as-of date.
   - *Why:* an as-of read is not repeatable. Snapshots are re-recorded and journal entries are
@@ -263,7 +268,8 @@ use. The real configuration is never available to the build. (2026-12-17)
   contribute nothing. The take-home rate is net of the household's final tax on the proceeds, not of
   withholding. (2026-12-17)
 - **REQ-MC-3.11** New money while working buys each account's configured target mix. No holding is
-  sold to rebalance while working. (2026-12-14)
+  sold to rebalance while working. (2026-12-14) New money in the brokerage buys a holding per asset
+  class. (2026-12-18)
 - **REQ-MC-3.12** The spouse's income is excluded from the test. The configuration may give it as
   an income stream for the spouse-income sensitivity (REQ-MC-12.12) only: a monthly amount with
   an indexation and an end. In that sensitivity it offsets Net Need and is taxed as wages. (Dan,
@@ -309,7 +315,9 @@ use. The real configuration is never available to the build. (2026-12-17)
   before the Retirement Date's year, are assumed at the configured level (default: the wage base
   each year). For the Retirement Date's year they are that year's wages modelled before the
   Retirement Date (REQ-MC-7.10), capped at the year's wage base; after it, zero. The spouse's
-  record is as configured, with no future earnings. (2026-11-04)
+  record is as configured, with no future earnings. (2026-11-04) The primary Person's configured
+  earnings record ends with the year before the as-of year. The configured level is the wage base,
+  or an amount in today's dollars indexed by the wage index and capped at the wage base. (2026-12-18)
 - **REQ-MC-3.20** Each Person's claiming age is configured. A Person's benefit begins in the month
   the rules data's claiming-age rules give for that age (rules data §8.5). A Person with no
   earnings record receives the spousal benefit only.
@@ -340,8 +348,8 @@ use. The real configuration is never available to the build. (2026-12-17)
     Index for All Urban Consumers (C-CPI-U)", question 8);
   - the inflation rate at the as-of date (REQ-MC-5.1): default the latest published 12-month
     change in CPI-U (not seasonally adjusted) for a month before the as-of date;
-  - the fat-tail degrees of freedom (default 5) and the parameter-uncertainty standard deviations
-    (REQ-MC-5.7);
+  - the fat-tail degrees of freedom (default 5), which must exceed 2 (2026-12-18), and the
+    parameter-uncertainty standard deviations (REQ-MC-5.7);
   - the drawdown depth (§1, Forced Equity Sale) and the Funded Ratio minimum K (§1, Stress-free
     Life);
   - the cash and bond buckets' years (REQ-MC-10.1);
@@ -505,7 +513,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   - *Why:* the previous simulator cached one Life's figures process-wide and reused them in
     others when run in parallel. (2026-07-26)
 - **REQ-MC-6.5** Each Person's age-dependent rules (59½, 65, claiming age, RMD age) apply by that
-  Person's own birthdate and own accounts.
+  Person's own birthdate and own accounts. A Person's age in a month is their age on its first
+  day, except where the rules data says otherwise. (2026-12-18)
 
 ## 7. Each month
 
@@ -598,7 +607,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   and Medicare income, together with the investment income from the Retirement Date on. The tax the Life pays
   for that year is the year's whole tax less the tax on those wages alone, which is taken as
   already withheld. The tax on the wages alone is the federal and state income tax on them as
-  the year's only income, with the full standard deductions.
+  the year's only income, with the full standard deductions. For the as-of year, wages before the
+  as-of date are taken at the configured salary and bonus. (2026-12-18)
   - *Why:* a mid-year retirement's salary can put that year over the ACA cutoff on its own. Leaving
     it out would hand the first year a credit it would never receive. (2026-12-14)
 
@@ -671,13 +681,17 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     expected return (from REQ-MC-5.3 when the set gives an arithmetic one); inflation and cash
     as REQ-MC-5.3 converts them; the set's income yields. Under parameter uncertainty it uses the
     set's expected returns, not the Future's drawn ones. Social Security, rent, the Floor Lines
-    and the Lump Sums due are taken as known.
+    and the Lump Sums due are taken as known. The plan's projection never makes a Life bankrupt:
+    an outflow it cannot fund is left unfunded, and the projection continues. (2026-12-18)
   - *Age bands.* The bands (REQ-MC-9.3 to 9.5) are by the primary Person's age. The projection
     applies each month's own band, and the planned tax-deferred withdrawal is taken in equal
-    monthly parts over the months whose band draws tax-deferred accounts first.
+    monthly parts over the months whose band draws tax-deferred accounts first. In a year that
+    holds months of both bands, the planned withdrawal is the larger of the 59½–65 months' need
+    and the bracket fill, within the ACA room. (2026-12-18)
   - *Solving.* The tax estimate, the planned withdrawal and the expected credit depend on one
     another; they are solved together by iteration until none changes by $1 or more. A plan that
-    has not converged after 100 iterations fails the Run, naming the Life and the year.
+    has not converged after 100 iterations fails the Run, naming the Life and the year. The
+    plan's iteration starts from no withdrawal, no tax and no credit. (2026-12-18)
   - *Funding a month.* In every age band, household cash (which receives income, REQ-MC-7.4)
     funds a month's outflows before any account is drawn, except the qualified medical costs the
     HSA pays from 65 (REQ-MC-9.12), which the HSA pays first. What a month still lacks after the
@@ -739,7 +753,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   only what REQ-MC-9.12 permits. It never takes a withdrawal that
   carries additional tax; when outflows still cannot be met, the Life is bankrupt. (Dan,
   2026-12-17: "realizing a 10% penalty is a level of bad planning that I'll not contemplate." "So
-  model this assuming I *can't* pull those levers")
+  model this assuming I *can't* pull those levers") When the order is exhausted, sources are drawn
+  in the band's order with caps lifted, then other permitted tax-deferred accounts in REQ-MC-9.13
+  order, then Roth. (2026-12-18)
   - *Why:* a fallback the test may draw on lets the bridge be paid from locked money, so the
     Available Requirement would measure almost nothing. Real-world fallbacks stay outside the
     model. (2026-12-17)
@@ -751,7 +767,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   in the year. The RMD age comes from the rules data by the Person's year of birth. Whatever of an
   account's minimum the year's withdrawals from it have not met is distributed in December. A
   distribution beyond the year's outflows is taxed and reinvested in the brokerage.
-  Roth accounts have no required distributions.
+  Roth accounts have no required distributions. RMDs begin at the Retirement Date. (2026-12-18)
 
 ### Roth conversions
 
@@ -833,7 +849,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   cumulative inflation at the first of each candidate month. Every Retirement Life records: whether it was bankrupt, and if so its month and Years Short;
   every Forced Equity Sale's month and amount; its lowest Funded Ratio and that month; whether it
   was a Stress-free Life; the Portfolio and countable wealth at each year end; and the year's taxes, healthcare
-  costs and credit received.
+  costs and credit received. The results database keeps each Life's record where the report uses
+  it, and aggregates elsewhere. (2026-12-18)
 - **REQ-MC-11.2** Year-end values are recorded in nominal dollars with the Life's cumulative
   inflation, so any can be deflated to today's dollars.
 
@@ -872,7 +889,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   - the **Total Requirement** is the least total at which the candidate passes, with available and
     locked amounts in the Projected Split's proportion.
 
-  Where the Projected Split's locked funds are zero, the two are equal. Each is the least amount
+  Where the Projected Split's locked funds are zero, the two are equal. When the Projected Split
+  is zero, the Total Requirement's tested pairs are wholly available. (2026-12-18) Each is the least amount
   on a grid of the configured step, from zero to the configured ceiling, at and above which every
   grid amount passes. A candidate that does not pass at the ceiling has no Requirement and is
   reported as unreachable. Every grid amount that fails above a passing one is reported. The
@@ -911,7 +929,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   start month, for as many months as history holds or until the Horizon. A replay passes when the
   Life is not bankrupt within the window and its Funded Ratio at the window's end is at least the
   configured Funded Ratio minimum, K (the Stress-free Life's). A replay's Funded Ratio uses the
-  expected inflation of the Assumption Set under test. (2026-12-13)
+  expected inflation of the Assumption Set under test. (2026-12-13) The window is the configured
+  minimum window, from the candidate; it ends at the Horizon if that comes first. The Life lives
+  on past it for the records, but passes or fails on the window. (2026-12-18)
 
 ### The household's path
 
@@ -952,7 +972,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   alternate rules set (REQ-MC-4.5); and with parameter uncertainty on (REQ-MC-5.7). The
   parameter-uncertainty sensitivity has its own Projection Lives and Projected Split and runs the
   whole search (REQ-MC-12.2 to 12.7) under both correlation values. None of these changes the
-  curve.
+  curve. The alternate-rules sensitivity has its own Projection Lives and Projected Split. (2026-12-18)
 
 ### Checking the approximation
 

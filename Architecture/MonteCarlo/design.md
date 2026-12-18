@@ -1,20 +1,27 @@
 # Monte Carlo — Layer 2 design, version 1 (the financial independence test)
 
-**Status:** proposed, for review against `Skills/ArchReviewer`. Written 2026-12-18 on branch
-`montecarlo-build`.
+**Status:** revised for the build, 2026-12-18, on branch `montecarlo-build`. The first version
+(1c915ff) was reviewed in `arch-review-design.md` (5fae191); the build lead ruled on both in
+`design-rulings.md` (392633a). This version carries every ruling and every accepted finding;
+§15 lists how each review finding was settled. The build plan is `build-plan.md`; the spec edits
+are logged in `spec-edits.md`; the least-favourable readings built are listed in `flags.md`.
 
 **Authority:** `Specs/Behavioral/MonteCarlo.md` (the spec) wins over this file wherever they
 differ. This file decides only what the spec leaves to Layer 2 (§3 configuration format, §13
 results schema, §14 report format) and how the build computes what the spec defines. Where the
 spec is unclear, §1 says how this design reads it and why. Nothing here changes a threshold, a
-policy rule, a tax treatment or the definition of bankruptcy, stress or passing; points that would
-need such a change are listed as **ESCALATION** candidates (§1.4).
+policy rule, a tax treatment or the definition of bankruptcy, stress or passing. Where the spec
+seems wrong on law or finance, the build takes the reading least favourable to retiring early,
+builds it and flags it (class (c), `flags.md`), without stopping. The approved computability
+clarifications (class (b)) are written into the spec (`spec-edits.md`).
 
 **Words.** Spec terms (Life, Future, Projection Life, Retirement Life, Candidate, Available
 funds, Requirement, …) are used as the spec defines them. *REQ-MC-x.y* cites the spec. A
-**scope** is one (search kind of the Run, Assumption Set, correlation value): the main test has
-eight (four sets × two correlations); the sensitivities add more (§11). A **task** is one
-(scope, candidate, search) scan of the grid.
+**scope** is one (search kind of the Run, rules set, Assumption Set, correlation value): the main
+test has eight (four sets × two correlations); the sensitivities add more (§11). A **task** is one
+(scope, candidate, search) scan of the grid. A **residency group** is one (search kind, rules set,
+Assumption Set) with both correlation values: the unit whose Futures, Projection Lives and replay
+table are held in memory together (§6).
 
 Contents:
 1. Interpretation notes
@@ -31,6 +38,7 @@ Contents:
 12. Run-time estimate
 13. Model version and code version
 14. Testable seams, by spec area
+15. Review disposition
 
 ---
 
@@ -39,9 +47,11 @@ Contents:
 Each note gives the point, the class, and the resolution. Classes:
 
 - **(a)** resolved from the spec's own text;
-- **(b)** a computability decision the build makes; the proposed spec clarification is quoted;
-- **(c)** tax law, benefit or finance in the spec looks wrong; the build takes the reading least
-  favourable to retiring early and flags it.
+- **(b)** a computability decision the build makes; the clarification, where one was approved, is
+  now in the spec (`spec-edits.md`);
+- **(c)** tax law, benefit or finance in the spec looks wrong, or the spec leaves a tax or benefit
+  treatment open; the build takes the reading least favourable to retiring early, builds it and
+  flags it in the report (`flags.md`). A class (c) point never stops the build.
 
 ### 1.1 The search and its cost
 
@@ -60,18 +70,24 @@ Years Short).
 
 **I-3. One grid for both searches. (a)** REQ-MC-3.22 gives one step and one ceiling. The Available
 search therefore scans to the same ceiling as the Total search, which is most of the run time
-spent above its answer (§12). A per-search ceiling would need a spec change (ESCALATION E-1).
+spent above its answer (§12). The step and ceiling are configuration; the run time is governed by
+choosing them (E-1 as ruled, §1.5), not by a per-search ceiling.
+
+**I-3a. The ceiling is always a grid point. (a)** REQ-MC-12.4's grid runs "from zero to the
+configured ceiling" and judges reachability "at the ceiling", so the ceiling is tested even when
+it is not a multiple of the step: the grid is 0, step, 2 × step, … below the ceiling, then the
+ceiling itself (AR-19).
 
 **I-4. When the Projected Split's locked funds are zero, one search is run. (a)** REQ-MC-12.4
 says the two Requirements are then equal. When the Split's available *and* locked funds are both
 zero the Total search's proportion is undefined. **(b)** It is taken as all available, so the two
-searches again coincide. Proposed clarification: *"When the Projected Split is zero, the Total
-Requirement's tested pairs are wholly available."*
+searches again coincide. Clarification (in REQ-MC-12.4): *"When the Projected Split is zero, the
+Total Requirement's tested pairs are wholly available."*
 
 **I-5. Integer thresholds. (b)** A share passes when bankrupt count ≤ ⌊maxFailure × N⌋ and
 stress-free count ≥ ⌈minStressFree × N⌉, computed in `decimal` from the configured values so that
 no floating-point rounding moves a threshold by one Life. This is the spec's inequality stated in
-counts. Proposed clarification: none needed; recorded so the test writer knows.
+counts. No clarification needed; recorded so the test writer knows.
 
 ### 1.2 Lives, state and the plan
 
@@ -82,8 +98,11 @@ basis, HSA unreimbursed total, outstanding grants, the working-life accumulators
 (wages, deferrals, bonus and vesting proceeds, the spending allowance used, prior-year wages, any
 annual employer contribution owed) and the earnings record to date. Index, inflation and Equity Peak
 are properties of the Future and are not copied (I-13). About 4.5 KB a snapshot; 84 candidates ×
-1,000 Lives ≈ 380 MB per (scope, Future set). Scopes are processed one Futures group at a time
-(§6), so peak memory stays near 1–2 GB. Proposed clarification: none; REQ-MC-6.1 is met.
+1,000 Lives ≈ 380 MB per (scope, Future set). One residency group (§6) holds both correlations'
+validation and test snapshots, ≈ 1.5 GB, plus its Futures and Future-derived tables (≈ 0.4 GB);
+a group with its own alternate-rules Projection Lives resident beside it adds ≈ 1.5 GB more. Peak
+memory is therefore about 2–3.5 GB, well inside the desktop's 23 GB (AR-4). No clarification;
+REQ-MC-6.1 is met.
 
 **I-7. Partly available accounts (Roth IRA basis and earnings). (a)** REQ-MC-6.2 settles it: a Roth
 IRA's contribution basis (capped at its balance) is available and the rest locked. Rescaling
@@ -109,8 +128,8 @@ Life's own month rules (§3.6) on a scratch copy of the state, with deterministi
   from the Life's index, is at the Life's Equity Peak in December; the refill's brokerage gains then
   enter the year's projected income;
 - the carried amount from last December (REQ-MC-7.9) is a January outflow in the projection.
-Proposed clarification: *"The plan's projection never makes a Life bankrupt: an outflow it cannot
-fund is left unfunded, and the projection continues."*
+Clarification (in REQ-MC-9.2): *"The plan's projection never makes a Life bankrupt: an outflow it
+cannot fund is left unfunded, and the projection continues."*
 
 **I-9. Solving the plan, and the 100-iteration failure. (b)** The unknowns are the planned
 tax-deferred withdrawal W, the tax estimate T and the expected credit X. Iteration starts at
@@ -118,10 +137,15 @@ W = T = X = 0 and repeats (W, T, X) ← F(W, T, X) (one projection per iteration
 changes by less than $1; the last computed values are the plan. Starting from zero makes T and W
 rise and X fall monotonically in the ordinary case, so the ACA cliff cannot make the iteration
 alternate between two fixed points: from X = 0 it reaches the fixed point with the smaller credit
-first, which is also the reading least favourable to retiring early. A plan that has not converged
-after 100 iterations fails the Run naming the Life (scope, Future set, n, candidate, tested pair)
-and the year, as REQ-MC-9.2 says — but that discards the whole overnight Run (ESCALATION E-2).
-Proposed clarification: *"The plan's iteration starts from no withdrawal, no tax and no credit."*
+first, which is also the reading least favourable to retiring early (listed in `flags.md`). That
+claim is argued, not proved, so `AnnualPlan.make` is tested at an ACA-cliff configuration (a year
+whose income sits just under the cutoff) for convergence and for the smaller-credit fixed point
+(AR-15). A plan that has not converged after 100 iterations returns
+`MonteCarloError.PlanDidNotConverge` naming the Life (scope, Future set, n, candidate, tested pair)
+and the year, and fails the Run, as REQ-MC-9.2 says. It discards the whole overnight Run; that is
+what the spec says, and it is recorded as a risk, not an escalation (E-2 as ruled). Which Life a
+failing Run names is fixed by §6, whatever the thread order. Clarification (in REQ-MC-9.2): *"The
+plan's iteration starts from no withdrawal, no tax and no credit."*
 
 **I-10. How the planned withdrawal is set in each band. (b)** In months of the 59½–65 band the
 planned withdrawal is what the outflows of those months still need after household cash and income,
@@ -131,9 +155,9 @@ responding, reaches the top of the configured bracket), even beyond the outflows
 room in a year either Person is on the marketplace; it is zero beyond RMDs when the year's ordinary
 taxable income without it already exceeds the cap (REQ-MC-9.6). A year that holds months of both
 bands plans max(need of its 59½–65 months, bracket fill), capped by the ACA room. The planned amount
-is never below the year's remaining RMDs. Before 59½ nothing is planned. Proposed clarification:
-*"In a year that holds months of both bands, the planned withdrawal is the larger of the 59½–65
-months' need and the bracket fill, within the ACA room."*
+is never below the year's remaining RMDs. Before 59½ nothing is planned. Clarification (in
+REQ-MC-9.2): *"In a year that holds months of both bands, the planned withdrawal is the larger of
+the 59½–65 months' need and the bracket fill, within the ACA room."*
 
 **I-11. Ages within a month. (b)** A Person is a given age in a month when they are that age on the
 month's first day (59½ is attained six months after the 59th birthday, to the day). So the 59½ and
@@ -141,20 +165,21 @@ month's first day (59½ is attained six months after the 59th birthday, to the d
 Exceptions follow the rules data where it states its own rule: Social Security's first benefit
 month (rules data §8.5), the contribution-limit age (reached by December 31), the RMD year. The
 marketplace age-curve ratio uses the age on the month's first day (re-rated monthly), which is
-higher than practice's once-a-year rating and so less favourable. Proposed clarification: *"A
-Person's age in a month is their age on its first day, except where the rules data says
-otherwise."*
+higher than practice's once-a-year rating and so less favourable (listed in `flags.md`).
+Clarification (in REQ-MC-6.5): *"A Person's age in a month is their age on its first day, except
+where the rules data says otherwise."*
 
-**I-12. The as-of month and the as-of year's wages. (a)/(b)** The Projection Life's first step is
+**I-12. The as-of month and the as-of year's wages. (a)/(c)** The Projection Life's first step is
 the as-of date's month, simulated whole (REQ-MC-6.1 "from the as-of date's month"): its growth and
-contributions are applied in full. **(b)** The working-life accumulators for the as-of year start
+contributions are applied in full. **(c)** The working-life accumulators for the as-of year start
 as if base salary had been paid at the configured level (on its effective date and raise) from
 January 1 of that year, and the bonus counted if its configured month precedes the as-of month.
 They feed REQ-MC-7.10's wages (tax, ACA and Medicare income in a Retirement Date year that is the
 as-of year), the deferral limit and the Roth catch-up wage test. This counts income the model
-cannot see, which is the least favourable reading (a mid-year retirement keeps its wages). Proposed
-clarification: *"For the as-of year, wages before the as-of date are taken at the configured salary
-and bonus."*
+cannot see, which is the least favourable reading (a mid-year retirement keeps its wages, which
+can cost the year's credit). It sets tax and ACA income, so it is class (c) and flagged (AR-8).
+Clarification (in REQ-MC-7.10): *"For the as-of year, wages before the as-of date are taken at
+the configured salary and bonus."*
 
 ### 1.3 Futures, replays, Social Security
 
@@ -169,8 +194,9 @@ Life's Peak.
 **I-14. Student-t with non-integer degrees of freedom. (a)/(b)** The chi-square variate W with ν
 degrees of freedom is 2 × Gamma(ν/2, 1), which needs no integer ν (§5.4). The scaling
 √((ν − 2)/W) makes the variance equal the normal draw's only for ν > 2. **(b)** A configuration with
-ν ≤ 2 fails the Run before any Life is simulated, naming the item. Proposed clarification: *"The
-fat-tail degrees of freedom must exceed 2."*
+ν ≤ 2 fails the Run before any Life is simulated, naming the item. Clarification (in REQ-MC-3.22,
+where the degrees of freedom are listed as configuration, since REQ-MC-5.7 is waived): *"it must
+exceed 2"*.
 
 **I-15. Seeds and the three Future sets. (a)** REQ-MC-5.4 makes the seed a function of the Future
 set and n alone. So the Assumption Set, the correlation value and the switches do not enter the
@@ -181,18 +207,25 @@ three independent streams (monthly shocks, chi-square, parameter draws), so swit
 parameter uncertainty on leaves the monthly normal draws unchanged. Disjointness: §5.6. The training
 set is reserved and unused in version 1 (the search uses validation, measurement uses test).
 
-**I-16. A replay whose history ends before the Horizon. (a)/(b)** REQ-MC-12.7: the replay Life lives
-"for as many months as history holds or until the Horizon"; it stops at the earlier, and nothing is
-simulated after. **(b)** "The window" is that lived span: the replay passes when it is not bankrupt
-in any month of it and its Funded Ratio at its last month's end is at least K. The other reading
-(the window is the configured minimum, judged inside a longer life) differs only for long histories.
-Proposed clarification: *"A replay's window runs from the candidate to the earlier of the end of
-history and the Horizon."*
+**I-16. The replay window. (a)** Ruled from the spec's text (AR-3). REQ-MC-12.7 names a "configured
+minimum window" and then judges "within the window" and "at the window's end": the window is that
+configured span, starting at the candidate. A start month qualifies when history from it holds at
+least the configured window's months. The replay Life lives past the window for as many months as
+history holds or until the Horizon (for the records: bankrupt month, Years Short), but passes or
+fails on the window alone: not bankrupt in any month of it, and its Funded Ratio at the end of its
+last month at least K. If the window would run past the Horizon, it ends at the Horizon (the last
+month the Life lives, I-22). This is the literal reading and the stricter one: the Funded Ratio leg
+is a real test, never vacuous. During a scan a replay's pass or fail is known at the window's end,
+and the replay Life stops there; at the Requirement amounts and in the present-position test it
+lives on for the records. Clarification (in REQ-MC-12.7): *"The window is the configured minimum
+window, from the candidate; it ends at the Horizon if that comes first. The Life lives on past it
+for the records, but passes or fails on the window."*
 
 **I-17. Replays do not depend on the correlation value. (a)** A replay's Future is history, its
 starting Life is the first correlation's validation median Life, its plan and Funded Ratio use the
-Assumption Set's expected values. So a replay's result for (scope kind, Assumption Set, candidate,
-tested pair) is the same under both correlation values and is computed once.
+Assumption Set's expected values. So a replay's result for (residency group, candidate, tested
+pair) is the same under both correlation values. It is computed once, in the replay phase (§11.2
+step 4), into an immutable table both correlations' scans read (AR-5).
 
 **I-18. Earnings record years before the as-of year. (a)/(b)** The configured record is the
 primary Person's taxed earnings for years before the as-of year (a year absent from it is a zero, as
@@ -200,59 +233,65 @@ in the AIME's 35 years). Years from the as-of year to the year before the Retire
 the configured future-earnings level, the Retirement Date's year at REQ-MC-7.10's wages capped at
 the wage base. **(b)** A configured entry for the as-of year or later is an item the simulator does
 not recognise (REQ-MC-3.1) and fails the Run naming it, rather than being silently overridden. The
-spouse's record is used as configured, whatever its years. Proposed clarification: *"The primary
-Person's configured earnings record ends with the year before the as-of year."*
+spouse's record is used as configured, whatever its years. Clarification (in REQ-MC-3.19): *"The
+primary Person's configured earnings record ends with the year before the as-of year."*
 
 **I-19. The future-earnings level. (b)** "The configured level (default: the wage base each year)"
 is either `WageBase` or an amount in today's dollars grown by the Life's wage index, capped at each
-year's wage base. Proposed clarification: *"The configured level is the wage base, or an amount in
-today's dollars indexed by the wage index and capped at the wage base."*
+year's wage base. Clarification (in REQ-MC-3.19): *"The configured level is the wage base, or an
+amount in today's dollars indexed by the wage index and capped at the wage base."*
 
 ### 1.4 Other readings
 
 **I-20. Ranking Lives "by countable wealth". (b)** Percentile Lives (Projected Split, replays,
 REQ-MC-12.13) rank by countable wealth in today's dollars, each Life deflated by its own cumulative
-inflation, because every amount the ranking feeds is in today's dollars. Proposed clarification:
-*"Lives are ranked by countable wealth in today's dollars."*
+inflation, because every amount the ranking feeds is in today's dollars. Clarification (in §1,
+Percentile Life): *"Lives are ranked by countable wealth in today's dollars."*
 
-**I-21. The Funded Ratio's healthcare and its timing. (b)** The present value takes each future
-month's healthcare as the Life's rules give it for that month — the marketplace age curve before
-65, the Medicare base premiums, Part D and supplemental coverage from 65, out-of-pocket throughout —
-with the price level set by the month's levels in the Life and grown at expected inflation plus the
-medical trend; full premium, no credit, no surcharge. Leaving out the age curve and the switch to
-Medicare would undervalue the costs before 65. The ratio is measured at each month's end (after
-December's settlement), on the flows from the next month to the Horizon. The nominal discount rate
-becomes monthly as (1 + d)^(1/12) − 1. Proposed clarification: *"Healthcare in the Funded Ratio
-follows the age curve and Medicare entry; only its price growth is deterministic. The ratio is
-measured at each month's end."*
+**I-21. The Funded Ratio's healthcare and its timing. (b) and (c)** **(c), as ruled (AR-7):** the
+spec's literal words are built. Each Person's healthcare flow starts at that Person's healthcare in
+the month as the Life charges it — marketplace premium at full price (no credit) before 65,
+Medicare Part B and D base premiums (no income-related surcharge) and supplemental coverage from
+65, plus out-of-pocket — and from the next month on only grows, at expected inflation plus the
+medical trend. There is no age curve and no switch to Medicare inside the present value: a Person
+on the marketplace this month is valued as on the marketplace to the Horizon. That is what §1 says
+and the less favourable reading (a marketplace premium carried for life costs more than Medicare);
+it is flagged as a question for Dan (`flags.md`). **(b)** The ratio is measured at each month's
+end (after December's settlement), on the flows from the next month to the Horizon, and the
+nominal discount rate becomes monthly as (1 + d)^(1/12) − 1. Clarification (in §1, Funded Ratio):
+*"The ratio is measured at each month's end, on the flows of the months after it; the nominal rate
+is applied monthly as (1 + rate)^(1/12) − 1."*
 
 **I-22. Which months a Life lives. (b)** A Life simulates every month whose first day is before
 the Horizon date. Years Short = (number of those months from the bankrupt month to the last,
-inclusive) ÷ 12, rounded half up to one decimal. Proposed clarification: *"The last month simulated
-is the one in which the Horizon birthday falls."*
+inclusive) ÷ 12, rounded half up to one decimal. Clarification (in §1, Horizon): *"A Life's last
+month is the last that begins before the Horizon birthday."* (The design's first wording, "the month
+in which the Horizon birthday falls", was wrong for a birthday on the first of a month.)
 
 **I-23. Withdrawals when the order is exhausted (REQ-MC-9.8). (b)** The spec does not order the
 sources 9.8 reaches. The build uses: the band's own order with its caps lifted, then the other
 tax-deferred accounts available by their owner's age in REQ-MC-9.13's order, then Roth money
 withdrawable without additional tax (Roth IRA basis, then conversions past five years, then
-earnings when the owner is 59½). Proposed clarification: *"When the order is exhausted, sources are
-drawn in the band's order with caps lifted, then other permitted tax-deferred accounts in REQ-MC-9.13
-order, then Roth."*
+earnings when the owner is 59½). Clarification (in REQ-MC-9.8): *"When the order is exhausted,
+sources are drawn in the band's order with caps lifted, then other permitted tax-deferred accounts
+in REQ-MC-9.13 order, then Roth."*
 
 **I-24. New money's Securities. (b)** A target mix is by asset class. In the brokerage, new money of
 a class buys one synthetic holding per class ("new stocks", "new bonds", "new cash"), with its own
 cost basis and lots, so average cost and least-gain selection stay per holding. Bracket-fill and RMD
 excess reinvested in the brokerage buy stocks (the brokerage holds stocks, REQ-MC-10.2). In other
 accounts each asset class is one position (their holdings of a class are interchangeable: same
-return, no basis). Proposed clarification: *"New money in the brokerage buys a holding per asset
-class."*
+return, no basis). Clarification (in REQ-MC-3.11): *"New money in the brokerage buys a holding per
+asset class."*
 
 **I-25. Bucket arrangement mechanics (REQ-MC-10.1–10.4). (b)** Pinned algorithm in §3.8: household
 cash and the brokerage's own bonds and cash count first; Roth bonds and cash are exchanged to
 stocks; the remainder of each target is placed by exchange in the rule-of-55 plan, then other
 tax-deferred accounts in REQ-MC-9.13 order; what they cannot hold is bought in the brokerage by
 selling stocks least-gain first, within the ACA room. A refill only raises cash and bonds to their
-targets. Proposed clarification: the §3.8 algorithm, if Hobson wants it in the spec.
+targets. No spec edit: the design offered the algorithm only if Hobson wanted it in the spec, and
+REQ-MC-10.2, 10.3 and 2.9 already fix every choice it makes but the order among the other
+tax-deferred accounts, which is REQ-MC-9.13's wherever the order draws on them.
 
 **I-26. Start State reads are separate route calls. (b)** Each existing read route opens its own
 context, so the Start State is read in about six calls, not one transaction. The Run is meant to
@@ -260,10 +299,11 @@ start after the weekly books are updated, and the Start State is stored whole (R
 Run is explained by what it read. No change is proposed.
 
 **I-27. An active Investment Account with no snapshot on or before the as-of date. (b)**
-`Holding FetchAsOf` omits it. The CLI also reads `InvestmentAccount List`; such an account
+`Holding FetchAsOf` omits it. The Run route also reads `InvestmentAccount List`; such an account
 contributes nothing and the report names it among the values the Start State lacked (REQ-MC-14.8).
-Proposed clarification: *"An active Investment Account with no snapshot is counted at zero and
-named in the report."*
+Counting it at zero is the less favourable side (listed in `flags.md`). Clarification (in
+REQ-MC-2.1): *"An active Investment Account with no snapshot on or before the date is counted at
+zero, and the report names it."*
 
 **I-28. The rental Property named by the configuration. (b)** It must be in the Start State with
 use Rental and owned on the as-of date; otherwise the configuration item fails the Run naming it
@@ -272,62 +312,67 @@ named cash account.
 
 **I-29. RMDs before the Retirement Date. (b)** RMDs are taken only after the Retirement Date
 (REQ-MC-7.1 step 6). A spouse reaching RMD age while the primary Person still works is not modelled
-(working life). Proposed clarification: *"RMDs begin at the Retirement Date."*
+(working life). Clarification (in REQ-MC-9.9): *"RMDs begin at the Retirement Date."*
 
 **I-30. Other Social Security income before the Retirement Date. (a)** A spouse's benefit claimed
 while the primary Person works is working life's and is not modelled (REQ-MC-3.4).
 
-**I-31. Capital loss carryforward's character. (b)** The configured carryforward is one figure. It
-is taken as long-term, which offsets lower-taxed gains first — the less favourable reading.
+**I-31. Capital loss carryforward's character. (c)** The configured carryforward is one figure
+(REQ-MC-3.21). It is taken as wholly long-term, which offsets lower-taxed gains first — the less
+favourable reading. A tax-treatment choice, so class (c) and flagged (AR-8); no configuration
+change.
 
 **I-32. Per-Life records. (b)** REQ-MC-11.1's records are what the Life function returns (a pure
 value, tested directly). The Run persists them for the Lives the report and re-running need (§9.3),
 and aggregates for the rest: a Run simulates several hundred million Retirement Lives, and storing
-each one's yearly figures would be terabytes. Proposed clarification: *"The results database keeps
-each Life's record where the report uses it, and aggregates elsewhere."*
+each one's yearly figures would be terabytes. Clarification (in REQ-MC-11.1): *"The results
+database keeps each Life's record where the report uses it, and aggregates elsewhere."*
 
 **I-33. Sensitivities' Projection Lives. (b)** Scheduled Social Security and the spouse's income
 change nothing before the Retirement Date, so they reuse the deciding set's Futures, Projection Lives
 and Projected Split. An alternate rules set changes working-life rules (limits, wage base), so it
 gets its own Projection Lives and Projected Split, like parameter uncertainty (REQ-MC-12.12).
-Proposed clarification: *"The alternate-rules sensitivity has its own Projection Lives and Projected
-Split."*
+Clarification (in REQ-MC-12.12): *"The alternate-rules sensitivity has its own Projection Lives and
+Projected Split."*
 
 **I-34. Roth earnings and the five-year rule. (c)** Rules data §5 makes a Roth distribution
 qualified only five years after the first Roth contribution, but the configuration (§3) carries no
 such year. The build takes the least favourable reading: Roth earnings are never qualified; they are
 ordinary income when withdrawn, and carry additional tax before 59½. Under the baseline Roth comes
-last, so this rarely binds. **ESCALATION E-3.**
+last, so this rarely binds. Flagged (E-3).
 
-**I-35. The spousal benefit. (c)** Rules data §8.5 says a dually entitled Person "receives the
-larger of own and spousal". Law pays own benefit plus the reduced excess of half the worker's PIA
-over the Person's own PIA, each reduced for its own start month; the two differ in both directions
-depending on claiming ages. The build computes both and pays the smaller. **ESCALATION E-4.**
+**I-35. The spousal benefit. (c)** Rules data §8.5 and REQ-MC-7.2 say a dually entitled Person
+receives "the larger of own and spousal". Law (42 USC 402(b), (k)) pays own benefit plus the
+reduced excess of half the worker's PIA over the Person's own PIA, each reduced for its own start
+month; the two differ in both directions depending on claiming ages. The build computes both and
+pays the smaller. This departs from the spec's words (AR-2 is right about that); the departure is
+the brief's rule for a point where the spec seems wrong in law, and it is flagged (E-4).
 
 **I-36. Net investment income. (a)** Computed as law defines it: interest, dividends, net capital
 gains (after the loss limit, not below zero) and the rental's net income when positive; tax-deferred
 and Roth distributions are not investment income.
 
-### 1.5 ESCALATION candidates
+### 1.5 The first version's escalation candidates, as ruled
 
-None is resolved by this design; each is Dan's call.
+None of these stops the build.
 
-- **E-1. Run time.** At an illustrative configuration (84 candidates, N = 1,000, $25,000 step,
-  $5,000,000 ceiling, four Assumption Sets, four sensitivities) the estimate is about 11–12 hours,
-  over the 10-hour target (§12). The cost is linear in (ceiling − Requirement) ÷ step. Options, all
-  Dan's: a ceiling nearer the expected Total Requirement (1.5× gives ≈ 7.5 h), a coarser step,
-  running some sensitivities on alternate weeks, or a separate ceiling for the Available search
-  (a spec change to REQ-MC-3.22/12.4; saves about 30%).
-- **E-2. One non-converging plan discards the whole Run** (REQ-MC-9.2). Mitigated (I-9), not
-  removed. An alternative — record the Life as failed and continue — would change what fails.
-- **E-3. Roth five-year start years are not in the configuration** (I-34). Proposed: add each
-  Person's first Roth IRA contribution year and the Roth employer plan's first designated Roth
-  contribution year to §3.
-- **E-4. Spousal benefit rule** (I-35): rules data's plain-language rule versus 42 USC 402(b), (k);
-  the build pays the smaller until Hobson rules.
-- **E-5. Social Security earnings in the Retirement Date's year exclude pre-tax deferrals**
-  (REQ-MC-3.19 via 7.10); FICA wages include them. Understates one year's earnings (least
-  favourable). Already noted by Hobson; listed so it stays visible.
+- **E-1. Run time — not an escalation yet; configuration.** The grid's step and ceiling, the search
+  range and N are configuration (REQ-MC-3.22). The build implements every exact speedup (§11.4),
+  the `estimate` command, and a **warning, not a refusal,** before `run` when the estimate exceeds
+  10 hours (§12.4). The end-to-end slice measures the real per-Life cost; only if a full Run at a
+  reasonable configuration (ceiling about 1.5× the expected Requirement, $25,000 step, N = 1,000)
+  still cannot finish in 10 hours does it become an escalation in the build report. Also settles
+  AR-1.
+- **E-2. One non-converging plan fails the Run — a risk, not an escalation.** It is what REQ-MC-9.2
+  says. Mitigated by I-9's start; the failing Life is named deterministically (§6).
+- **E-3. Roth five-year clock — least-favourable reading, flagged.** I-34 is built as written.
+- **E-4. Spousal benefit — least-favourable reading, flagged.** I-35 is built: compute the rules
+  data's "larger of own and spousal" and law's own-plus-reduced-excess, pay the smaller. Settles
+  AR-2.
+- **E-5. Social Security earnings in the Retirement Date's year exclude pre-tax deferrals — flagged.**
+  REQ-MC-3.19 takes them from REQ-MC-7.10's wages, which are after pre-tax deferrals; FICA wages
+  include them. The build follows the spec, which understates one year's earnings (less
+  favourable).
 
 ---
 
@@ -341,38 +386,52 @@ Upward". **Hobson to add "retirement simulation" to that principle in the archim
 
 | Project | Tier | References | Holds |
 |---|---|---|---|
-| `Src/Business.FinancialServices.MonteCarlo` | Business | `App.Utility` only | The pure simulation core: numeric types, rules projection, generators, tax/benefit/healthcare functions, the Life, the FI test orchestration. No database, no I/O, no SonOfLeo domain types, no clock. The canonical data files (§7) as embedded resources, exposed as raw text. |
-| `Src/Business.FinancialServices.MonteCarloResults` | Business | the core, `App.DataAccessLayer`, `App.Session`, `App.Operation` | The results store: one entity module per results table (`persist`, `fetchByRunId`, …), its error DU and auditable action as the container's foundations, and the report read. |
-| `Src/Ui.InterfaceBridge` (additions) | Ui | unchanged | `InterfaceContracts/MonteCarloContracts.fs` (household configuration, rules data, Assumption Set and stored-Start-State contracts), `BoundaryConverters/MonteCarloConverters.fs` (route returns → Start State; configuration contract → core configuration with REQ-MC-3.1 strictness; data files → core types), `ReportWriters/MonteCarloReportWriter.fs`. Placed after the classification files in each layer. |
-| `Src/Ui.MonteCarloCli` | Ui (interface) | `Ui.InterfaceBridge`, the core, the results store | `MonteCarloCliError.fs`, `StartStateRead.fs` (calls existing route handlers in process), `Program.fs`. Commands: `run`, `rerun <runId>`, `report <runId>`, `validate`, `estimate`. |
+| `Src/Business.FinancialServices.MonteCarlo` | Business | `App.Utility` only | The pure simulation core: its foundations first — `MonteCarloError` (a DU implementing `IAppError`, no wildcard `ToMessage`, AR-15), units and `Month`, the shared contracts between slices (`Future`, `RulesYear`, `ProjectionRecord`, `RetirementOutcome`, `LifeRequest`, §3.10a) and `ModelVersion` — then rules projection, generators, tax/benefit/healthcare functions, the Life, the FI test orchestration. No database, no I/O, no SonOfLeo domain types, no clock. The canonical data files (§7) as embedded resources, exposed as raw text. |
+| `Src/Business.FinancialServices.MonteCarloResults` | Business | the core, `App.Utility`, `App.DataAccessLayer` | The results store: one entity module per results table (`persist`, `persistBatch`, `fetchByRunId`, …), its error DU as the container's foundation, and the report read. Every function takes a `ResultsContext` (a `ResultsTransaction` and the operation's instant), never `App.Session.Context`, so no call can resolve SonOfLeo's data source (AR-9). |
+| `Src/Ui.InterfaceBridge` (additions) | Ui | adds direct `ProjectReference`s to the core and the results store, in base-first order: `App.Utility`, `App.DataAccessLayer`, `App.Session`, `Business.FinancialServices.MonteCarlo`, `Business.FinancialServices.MonteCarloResults`, `Business.CrossDomainOrchestration` (AR-16) | Contracts and converters, split by concern so that parallel build slices do not edit one file: `InterfaceContracts/MonteCarloDataContracts.fs` and `BoundaryConverters/MonteCarloDataConverters.fs` (rules data, Assumption Sets, market history → core types); `InterfaceContracts/MonteCarloHouseholdContracts.fs` and `BoundaryConverters/MonteCarloHouseholdConverters.fs` (configuration contract → core configuration with REQ-MC-3.1 strictness); `BoundaryConverters/MonteCarloStartStateConverters.fs` (route returns → Start State); `BoundaryConverters/MonteCarloResultsConverters.fs` (core results → results-store rows) — together called `MonteCarloConverters` below; `ReportWriters/MonteCarloReportWriter.fs`, `Routes/MonteCarloStartStateRead.fs` (calls the existing read route handlers in process, §2.3) and `Routes/MonteCarloRoutes.fs` — the Run flow: `run`, `rerun`, `report`, `validate`, `estimate` (read → validate → simulate → persist → report), calling the core and the results store (AR-10). Each file placed after the classification files in its layer. |
+| `Src/Ui.MonteCarloCli` | Ui (interface) | `Ui.InterfaceBridge` only | `MonteCarloCliError.fs` and `Program.fs`: a thin dispatcher like `Ui.OperatorCli`. It parses arguments (`--household`, `--as-of`, `--report-dir`, `--alternate-rules`, `--keep-lives`, `--threads`) and calls the matching `MonteCarloRoutes` function. No business flow. |
 
 Why two Business projects: the project boundary makes the core's purity a compile-time fact (it
 cannot see the data access layer), which is what lets every REQ area be tested as a pure function.
 
-### 2.2 Additive changes outside the new projects (for Dan's approval)
+### 2.2 Additive changes outside the new projects (approved by the build lead)
 
-1. **`App.DataAccessLayer`:** a second lazily built data source from the configuration key
+All four are additive and change no existing behaviour, schema or data (`design-rulings.md`).
+
+1. **`App.DataAccessLayer`:** a new module `SimulationResults.fs` (after `ExecuteNonQuery.fs`) with
+   a second lazily built data source from the configuration key
    `SimulationResultsConnectionStringEnvVar` (the name of an environment variable, as with the
-   existing key), and `DbTransaction.createSimulationResultsDbTransaction`. Results-store functions
-   run inside a context created with `ExistingTransaction` on that transaction. Existing functions
-   are unchanged. (The execute functions resolve the existing data source before using the given
-   transaction, so the CLI and the results-store tests need both variables set; they do anyway.)
-   Two new `DalError` cases for the missing setting. Npgsql stays inside this project
-   (`Checks/check-npgsql.sh`).
+   existing key); a distinct `ResultsTransaction` type (private record over its own connection and
+   transaction; `createResultsTransaction`, `commit`, `rollback`); and results-only execute
+   functions (`executeResultsNonQuery`, `executeResultsReader`, `executeResultsScalar`) that take a
+   `ResultsTransaction` and resolve only the results data source. There is no `NoTransaction`
+   path: reads also run inside a `ResultsTransaction`. So the target is part of the type, and a
+   results-store call cannot reach SonOfLeo's database (AR-9). Existing types and functions are
+   unchanged. Two new `DalError` cases for the missing setting. Npgsql stays inside this project
+   (`Checks/check-npgsql.sh`). No test cites the separate-database requirement, which is waived
+   ("enforced by configuration"): a test citing it would make the waiver stale. The type is the
+   enforcement.
 2. **`DbMigration`:** results scripts in `DbMigration/MonteCarloScripts/`; the Migrator gains a
-   target family choice (SonOfLeo or simulation results), the latter with environments 4–6 and its
-   own connection strings in `appsettings.json`. SonOfLeo's scripts and history are untouched.
-3. **A new interface side.** The CLI calls the operator routes' read verbs (§2.3). The "UI Layers
-   Build Upward" principle names two sides (report and operator); the simulator is a third that
-   uses operator read routes, as Dan's constraint requires. Hobson to record it in the archimate
-   model.
-4. **`Checks/check-montecarlo-data.sh`** (§7.4).
+   target family choice (`--target results`), the results family with environments 4–6 and its
+   own connection strings in `appsettings.json`. The existing invocation, with no new argument,
+   keeps targeting SonOfLeo exactly as today (AR-23). The migration tool is outside every spec's
+   scope (`DataAccessLayer.md`, Scope), so no requirement exists for a test to cite; the implementing
+   agent verifies the default by running the existing invocation against the test environment and
+   records the output in its slice report. SonOfLeo's scripts and history are untouched.
+3. **A new interface side.** The Run route reads through the operator routes' read verbs (§2.3).
+   The "UI Layers Build Upward" principle names two sides (report and operator); the simulator is
+   a third that uses operator read routes. Approved by the build lead; the archimate addition (and
+   "retirement simulation" in "Domains Build Upward") is noted for Hobson in the build report. The
+   build does not edit the archimate model.
+4. **`Checks/check-montecarlo-data.sh`** (§7.4) and **`Checks/check-montecarlo-determinism.sh`**
+   (§5.2, AR-13), both picked up by `Checks/run-all.sh` (it runs every `check-*.sh`).
 
 ### 2.3 Reading the Start State (REQ-MC-2.1) — existing routes only
 
-The CLI calls route handlers in process (from the command-route tables, by domain and verb), with
-the payload JSON the route takes, and keeps each returned JSON string verbatim for the Run header
-(REQ-MC-2.2). Every call is read-only (`FetchOnly`, no transaction).
+`MonteCarloStartStateRead` (in the bridge) calls route handlers in process (from the
+command-route tables, by domain and verb), with the payload JSON the route takes, and keeps each
+returned JSON string verbatim for the Run header (REQ-MC-2.2). Every call is read-only
+(`FetchOnly`, no transaction).
 
 | Start State item | Route (domain / verb) | Payload | Fields used |
 |---|---|---|---|
@@ -385,9 +444,9 @@ the payload JSON the route takes, and keeps each returned JSON string verbatim f
 
 **No new route is needed.** Balance Accounts are not read (REQ-MC-2.1).
 
-The as-of date is the `run` argument, defaulting to the date of the CLI context's initiation
-instant (`Calendar.dateFromInstant`, `Checks/check-clock.sh`). The Run's start instant is that same
-instant.
+The as-of date is the `run` argument, defaulting to the date of the Run route's context's
+initiation instant (`Calendar.dateFromInstant`, `Checks/check-clock.sh`). The Run's start instant
+is that same instant.
 
 ### 2.4 Tests
 
@@ -395,15 +454,18 @@ instant.
 |---|---|---|
 | Core functions (every seam in §14), converters from contracts to core types, report writer on a stored-result value | `Tests/Tests.Isolated/MonteCarlo/` | 1 |
 | The invented exemplar configuration and Start State builders | `Tests/Tests.Helpers/MonteCarlo/` (`household.exemplar.json` as an `EmbeddedResource`, so isolated tests touch no file system; `MonteCarloExemplar.fs` loads it and builds the invented Start State) | — |
-| Results store (write and read back on the results test database) | `Tests/Tests.Integrated/MonteCarlo/` | 3 (test-owned transaction on the results database, rolled back) |
-| Start State read from the SonOfLeo test fixture; a whole small Run through the CLI | `Tests/Tests.Integrated/MonteCarlo/` | 2 and 5 |
+| Results store (write and read back on the results test database) | `Tests/Tests.Integrated/MonteCarlo/` | 3 (test-owned `ResultsTransaction`, rolled back) |
+| Start State read from the SonOfLeo test fixture through the existing routes | `Tests/Tests.Integrated/MonteCarlo/` | 2 |
+| A whole small Run through the CLI; `rerun` of it gives identical stored results; `report` of it | `Tests/Tests.Integrated/MonteCarlo/` | 5 (deletes its Runs by `run_id` in `finally`; the results tables cascade) |
 
-The traceability script scans every git-tracked `Tests/*.fs` and counts IDs only inside backtick test
-names, so either project is seen. Integrated tests may not hard-wire a near-present date
+The traceability script greps every git-tracked file under `Tests/` for the ID pattern, so either
+project is seen; a requirement ID may appear only where a test in that file covers it, and never a
+waived one (the stale-waiver check). Integrated tests may not hard-wire a near-present date
 (`check-hardwired-dates.sh`) and may not create database objects (`check-test-ddl.sh`): the results
 test database is built by the migrations. A Run with N ≥ 1,000 is never needed by isolated tests:
 the N floor is one `confirm` at Run validation, and every inner function takes N as an argument
-(§14). The form-5 test uses a configuration with one candidate and a coarse grid (a few minutes).
+(§14). The form-5 test uses a configuration with one candidate, a coarse grid and N = 1,000 with
+one Assumption Set (a few minutes).
 
 ---
 
@@ -451,10 +513,18 @@ these are functions of the Future, the rules data and configuration only, identi
 on that Future — computing them once is exact, and they are read-only. (This is not the previous
 simulator's fault, which reused one Life's own figures in another.)
 
-### 3.4 Life state (struct of arrays, mutable, one per worker)
+### 3.4 Life state (one backing array, mutable, one per task)
 
-`LifeState` is a class of preallocated arrays and scalars, one instance per task, reused for each
-Life the task runs (§6):
+`LifeState` keeps **every** field in one backing `float[]` with named offsets fixed per Run by a
+`LifeStateLayout` (integer-valued fields — months, counts — are stored as exact small floats).
+It has no field outside that array. One instance serves a task and is reset before each Life by
+`LifeState.resetFrom`, a whole-array copy from the Life's starting snapshot, so every field — tax
+year, MAGI history, plan, bucket targets, lot ring, outcome accumulators — is overwritten by
+construction and nothing written by Life n−1 survives into Life n (AR-6). The plan's scratch state
+is a second `LifeState` of the same layout, restored the same way per plan iteration. A test runs
+Life n after Life m on one instance and checks it equals Life n on a fresh instance (REQ-MC-6.3).
+If profiling ever shows allocation does not matter, a fresh instance per Life is equally correct.
+The fields:
 
 - per holding slot: `value`, `costBasis`, and for brokerage slots a lot ring: one aggregated
   long-term fraction plus twelve monthly fractions (shares acquired in each of the last twelve
@@ -475,9 +545,9 @@ Life the task runs (§6):
 - bucket targets;
 - outcome accumulators (REQ-MC-11.1).
 
-A **snapshot** is the same state flattened into one `float[]` with a per-Run layout; restoring is one
-array copy. Projection Lives write one snapshot per candidate into a preallocated
-`float[candidates][lives][layout]` block.
+A **snapshot** is a copy of the backing array; restoring is one array copy. Projection Lives
+write one snapshot per candidate into a preallocated `float[candidates][lives][layout]` block,
+which is read-only once written.
 
 ### 3.5 Tax-year accumulators
 
@@ -559,12 +629,21 @@ unplanned withdrawal may use (REQ-MC-9.2).
 
 Every flow in the present value is "level in the Life this month × a deterministic schedule", so
 PV(m) = Σ over flow categories of level(m) × A_cat(m), where A_cat(m) = Σ_{j>m} mask_cat(j) ×
-shape_cat(j) × ((1 + g_cat) / (1 + d))^(j − m), computed once per (Assumption Set, candidate) by
-backward recursion. Categories: price-indexed Floor, fixed nominal Floor (with Loans), Lump Sums,
-rent (subtracted), each Person's healthcare (shape = age curve before 65, Medicare items after),
-each Person's Social Security (subtracted; shape = payable fraction by year; a Person not yet
-entitled has their PIA grown at expected inflation plus the real-wage differential to entitlement).
-Monthly cost: a dozen multiplications.
+shape_cat(j) × ((1 + g_cat) / (1 + d))^(j − m), with d the monthly nominal discount rate (I-21),
+computed once per (Assumption Set, candidate) by backward recursion. Categories: price-indexed
+Floor, fixed nominal Floor (with Loans), Lump Sums (level = the as-of amount × the Life's
+cumulative inflation at m), rent (subtracted), each Person's healthcare, each Person's Social
+Security (subtracted; shape = payable fraction by year; a Person not yet entitled has their PIA
+grown at expected inflation plus the real-wage differential to entitlement). **Healthcare, as
+ruled (AR-7):** the level is that Person's healthcare charged in month m at full premium — the
+marketplace premium with no credit, or the Medicare Part B and D base premiums with no surcharge
+plus supplemental coverage — plus a twelfth of the year's out-of-pocket; the shape is 1 in every
+month to the Horizon; g = expected inflation plus the medical trend. No age curve, no Medicare
+switch (flagged, `flags.md`). Monthly cost: a dozen multiplications.
+
+The ratio is a DU, `Ratio of float | FullyFunded` (PV ≤ 0): `FullyFunded` passes any minimum and is
+never the lowest ratio while a finite one exists. It is stored as a null `lowest_funded_ratio`
+with `fully_funded = true` (AR-17), never as an infinite double.
 
 ### 3.10 Rescaling a Projection Life (REQ-MC-6.2)
 
@@ -575,6 +654,26 @@ pair by the Life's cumulative inflation to the candidate, and multiplies by the 
 Zero available funds: the amount enters the brokerage's new-money slots at its target mix, basis
 equal to cost, lots acquired in the candidate month. Zero locked funds: it enters the primary
 Person's employer plan at its target mix. The HSA is unchanged.
+
+### 3.11 Shared contracts between slices
+
+So that the slices of `build-plan.md` can be built in parallel, the core's foundation files (built
+first) fix the types that cross slice boundaries:
+
+- `Future` (§4.1) and `FutureTables` (§3.3: cumulative inflation, stock index, Peak, at-Peak flag,
+  CPI and wage index by January 1, COLA by year, `RulesYear` per year);
+- `RulesYear`: every projected rules value for one year, by row id, plus the tables (§7.2);
+- `ProjectionRecord`: per candidate, available funds, countable wealth and cumulative inflation
+  (REQ-MC-11.1), and the snapshot handle;
+- `RetirementOutcome`: REQ-MC-11.1's record (bankrupt month option, Years Short, Forced Equity
+  Sales, lowest Funded Ratio and month, Stress-free, year-end Portfolio, countable wealth and
+  cumulative inflation, year taxes, healthcare and credit) plus, for a replay, `windowEnd` and the
+  Funded Ratio at it;
+- `LifeRequest`: (scope, Future set or replay start month, n, candidate, tested pair or `Unrescaled`,
+  `stopAtWindowEnd`);
+- `ILifeRunner`: `runProjection` and `runRetirement : LifeRequest -> Result<RetirementOutcome,
+  MonteCarloError>`. `FiTest.run` takes it as an argument (§14), so the orchestration is tested with
+  a stub and wired to the real Life only in the last slice.
 
 ---
 
@@ -627,10 +726,12 @@ and bond expected annual returns (set value + sd × z, in the set's own conventi
 ### 4.4 Historical replay
 
 The CSV's rows from the start month: stock and bond total returns, bill return as cash, CPI change as
-inflation; income split by the Historical set's yields (2.95% and 5.61% a year, ÷ 12). For a replay
-Life the core builds a **splice**: the starting Projection Life's Future up to the candidate, history
-after it; §3.3's tables are computed on the splice (index and Peak continuous, I-13; rules values
-projected on the Life's actual inflation path).
+inflation; income split by the Historical Assumption Set's stock and bond income yields, read from
+the Assumption Sets file (÷ 12), never written into code (AR-22). For a replay Life the core builds
+a **splice**: the starting Projection Life's Future up to the candidate, history after it; §3.3's
+tables are computed on the splice (index and Peak continuous, I-13; rules values projected on the
+Life's actual inflation path). Every splice of a residency group is built in the replay phase
+(§11.2 step 4), before any scan, and is read-only after (AR-5).
 
 ---
 
@@ -649,6 +750,14 @@ t = s1 << 17; s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3; s2 ^= t; s3 = rotl(s3, 45)
 (only IEEE `+ − × ÷` and bit manipulation). `pow x y` = `exp(y × log x)` for non-integer y; integer
 powers by repeated squaring. .NET does not contract `a × b + c` into fused multiply-add, so the
 results are identical on every x64 and ARM64 machine. `sqrt` is `Math.Sqrt` (correctly rounded).
+Golden-value tests pin the ports; they run on the build container (x64) and, where one is
+available, on ARM64.
+
+`Checks/check-montecarlo-determinism.sh` (AR-13) fails when any `.fs` file of the core other than
+`DeterministicMath.fs` contains `Math.Exp`, `Math.Log`, `Math.Pow`, `MathF.`, `Math.FusedMultiplyAdd`,
+a float `**`, the F# `exp`, `log` or `log10` functions (`exp `, `exp(`, `log `, `log(`), `Vector<`, `Vector128`/`Vector256`, `TensorPrimitives`, or a module-level `let mutable`.
+It is a grep, so it errs toward false alarms; a deliberate exception is allowlisted by file and
+line pattern inside the script, with its reason.
 
 ### 5.3 Normal
 
@@ -692,21 +801,36 @@ raises the model version's major number (the Futures change).
 ## 6. Parallelism and determinism (REQ-MC-6.3, 6.4)
 
 - **Unit of parallel work:** a task — one (scope, candidate, search kind) scan of the grid — plus
-  the measurement, replay and check tasks of §11. Within a task, Lives run one after another in
-  ascending n; the task owns its `LifeState` and scratch plan state. Projection Lives run in parallel
-  over n, each writing its own slots of the snapshot block.
-- **Shared data is immutable:** run tables, Future arrays and Future-derived tables, snapshots once
-  written. No locks, no caches written during simulation, no static mutable state.
+  the replay, measurement and check tasks of §11. Within a task, Lives run one after another in
+  ascending n; the task owns its `LifeState` and scratch plan state, reset whole before each Life
+  (§3.4). Projection Lives run in parallel over n, each writing its own slots of the snapshot block.
+- **Nothing written during simulation is shared between Lives** (AR-5). Shared data is immutable:
+  run tables, Future arrays and Future-derived tables, snapshots once written, and the replay
+  table, which is built completely in the replay phase (§11.2 step 4) before any scan and only read
+  after. No locks, no caches, no lazily built shared values, no static mutable state
+  (`Checks/check-montecarlo-determinism.sh` catches module-level `let mutable`).
 - **Results are written to preallocated slots** indexed by (task, grid point) or n. All reductions
   (counts, shares, percentiles, sums) run afterwards, single-threaded, in index order, so
   floating-point sums are the same on any number of threads.
 - **Early termination** (§11.4) depends only on the counts of Lives 1..k in a fixed order, so a
   point's pass/fail, and even how many Lives it evaluated, are the same however tasks are scheduled.
-- **Order of work:** one Futures group at a time (the Futures and Projection Lives of an (Assumption
-  Set, correlation, switch, rules) combination, validation and test sets), its tasks queued
-  longest-first to `Parallel.ForEach` with the machine's processor count. Memory stays near 1–2 GB.
-- The first correlation's groups run before the second's, so each set's Projected Split and replay
-  starting Lives (which come from the first) exist before they are needed.
+- **Errors** (AR-15). A Life returns `Result<RetirementOutcome, MonteCarloError>`; no exception
+  crosses the parallel loop (an unexpected exception inside a task is caught at the task boundary
+  and wrapped as `MonteCarloError.UnexpectedFailure` with the Life's index). A task writes its
+  `Result` into its slot. Every Life has a total-order index (residency group, scope, Future set,
+  n, candidate, search, grid amount). On a failure the shared cancellation flag records the least
+  failing index so far; a task skips only work whose index is greater than it, and work below it
+  completes. The Run then fails with the least failing index's error, so the same inputs always
+  name the same Life, whatever the threads did.
+- **Degree of parallelism and order are parameters.** `FiTest.run` takes `parallelism: int`
+  (default the processor count; `--threads`) and `taskOrder: TaskOrder` (`LongestFirst` or
+  `Shuffled seed`), so a test compares a Run's results bit for bit across 1 thread, n threads and a
+  shuffled order (AR-14).
+- **Order of work** (AR-4). The unit of residency is a **residency group**: one (search kind,
+  rules set, Assumption Set) with **both** correlation values, validation and test sets. Its
+  Futures, Projection Lives, snapshots and replay table stay in memory until every measurement
+  that needs them is done (§11.2), then are dropped. Groups run one after another; within a group,
+  tasks are queued to `Parallel.ForEach` in `taskOrder`. Peak memory ≈ 2–3.5 GB (I-6).
 
 ---
 
@@ -724,6 +848,11 @@ bridge converters (contracts → core types):
 
 An alternate rules set (REQ-MC-4.5) is a file of the same schema supplied by `--alternate-rules
 <path>` (repeatable).
+
+**The Run stores what it used, whole** (AR-12): the rules data JSON, each alternate rules JSON, the
+Assumption Sets JSON and the market history CSV text are written into the Run header (§9.2) as
+read. `rerun` and `report` use the stored content, never the files current at the time, so a Run
+made under rules 2027.1 can be re-run and re-reported after the file moves to 2027.2.
 
 ### 7.2 Rules data schema
 
@@ -863,7 +992,8 @@ JSON path), every non-option field must be present (else "missing item", with it
 `Json.fromJson` deserialises (the shared options are not changed). Then each value is validated and
 turned into core types (`HouseholdConfig.create`, returning every error named); with the Start State
 it checks REQ-MC-2.4 to 2.8, 3.2, 3.17, the state carried by the rules data (REQ-MC-7.7), I-14,
-I-18, I-28, N ≥ 1,000, positive semidefinite correlations. All before any Life.
+I-18, I-28, N ≥ 1,000, positive semidefinite correlations, alternate rules sets with distinct
+versions (AR-11), and a code version that carries a commit (AR-21). All before any Life.
 
 ### 8.3 The exemplar (`Tests/Tests.Helpers/MonteCarlo/household.exemplar.json`)
 
@@ -903,7 +1033,7 @@ The core takes `StartState` (core types): as-of date; Persons (name, birthdate);
 (name, tax treatment, owners, contribution basis option, lines: Security name, Benchmark option,
 investment type option, market value, reported cost basis option, lots); cash accounts and
 liabilities (code, name, balance); Properties (name, use, owned). Tests build it directly through
-`MonteCarloExemplar.startState` (invented, matching the exemplar). The CLI builds the same type from
+`MonteCarloExemplar.startState` (invented, matching the exemplar). The Run route builds the same type from
 the routes' JSON with `` convert [StartStateRouteReads] to [StartState] `` (a pure converter, tested
 isolated on invented contract records). The stored form (REQ-MC-2.2) is the routes' JSON as read, so
 `rerun` re-converts exactly what the original Run converted.
@@ -917,56 +1047,66 @@ isolated on invented contract records). The stored form (REQ-MC-2.2) is the rout
 A separate Postgres database per environment (`sonofleo_montecarlo_dev`, `_test`, `_prod`), schema
 `montecarlo`, created by `DbMigration/MonteCarloScripts/`. Connection from the environment variable
 named by `SimulationResultsConnectionStringEnvVar` (REQ-MC-13.1, waived: enforced by this
-configuration). Every table hangs off `run` with `on delete cascade`, so results can be truncated
-and regenerated (REQ-MC-13.5).
+configuration), reached only through `ResultsTransaction` (§2.2), so the results store cannot reach
+SonOfLeo's database by type (AR-9). Every table hangs off `run` with `on delete cascade`, so
+results can be truncated and regenerated (REQ-MC-13.5).
 
 ### 9.2 Tables
 
 | Table (alias) | Key | Columns |
 |---|---|---|
-| `run` (`mcr`) | `run_id` uuid | `started_at` timestamptz, `completed_at`, `status` (`Running`, `Completed`, `Failed`), `failure_message`, `as_of_date` date, `start_state` jsonb (the routes' JSON as read), `household_config` jsonb (as read, verbatim), `rules_data_version` text, `alternate_rules_versions` text[], `assumption_sets` jsonb (every value used), `market_history_version` text, `future_sets` jsonb (names and N), `policy` jsonb (name, version, parameters), `code_version` text, `model_major` int, `model_minor` int |
+| `run` (`mcr`) | `run_id` uuid | `started_at` timestamptz, `completed_at`, `status` (`Running`, `Completed`, `Failed`), `failure_message`, `as_of_date` date, `start_state` jsonb (the routes' JSON as read), `household_config` jsonb (as read, verbatim), `rules_data_version` text, `rules_data` jsonb (the file as used), `alternate_rules` jsonb (array of the files as used, each with its version), `assumption_sets` jsonb (the file as used), `market_history_version` text, `market_history_sha256` text, `market_history_csv` text (as used), `future_sets` jsonb (names and N), `policy` jsonb (name, version, parameters), `code_version` text, `model_major` int, `model_minor` int, `rerun_of` uuid null |
 | `run_scope` (`mcs`) | `scope_id` | `run_id`, `kind` (`Main`, `ScheduledSocialSecurity`, `SpouseIncome`, `AlternateRules`, `ParameterUncertainty`), `rules_version`, `assumption_set`, `correlation`, `correlation_ordinal` |
 | `projection_life` (`mcpl`) | (`scope_id`, `future_set`, `n`) | `available_today` float8[], `countable_today` float8[], `cumulative_inflation` float8[] — one element per candidate (REQ-MC-11.1); kept for scopes with their own Projection Lives |
-| `projected_split` (`mcps`) | (`run_id`, `kind`, `assumption_set`, `candidate`) | `available_today`, `locked_today`, `median_n` |
+| `projected_split` (`mcps`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`) | `available_today`, `locked_today`, `median_n` |
 | `grid_point` (`mcgp`) | (`scope_id`, `candidate`, `search`, `amount_today`) | `passed`, `decided_by` (`Replay`, `Counts`, `Full`), `lives_evaluated`, `bankrupt_count`, `stress_free_count` |
-| `requirement` (`mcrq`) | (`run_id`, `kind`, `assumption_set`, `candidate`, `search`) | `amount_today` (null when unreachable), `least_passing_by_correlation` float8[2] |
+| `requirement` (`mcrq`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`) | `amount_today` (null when unreachable), `least_passing_by_correlation` float8[2] |
 | `requirement_measure` (`mcrm`) | (`requirement` key, `correlation`, `future_set`) | `bankrupt_share`, `bankrupt_se`, `stress_free_share`, `stress_free_se`, `median_years_short`, `test_failing` |
-| `replay_result` (`mcrr`) | (`run_id`, `kind`, `assumption_set`, `candidate`, `search`, `amount_today`, `start_month`) | `passed`, `bankrupt_month`, `years_short`, `window_months`, `funded_ratio_at_end` (only for the Requirement amounts and the present-position test) |
-| `retirement_life` (`mcrl`) | `retirement_life_id` | `run_id`, `purpose` (`TotalRequirementChart`, `ApproximationCheck`), `scope_id`, `future_set`, `n`, `candidate`, `available_today`, `locked_today`, `bankrupt`, `bankrupt_month`, `years_short`, `lowest_funded_ratio`, `lowest_funded_ratio_month`, `stress_free`, `forced_equity_sales` jsonb, `year_end_portfolio`, `year_end_countable`, `year_end_cumulative_inflation`, `year_taxes`, `year_healthcare`, `year_credit` (float8[]) |
+| `replay_result` (`mcrr`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`, `amount_today`, `start_month`) | `passed`, `bankrupt_month`, `years_short`, `window_months`, `funded_ratio_at_window_end` (null with `fully_funded_at_window_end`), stored for the Requirement amounts and the present-position test |
+| `retirement_life` (`mcrl`) | `retirement_life_id` | `run_id`, `purpose` (`TotalRequirementChart`, `ApproximationCheck`), `scope_id`, `future_set`, `n`, `candidate`, `available_today`, `locked_today`, `bankrupt`, `bankrupt_month`, `years_short`, `lowest_funded_ratio` (null when `fully_funded`), `fully_funded` bool, `lowest_funded_ratio_month`, `stress_free`, `forced_equity_sales` jsonb, `year_end_portfolio`, `year_end_countable`, `year_end_cumulative_inflation`, `year_taxes`, `year_healthcare`, `year_credit` (float8[]) |
 | `present_position` (`mcpp`) | (`run_id`, `assumption_set`, `correlation`, `future_set`) | `bankrupt_share`, `stress_free_share`, `replays_passed`, `passed` |
 | `position_check` (`mcpc`) | (`run_id`, `candidate`) | `available_today`, `countable_today`, `meets` |
 | `household_path` (`mchp`) | (`run_id`, `candidate`) | `share_crossed` |
 
 Aliases are new and unique across the codebase (SrcDeveloper table). Amounts are `double precision`,
-nominal where named so and `_today` where deflated.
+nominal where named so and `_today` where deflated. A rules set is identified by its version
+string; a Run that names two alternate rules sets with the same version fails validation, so the
+keys stay unique (AR-11).
 
 ### 9.3 Volume and what is kept
 
 Per Run, with the §12 configuration: `grid_point` ≈ 16 scopes × 84 × 2 × 200 ≈ 540,000 rows
-(≈ 45 MB), `projection_life` ≈ 24,000 rows (≈ 50 MB), `retirement_life` ≈ 1,250 rows, the rest
-small. Per-Life records are kept for the REQ-MC-14.5 chart's Lives (1,000) and the REQ-MC-12.13
-Lives (3 per candidate). Everything else the report shows is an aggregate computed from in-memory
-records before they are dropped (I-32). A `--keep-lives` switch persists the full per-Life record of
-every measurement Life for diagnosis (tens of millions of rows; off by default).
+(≈ 45 MB), `projection_life` ≈ 24,000 rows (≈ 50 MB), `retirement_life` ≈ 1,250 rows, the stored
+inputs ≈ 0.5 MB, the rest small. Per-Life records are kept for the REQ-MC-14.5 chart's Lives
+(1,000) and the REQ-MC-12.13 Lives (3 per candidate). Everything else the report shows is an
+aggregate computed from in-memory records before they are dropped (I-32). A `--keep-lives` switch
+persists the full per-Life record of every measurement Life for diagnosis (tens of millions of
+rows; off by default).
 
-Bulk writes use the existing data access layer: rows are sent in chunks of 5,000 as one `Jsonb`
-parameter and inserted with `jsonb_to_recordset` (doubles serialise shortest-round-trip, so values
-are exact). No new data-access function is needed for this.
+Bulk writes go through the results execute functions (§2.2): rows are sent in chunks of 5,000 as
+one `Jsonb` parameter and inserted with `jsonb_to_recordset` (doubles serialise shortest-round-trip,
+so values are exact; no NaN or infinity is ever serialised, AR-17). Each table's bulk function is
+named `persistBatch` and added to the naming inventory beside `persist` (AR-18).
 
 ### 9.4 Writing a Run
 
-The header row is written with status `Running` before any Life; results are written when the
-computation is complete, in one transaction; the header is then marked `Completed` (or `Failed` with
-the error's message). Re-running a stored Run (`rerun <runId>`) reads the stored inputs, re-converts
-them and writes a new Run; under the same model and code version its results are identical
-(REQ-MC-13.4).
+The header row is written with status `Running` before any Life, in its own results operation.
+Results are written when the computation is complete, in one transaction. Completion (`Completed`
+or `Failed` with the error's message, and `completed_at`) is a separate operation,
+`Run.markCompleted`, whose own `ResultsContext` supplies the instant the same way `Context.create`
+obtains one, so no fresh clock read appears in the results store (`check-clock.sh`, AR-18).
 
----
+`rerun <runId>` reads the stored Run, refuses with `MonteCarloError.CodeVersionMismatch` (naming
+the stored code version, i.e. the commit to check out) when the stored code version differs from
+the running one, and otherwise re-converts the stored Start State, household configuration, rules
+data, alternate rules, Assumption Sets and market history, runs, and writes a new Run with
+`rerun_of` set. Under the same model and code version its results are identical (REQ-MC-13.4,
+AR-12). `report <runId>` reads only stored content.
 
 ## 10. The report
 
 One self-contained HTML file, written by `MonteCarloReportWriter` from the stored Run (read back
-through the results store), into the directory given by `--report-dir` (the CLI refuses a directory
+through the results store), into the directory given by `--report-dir` (the Run route refuses a directory
 inside the repository's working tree). It reuses `HtmlComponents` and `BaseCssDeclarations`; charts
 are inline SVG with no script. All amounts in today's dollars (deflated by each Life's own
 inflation where a Life's figure).
@@ -980,10 +1120,11 @@ inflation where a Life's figure).
 | REQ-MC-12.13 | **Checking the approximation.** Per candidate, the 10th, 50th, 90th percentile Lives: bankrupt (Years Short), Stress-free, meets the Requirement; disagreements highlighted. |
 | REQ-MC-14.5 | **One retirement.** Fan chart of countable wealth at each year end (10th–90th percentiles, bankrupt Lives at zero from bankruptcy), for the candidate by which half have crossed, or the stated fallback. |
 | REQ-MC-14.7 | **Everything the Run used.** Every configuration value, threshold, Assumption Set value, the rules data and market history versions, policy and parameters, code and model version. |
-| REQ-MC-14.8 | **What was filled or assumed.** Start State gaps (REQ-MC-2.7; I-27), every filled Assumption Set value, every "not checked" rules row. |
+| REQ-MC-14.8 | **What was filled or assumed.** Start State gaps (REQ-MC-2.7; I-27), every filled Assumption Set value, every "not checked" rules row; and a fixed list of the least-favourable readings the build takes (`flags.md`: Roth five-year clock, spousal benefit, Retirement Date year's earnings, the Funded Ratio's healthcare, the as-of year's wages, the carryforward's character), each in one sentence, so the report says what it assumed. |
 
 Percentiles of values use PERCENTILE.INC (REQ-MC-14.6): for sorted x₁..x_N and p in [0, 1],
-h = (N − 1)p, result = x_⌊h⌋₊₁ + (h − ⌊h⌋)(x_⌊h⌋₊₂ − x_⌊h⌋₊₁).
+h = (N − 1)p, result = x_⌊h⌋₊₁ + (h − ⌊h⌋)(x_⌊h⌋₊₂ − x_⌊h⌋₊₁); when h = N − 1 exactly (p = 1) the
+result is x_N, and N = 1 gives x₁ for every p (AR-20). Tests pin p = 0, p = 1 and an interior p.
 
 ---
 
@@ -998,45 +1139,56 @@ h = (N − 1)p, result = x_⌊h⌋₊₁ + (h − ⌊h⌋)(x_⌊h⌋₊₂ − x
 
 ### 11.2 Steps
 
-1. **Validate** everything (§8.2). Build run tables.
-2. **For each Futures group, first correlation first:** generate N validation and N test Futures
-   (as-of month to Horizon) and their derived tables; run the Projection Lives (as-of month to the
-   search end), storing snapshots and the per-candidate available funds, countable wealth and
-   cumulative inflation (REQ-MC-6.1, 11.1).
-3. **Projected Split** (REQ-MC-12.3) per (kind, A, candidate) from the first correlation's
-   validation Projection Lives: the median Life by countable wealth in today's dollars (rank
+1. **Validate** everything (§8.2), including the correlation matrices and ν > 2. Build run tables.
+   Write the Run header (`Running`).
+2. **For each residency group** (§6) — Main(D) with the sensitivities that share or sit beside its
+   Futures first, then Main(A) for each other set, then parameter uncertainty — do steps 3 to 12,
+   then drop the group.
+3. **Futures and Projection Lives, both correlations:** generate N validation and N test Futures
+   (as-of month to Horizon) for c₁ and c₂ and their derived tables; run the Projection Lives (as-of
+   month to the search end), storing snapshots and the per-candidate available funds, countable
+   wealth and cumulative inflation (REQ-MC-6.1, 11.1).
+4. **Projected Split and the replay phase.** Projected Split (REQ-MC-12.3) per candidate from the
+   c₁ validation Projection Lives: the median Life by countable wealth in today's dollars (rank
    ⌈N/2⌉, ties by n); its available and locked funds. That Life is also the replays' starting Life.
-4. **Grid:** gₖ = k × step, k = 0..⌊ceiling/step⌋, in today's dollars. Available search pairs
-   (g, L*); Total search pairs g × (A*, L*)/(A* + L*) (I-4).
-5. **Scan every task** (§11.3); the scope's least passing amount Lᶜ and failing-above-passing list.
-6. **Requirement** = max(L^c₁, L^c₂); unreachable when either is none (REQ-MC-12.4).
-7. **Measure** each Requirement in full on validation and test sets under both correlations; replays
-   at the Requirement; test failures by the two-standard-error rule (REQ-MC-12.6).
-8. **Household path** (REQ-MC-12.8): deciding set, first correlation, test Projection Lives; each
-   Life crosses at the first candidate whose Requirement its available funds and countable wealth
-   (today's dollars) both meet; shares by candidate.
-9. **Position check** (REQ-MC-12.9): Start State holdings, no growth, each candidate as the
-   Retirement Date (`Availability.classify` with ages at the candidate).
-10. **Present position** (REQ-MC-12.10), when the first of the month after the as-of date is a
-    candidate: every Main scope, validation and test, Lives from their own state unrescaled, full N;
-    replays from the median Life's own state.
-11. **Approximation check** (REQ-MC-12.13): deciding set, first correlation, test set; 10th, 50th,
-    90th percentile Lives by countable wealth at each candidate, retired unrescaled on their own
-    Future.
-12. **Chart Lives** (REQ-MC-14.5): the test-set measurement Lives of step 7 at the chosen
-    candidate's Total Requirement, first correlation — already simulated; their records are kept.
-13. Persist, then render the report from the stored Run.
+   Then, before any scan, build every splice and simulate every qualifying replay at every
+   (candidate, search, grid amount) into a preallocated immutable replay table (AR-5); during this
+   phase a replay Life stops at its window's end (I-16).
+5. **Grid** (I-3a): gₖ = k × step for k × step < ceiling, then the ceiling, in today's dollars.
+   Available search pairs (g, L*); Total search pairs g × (A*, L*)/(A* + L*) (I-4).
+6. **Scan every task of both correlations** (§11.3), reading replays from the table: each scope's
+   least passing amount Lᶜ and failing-above-passing list.
+7. **Requirement** = max(L^c₁, L^c₂); unreachable when either is none (REQ-MC-12.4).
+8. **Measure** each Requirement in full on the validation and test sets under both correlations
+   (all still resident); replays at the Requirement simulated on for the records; test failures by
+   the two-standard-error rule (REQ-MC-12.6).
+9. **Household path** (REQ-MC-12.8), Main(D) only: c₁ test Projection Lives; each Life crosses at
+   the first candidate whose Requirement its available funds and countable wealth (today's dollars)
+   both meet; shares by candidate.
+10. **Chart Lives** (REQ-MC-14.5), Main(D) only: the candidate by which half have crossed (or the
+    stated fallback) is now known; its c₁ test-set Retirement Lives at its Total Requirement are
+    re-simulated (1,000 Lives, about a second; pure, so identical to the measurement's) and their
+    records kept. Nothing per candidate is held for this.
+11. **Approximation check** (REQ-MC-12.13), Main(D) only: c₁ test set; the 10th, 50th and 90th
+    percentile Lives by countable wealth at each candidate, retired unrescaled on their own Future.
+12. **Present position** (REQ-MC-12.10), Main groups, when the first of the month after the as-of
+    date is a candidate: validation and test, both correlations, Lives from their own state
+    unrescaled, full N; replays from the median Life's own state, lived on for the records.
+13. **Position check** (REQ-MC-12.9), once the deciding set's Requirements are known: Start State
+    holdings, no growth, each candidate as the Retirement Date (`Availability.classify` with ages
+    at the candidate).
+14. Persist, mark the Run `Completed`, then render the report from the stored Run.
 
 ### 11.3 Scanning one task (exact)
 
 ```
 for each grid amount g (any order; descending is used):
-    replays ← cached result for (kind, A, candidate, search, g), else simulate every qualifying replay
+    replays ← the replay table's results for (residency group, candidate, search, g)
     if any replay fails: point fails (decided by Replay, 0 Lives)
     else
         bankrupt ← 0; stressFree ← 0
         for n in 1..N:
-            outcome ← RetirementLife(scope, n, candidate, pair(g))
+            outcome ← RetirementLife(scope, n, candidate, pair(g))   // Error → task slot, stop (§6)
             update counts
             remaining ← N − n
             if bankrupt > maxB                                   → fail (Counts)
@@ -1056,8 +1208,9 @@ give.
 2. **Count-based early decision** (§11.3). Failing points stop as soon as they are certain;
    passing points can stop at most ⌊maxFailure × N⌋ Lives early.
 3. **Bankrupt Lives stop** (spec).
-4. **Replay results shared** across the two correlations (I-17). (Each sensitivity computes its
-   own replays: its rules change the replay Life.)
+4. **Replay results shared** across the two correlations (I-17), built once per residency group in
+   the replay phase. (Each sensitivity computes its own replays: its rules change the replay Life.)
+   A replay in a scan stops at its window's end, where its pass or fail is decided (I-16).
 5. **Shared Futures and Projection Lives** for the scheduled-Social-Security and spouse-income
    sensitivities.
 6. **Future-level precomputation** (§3.3): indices, Peaks, COLAs and every projected rules value
@@ -1115,15 +1268,25 @@ under ten minutes.
 Life), half of it the sensitivities; about 7.5 hours if the ceiling is 1.5× the expected Total
 Requirement ($3.75 M).** Simultaneous multithreading, if the desktop has it, may take 15–25% off.
 
-The CLI's `estimate` command runs the deciding set's first-correlation scans for one candidate after
-building its Projection Lives, times them, and prints the projected duration of the full Run, so the
-configuration can be checked before an overnight run.
+The `estimate` command (a Run route, `MonteCarloRoutes.estimate`) builds the deciding set's
+residency group for one candidate (the middle of the search range), times its first-correlation
+scans single-threaded, and prints the per-Life cost measured and the projected duration of the full
+Run on the machine's processor count, so the configuration can be checked before an overnight run.
+The core count is the machine's logical processor count; the estimate does not assume SMT gains.
 
-### 12.4 Verdict
+### 12.4 Verdict (E-1 as ruled)
 
-The exact speedups of §11.4 are already counted. At the assumed configuration the Run is over the
-10-hour target; whether to narrow the grid's ceiling, coarsen its step, run some sensitivities on
-alternate weeks or split the ceiling by search is **ESCALATION E-1**, Dan's call.
+Not an escalation yet. The grid's step and ceiling, the search range and N are configuration
+(REQ-MC-3.22), and the estimate rests on a stretched prototype. The build:
+
+- implements every exact speedup of §11.4;
+- implements `estimate`;
+- makes `run` compute the estimate first and print a **warning** (not a refusal, and with no
+  override flag needed) when it exceeds 10 hours, then proceed;
+- in the end-to-end slice, measures the real per-Life cost on the exemplar and reports the projected
+  duration at a reasonable configuration (ceiling about 1.5× the expected Total Requirement, $25,000
+  step, N = 1,000, four Assumption Sets, the four sensitivities). Only if that still exceeds 10 hours
+  does the build report raise it as an escalation.
 
 ---
 
@@ -1135,10 +1298,14 @@ alternate weeks or split the ceiling by search is **ESCALATION E-1**, Dan's call
   people's judgment (REQ-MC-13.3, unenforceable). A change to `GeneratorIdentity`, the rules-projection
   arithmetic or any month rule is a major change; a report or storage change is minor.
 - **Code version:** the core assembly's `AssemblyInformationalVersion`, which the .NET SDK stamps with
-  the git commit (`1.0.0+<sha>`), followed by `; generator=<GeneratorIdentity>`. The CLI records it
-  in the Run header and prints it in the report. A build from a working tree with uncommitted changes
-  is marked by an MSBuild property (`SourceRevisionId` suffixed `-dirty` when `git status
-  --porcelain` is non-empty).
+  the git commit (`1.0.0+<sha>`), followed by `; generator=<GeneratorIdentity>`. The Run route
+  records it in the Run header and the report prints it. A build from a working tree with
+  uncommitted changes is marked by an MSBuild property (`SourceRevisionId` suffixed `-dirty` when
+  `git status --porcelain` is non-empty).
+- **An empty commit is refused** (AR-21): when the stamped version carries no commit SHA (a build
+  without `.git`), `run` and `rerun` fail with `MonteCarloError.CodeVersionUnknown` before
+  anything is written, because such a Run could never be reproduced by version.
+- `rerun` refuses under a different code version and names the one to check out (§9.4, AR-12).
 - Results are compared only within a major model version; the report prints both numbers.
 
 ---
@@ -1156,15 +1323,48 @@ plain invented inputs. Names are indicative; the implementing agent may refine t
 | §3 Floor, Loans, rent | `Schedules.floorByMonth`; `Loan.amortisation`; `Schedules.rentByMonth` |
 | §4 rules data | `RulesProjection.valueFor rules row year cpiPath`; each named row method |
 | §5 Futures | `ParameterConversion.monthly` (5.3 golden value); `ParameterConversion.inflationShockVariance`; `Cholesky.factor` (PSD failure); `LognormalGenerator.Generate`; `HistoricalReplayGenerator.Generate`; `Rng.seed`, `Rng.next`, `Normal.next`, `Gamma.next`, `StudentT.scale` (golden values) |
-| §6 a Life | `Life.runProjection`; `Availability.classify`; `Rescale.forRetirement`; `Life.runRetirement` returning the REQ-MC-11.1 record |
+| §6 a Life | `Life.runProjection`; `Availability.classify`; `Rescale.forRetirement`; `Life.runRetirement` returning the REQ-MC-11.1 record; `LifeState.resetFrom` (Life n after Life m on one state equals Life n on a fresh state, REQ-MC-6.3, AR-14) |
 | §7 one month, taxes | `RetirementMonth.step`; `TaxForYear.compute` (federal, NIIT, capital loss, additional taxes); `StateTax.forYear`; `SocialSecurityTaxation.taxable`; `Depreciation.forYear`; `PassiveLoss.apply`; `WagesAloneTax.compute` |
 | §7 Social Security | `SocialSecurity.primaryInsuranceAmount`; `SocialSecurity.firstBenefitMonth`; `SocialSecurity.monthlyBenefit` (reductions, credits, spousal, COLA, payable fraction) |
 | §8 healthcare | `AcaCredit.forYear`; `Marketplace.premiumForMonth`; `Medicare.premiumsForMonth` (IRMAA tier, rounding); `Hsa.qualifiedPayment` |
-| §9 policy | `AnnualPlan.make` (convergence, failure after 100); `Funding.fundMonth` (each band's order, caps, REQ-MC-9.8, bankruptcy); `Rmd.minimumFor`; `RothWithdrawal.split` |
+| §9 policy | `AnnualPlan.make` (convergence, failure after 100, the ACA-cliff configuration, AR-15); `Funding.fundMonth` (each band's order, caps, REQ-MC-9.8, bankruptcy); `Rmd.minimumFor`; `RothWithdrawal.split` |
 | §10 buckets | `Buckets.targets`; `Buckets.arrange`; `Buckets.refill`; `Buckets.assetClassToReduce`; `ForcedEquitySale.check` |
 | §1 Funded Ratio | `FundedRatio.annuityVectors`; `FundedRatio.compute` |
 | §11 outcomes | the `Life.runRetirement` record; `YearsShort.compute` |
-| §12 the test | `PassRule.decide` (counts, early decision); `GridSearch.requirement amounts passOracle` → (least amount, failing above passing); `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.window` and `Replay.passes`; `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
-| §12 orchestration | `FiTest.run inputs lifeRunner`: the orchestration takes the Retirement Life function as an argument, so tests can drive it with a stub whose outcomes are chosen per (n, candidate, amount) and N small |
-| §13 | `ModelVersion.current`, `GeneratorIdentity`; the results store's round trip (integrated) |
-| §14 | `Percentile.inclusive`; `MonteCarloReportWriter.write` on a stored-Run value |
+| §12 the test | `PassRule.decide` (counts, early decision); `Grid.amounts` (ceiling always included); `GridSearch.requirement amounts passOracle` → (least amount, failing above passing); `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.qualifies`, `Replay.window` and `Replay.passes` (the configured window, ended at the Horizon); `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
+| §12 orchestration | `FiTest.run inputs lifeRunner parallelism taskOrder`: the orchestration takes the Life functions (`ILifeRunner`, §3.11) as an argument, so tests drive it with a stub whose outcomes are chosen per (n, candidate, amount) and N small; a stub that fails chosen Lives shows the lowest-indexed failure is named whatever the order (AR-15) |
+| §6 determinism (REQ-MC-6.4) | `FiTest.run` with the real `ILifeRunner` on the exemplar at small N: identical results at parallelism 1, at n, and under `Shuffled` orders (AR-14) |
+| §13 | `ModelVersion.current`, `GeneratorIdentity`; the results store's round trip (integrated); `run` then `rerun` stores identical results (form 5, REQ-MC-13.4, AR-14); `rerun` under a different code version refuses, naming it |
+| §14 | `Percentile.inclusive` (p = 0, p = 1, interior); `MonteCarloReportWriter.write` on a stored-Run value |
+
+---
+
+## 15. Review disposition
+
+How each finding of `arch-review-design.md` was settled (rulings: `design-rulings.md`).
+
+| Finding | Settled |
+|---|---|
+| AR-1 run time | Settled by E-1's ruling: configuration, all exact speedups, `estimate`, a warning (not a refusal) over 10 h; escalated only if the measured end-to-end cost at a reasonable configuration exceeds 10 h (§12.4). |
+| AR-2 spousal benefit | Not accepted as a fix: E-4 ruled to keep I-35 (pay the smaller) as a flagged least-favourable reading; the reviewer is right that it departs from the spec's words (I-35, `flags.md`). |
+| AR-3 replay window | Ruled from the spec's text: the window is the configured minimum window from the candidate, ended at the Horizon; I-16 replaced and its clarification rewritten (I-16, REQ-MC-12.7). |
+| AR-4 order of work | Accepted: residency groups hold both correlations until every measurement is done; memory revised to 2–3.5 GB; chart Lives re-simulated (§6, §11.2, I-6). |
+| AR-5 shared mutable replay cache | Accepted: a replay phase builds every splice and replay result into an immutable table before any scan (§6, §11.2 step 4, I-17). |
+| AR-6 reused LifeState | Accepted: one backing array per state, reset whole from the snapshot by construction; tested (§3.4). |
+| AR-7 Funded Ratio healthcare | Literal reading built (month's level × inflation plus medical trend, no age curve, no Medicare switch) and flagged; I-21's age-curve clause and its clarification dropped; timing and monthly discount kept (I-21, §3.9). |
+| AR-8 tax treatments as computability | Accepted as flags: I-31 and I-12 reclassified (c), flagged, no configuration change (`flags.md`). |
+| AR-9 results routing by convention | Accepted: distinct `ResultsTransaction` type and results-only execute functions; the store never takes `Context` (§2.2, §9.1). |
+| AR-10 CLI holds the Run flow | Accepted: flow in `Ui.InterfaceBridge/Routes/MonteCarloRoutes.fs`; the CLI is a thin dispatcher referencing only the bridge; third side approved by the build lead, noted for Hobson (§2.1, §2.2). |
+| AR-11 alternate rules keys | Accepted: `rules_version` added to the keys of `projected_split`, `requirement`, `replay_result`; duplicate versions fail validation (§9.2). |
+| AR-12 rerun and report of old Runs | Accepted: the Run stores the rules data, alternate rules, Assumption Sets and market history as used, plus code and model version; `rerun` refuses under a different code version, naming it (§7.1, §9.2, §9.4, §13). |
+| AR-13 determinism rules as prose | Accepted: `Checks/check-montecarlo-determinism.sh`; golden values on x64 and, where available, ARM64 (§5.2). |
+| AR-14 test seams for 6.3, 6.4, 13.4 | Accepted: parallelism and task-order parameters, reuse-equals-fresh test, run-then-rerun test (§6, §14). |
+| AR-15 error propagation | Accepted: `MonteCarloError` implementing `IAppError` as the core's foundation; `Result` into slots; lowest-indexed failure named; ACA-cliff plan test (§2.1, §6, I-9). |
+| AR-16 bridge references | Accepted: direct references to the core and the results store, base-first order listed (§2.1). |
+| AR-17 infinite Funded Ratio | Accepted: `FullyFunded` case; stored as null with a `fully_funded` flag (§3.9, §9.2). |
+| AR-18 `completed_at`, bulk naming | Accepted: completion is a separate results operation with its own context's instant; bulk writes named `persistBatch` (§9.3, §9.4). |
+| AR-19 grid may skip the ceiling | Accepted: the ceiling is always a grid point (I-3a). |
+| AR-20 PERCENTILE.INC at p = 1 | Accepted: returns x_N; pinned by a test (§10). |
+| AR-21 empty code version | Accepted: `run` and `rerun` refuse when the stamped version has no commit (§13). |
+| AR-22 hard-coded replay yields | Accepted: read from the Historical Assumption Set in the data file (§4.4). |
+| AR-23 Migrator default | Accepted: the existing invocation keeps targeting SonOfLeo with no new argument; verified by running it and reported, since no requirement covers the migration tool for a test to cite (§2.2). |

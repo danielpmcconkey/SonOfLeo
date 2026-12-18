@@ -1,0 +1,38 @@
+# Monte Carlo — spec edits for the build (2026-12-18)
+
+The computability clarifications approved in `design-rulings.md` ("The design's proposed spec
+clarifications"), written into `Specs/Behavioral/MonteCarlo.md`. Each is the smallest wording
+that settles the point, placed in the requirement or term it clarifies and dated 2026-12-18. None
+changes a threshold, a policy rule, a tax treatment, or the definition of bankruptcy, stress or
+passing. The Waived and Unenforceable tables are untouched. No requirement was added, renumbered
+or withdrawn.
+
+| # | Where | The change (text added) | Reason | Design note |
+|---|---|---|---|---|
+| 1 | §1 Horizon | "A Life's last month is the last that begins before the Horizon birthday." | Which month is a Life's last was open; Years Short and the window's end both count to it. Reworded from the design's first proposal ("the month in which the Horizon birthday falls"), which was wrong for a birthday on the first of a month. | I-22 |
+| 2 | §1 Funded Ratio | "The ratio is measured at each month's end, on the flows of the months after it; the nominal rate is applied monthly as (1 + rate)^(1/12) − 1." | The term gives an annual rate and "in a month" without a time within the month; the ratio needs one. The healthcare path is left as the spec words it (AR-7). | I-21 (timing only; its healthcare clause dropped per AR-7) |
+| 3 | §1 Percentile Life | "Lives are ranked by countable wealth in today's dollars, each deflated by its own inflation." | Nominal and deflated rankings differ across Lives; every figure the ranking feeds is in today's dollars. | I-20 |
+| 4 | REQ-MC-2.1 | "An active Investment Account with no snapshot on or before the date is counted at zero, and the report names it." | The read route omits such an account; the spec did not say what it contributes. | I-27 |
+| 5 | REQ-MC-3.11 | "New money in the brokerage buys a holding per asset class." | A target mix is by asset class, but brokerage sales work per holding (average cost, least gain); new money needed a holding to land in. | I-24 |
+| 6 | REQ-MC-3.19 | "The primary Person's configured earnings record ends with the year before the as-of year." | The spec assumes earnings from the as-of year on; a configured entry for those years would otherwise be silently overridden. | I-18 |
+| 7 | REQ-MC-3.19 | "The configured level is the wage base, or an amount in today's dollars indexed by the wage index and capped at the wage base." | "The configured level" had no stated form other than its default. | I-19 |
+| 8 | REQ-MC-3.22 | Fat-tail degrees of freedom: "which must exceed 2". | The Student-t scaling that keeps each series' variance equal to the normal draw's is defined only above 2. Written in 3.22 (where the setting is listed as configuration), since REQ-MC-5.7 is waived. | I-14 |
+| 9 | REQ-MC-6.5 | "A Person's age in a month is their age on its first day, except where the rules data says otherwise." | The month is the simulation's step; age-dependent rules needed one age per month. | I-11 |
+| 10 | REQ-MC-7.10 | "For the as-of year, wages before the as-of date are taken at the configured salary and bonus." | Months before the as-of date are not simulated, yet a Retirement Date in the as-of year needs the year's wages. Also a least-favourable reading, flagged (`flags.md`). | I-12 |
+| 11 | REQ-MC-9.2 (the projection) | "The plan's projection never makes a Life bankrupt: an outflow it cannot fund is left unfunded, and the projection continues." | Bankruptcy is defined on the Life's real months; the projection needed a rule for an unfundable outflow. | I-8 |
+| 12 | REQ-MC-9.2 (age bands) | "In a year that holds months of both bands, the planned withdrawal is the larger of the 59½–65 months' need and the bracket fill, within the ACA room." | The 65th birthday falls inside a plan year; the planned amount for such a year was undefined. | I-10 |
+| 13 | REQ-MC-9.2 (solving) | "The plan's iteration starts from no withdrawal, no tax and no credit." | Around the ACA cliff the iteration can have two fixed points; its start decides which is reached, so it must be fixed. | I-9 |
+| 14 | REQ-MC-9.8 | "When the order is exhausted, sources are drawn in the band's order with caps lifted, then other permitted tax-deferred accounts in REQ-MC-9.13 order, then Roth." | 9.8 names the sources it may reach but not their order. | I-23 |
+| 15 | REQ-MC-9.9 | "RMDs begin at the Retirement Date." | A spouse could reach RMD age while the primary Person works; working life is not modelled. | I-29 |
+| 16 | REQ-MC-11.1 | "The results database keeps each Life's record where the report uses it, and aggregates elsewhere." | A Run simulates hundreds of millions of Retirement Lives; storing every yearly record would be terabytes. The Life still returns its whole record. | I-32 |
+| 17 | REQ-MC-12.4 | "When the Projected Split is zero, the Total Requirement's tested pairs are wholly available." | The Projected Split's proportion is undefined when both its parts are zero. | I-4 |
+| 18 | REQ-MC-12.7 | "The window is the configured minimum window, from the candidate; it ends at the Horizon if that comes first. The Life lives on past it for the records, but passes or fails on the window." | The requirement names a "configured minimum window" and then judges "within the window" and "at the window's end" without fixing which span. Ruled from the spec's text (AR-3); the literal and stricter reading, under which the Funded Ratio leg is never vacuous. | I-16, replaced per AR-3 |
+| 19 | REQ-MC-12.12 | "The alternate-rules sensitivity has its own Projection Lives and Projected Split." | An alternate rules set changes working-life limits, so reusing the current set's Projection Lives would mix rules. Approved explicitly in the rulings. | I-33 |
+
+## Proposed but not applied
+
+| Design note | Why not |
+|---|---|
+| I-16's first clarification ("A replay's window runs from the candidate to the earlier of the end of history and the Horizon") | Replaced by edit 18 per AR-3. |
+| I-21's healthcare clause ("Healthcare in the Funded Ratio follows the age curve and Medicare entry …") | Dropped per AR-7: the spec's literal words are built and flagged (`flags.md`). |
+| I-25 (the bucket algorithm "if Hobson wants it in the spec") | Not a proposed wording, only an offer. REQ-MC-10.2, 10.3, 2.9 and 9.13 already fix each choice the algorithm makes; it stays in the design (§3.8). |
