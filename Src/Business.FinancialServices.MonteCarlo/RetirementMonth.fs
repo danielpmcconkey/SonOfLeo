@@ -1,0 +1,509 @@
+module Business.FinancialServices.MonteCarlo.RetirementMonth
+
+open App.Utility.Result
+open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.MonteCarloError
+open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.RulesData
+open Business.FinancialServices.MonteCarlo.SharedContracts
+open Business.FinancialServices.MonteCarlo.AssetClassMapping
+open Business.FinancialServices.MonteCarlo.HouseholdConfig
+open Business.FinancialServices.MonteCarlo.RunTables
+open Business.FinancialServices.MonteCarlo.LifeState
+open Business.FinancialServices.MonteCarlo.InitialState
+open Business.FinancialServices.MonteCarlo.PlanValues
+open Business.FinancialServices.MonteCarlo.Funding
+open Business.FinancialServices.MonteCarlo.TaxSettlement
+
+type SocialSecurityPaid =
+    | Payable
+    | Scheduled
+
+/// What a Retirement Life's months read that is fixed for the Life: its Future, its Retirement Date, which Social
+/// Security it is paid (payable in the test, scheduled in that sensitivity), whether the spouse's income is counted
+/// (only in that sensitivity), and each Person's Social Security entitlement.
+type Retirement =
+    { settings: Settings
+      future: Future
+      socialSecurityPaid: SocialSecurityPaid
+      spouseIncomeCounted: bool
+      primaryEntitlement: SocialSecurity.Entitlement
+      spouseEntitlement: SocialSecurity.Entitlement
+      depreciationRecoveryMonths: int }
+
+let private ctxOf (r: Retirement) = r.settings.ctx
+let private tablesOf (r: Retirement) = r.settings.tables
+
+/// The primary Person's earnings record at the Retirement Date: the configured years before the as-of year, each
+/// working year the Projection Life closed, and the Retirement Date's year at its wages before the date (REQ-MC-7.10's)
+/// capped at that year's wage base; nothing after.
+let primaryEarningsRecord
+    (ctx: Context)
+    (valueOf: RulesProjection.RulesValue)
+    (retirementDate: Month.Month)
+    (s: LifeState)
+    : Result<Map<int, float<usd>>, MonteCarloError> =
+    let configured = (configuration ctx.household).socialSecurity.primary.earningsRecord
+    let asOfYear = Month.year (firstMonth ctx.household)
+    let retirementYear = Month.year retirementDate
+    let wages = if accumulatorYear s = retirementYear then wagesSoFar s else 0.0<usd>
+    result {
+        do! EarningsRecord.confirmConfiguredYears asOfYear configured
+        let! wageBase = valueOf retirementYear EarningsRecord.wageBaseRow
+        let working =
+            [ asOfYear .. retirementYear - 1 ]
+            |> List.fold (fun (record: Map<int, float<usd>>) year -> record |> Map.add year (earnings year s)) configured
+        return working |> Map.add retirementYear (EarningsRecord.retirementYearEarnings wages (wageBase * 1.0<usd>))
+    }
+
+let private claimingAge (age: HouseholdConfig.ClaimingAge) : SocialSecurity.ClaimingAge =
+    { years = age.years; months = age.months }
+
+let prepare
+    (ctx: Context)
+    (future: Future)
+    (tables: FutureTables)
+    (retirementDate: Month.Month)
+    (socialSecurityPaid: SocialSecurityPaid)
+    (spouseIncomeCounted: bool)
+    (s: LifeState)
+    : Result<Retirement, MonteCarloError> =
+    let ss = (configuration ctx.household).socialSecurity
+    result {
+        let! settings = TaxSettlement.prepare ctx future tables retirementDate
+        let! record = primaryEarningsRecord ctx settings.valueOf retirementDate s
+        let! primaryEntitlement =
+            SocialSecurity.entitlement ctx.rules settings.valueOf (claimingAge ss.primary.claimingAge) record (primary ctx.household).birthdate
+        let! spouseEntitlement =
+            SocialSecurity.entitlement
+                ctx.rules
+                settings.valueOf
+                (claimingAge ss.spouse.claimingAge)
+                ss.spouse.earningsRecord
+                (spouse ctx.household).birthdate
+        let! recoveryYears = RulesProjection.lastSetValue TaxForYear.TaxRowIds.depreciationRecoveryYears ctx.rules
+        return
+            { settings = settings
+              future = future
+              socialSecurityPaid = socialSecurityPaid
+              spouseIncomeCounted = spouseIncomeCounted
+              primaryEntitlement = primaryEntitlement
+              spouseEntitlement = spouseEntitlement
+              depreciationRecoveryMonths = Depreciation.recoveryMonths recoveryYears }
+    }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Growth
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The income growth paid to household cash: the brokerage's yields (stock income as qualified dividends, bond income
+/// and a cash holding's return as interest) and household cash's own return.
+type Growth =
+    { qualifiedDividends: float<usd>
+      interest: float<usd> }
+
+/// Step 1 from the Retirement Date: every holding grows by its class's total return. In the brokerage each class's
+/// income yield (a cash holding's whole positive return) is paid to household cash and only the price return stays in
+/// the holding, its basis unchanged. Household cash earns the cash return. Returns inside tax-advantaged accounts are
+/// untaxed.
+let grow (future: Future) (month: Month.Month) (s: LifeState) : Growth =
+    let i = Month.monthsFrom future.firstMonth month
+    mergeLotsThrough month s
+    let mutable dividends = 0.0<usd>
+    let mutable interest = 0.0<usd>
+    for slot in 0 .. s.layout.slotCount - 1 do
+        let v = slotValue slot s
+        if v <> 0.0<usd> then
+            let c = s.layout.slotClass[slot]
+            let r =
+                match c with
+                | Stocks -> future.stockTotal[i]
+                | Bonds -> future.bondTotal[i]
+                | Cash -> future.cash[i]
+            let grown = v * (1.0 + r)
+            if hasLots slot s then
+                let income =
+                    match c with
+                    | Stocks -> v * future.stockYield
+                    | Bonds -> v * future.bondYield
+                    | Cash -> v * max 0.0 r
+                let income = max 0.0<usd> (min income grown)
+                setSlotValue slot (grown - income) s
+                if c = Stocks then dividends <- dividends + income else interest <- interest + income
+            else
+                setSlotValue slot grown s
+    let cash = householdCash s
+    let cashReturn = cash * future.cash[i]
+    setHouseholdCash (cash + cashReturn + dividends + interest) s
+    { qualifiedDividends = dividends
+      interest = interest + max 0.0<usd> cashReturn }
+
+/// Adds the month's growth income to the year's.
+let recordGrowth (g: Growth) (t: TaxState) : TaxState =
+    { t with
+        income =
+            { t.income with
+                qualifiedDividends = t.income.qualifiedDividends + g.qualifiedDividends
+                interest = t.income.interest + g.interest } }
+
+let growStep (r: Retirement) (month: Month.Month) (t: TaxState) (s: LifeState) : Growth * TaxState =
+    let g = grow r.future month s
+    g, recordGrowth g t
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The annual employer contribution still owed
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The annual employer contribution earned by working in December of the year before the Retirement Date's, paid into
+/// the employer plan in its configured month of the next year, after the Retirement Date.
+let payEmployerContribution (ctx: Context) (month: Month.Month) (s: LifeState) : float<usd> =
+    let owed = employerContributionOwed s
+    if owed > 0.0<usd> && employerContributionPaidMonth s = month then
+        WorkingLife.deposit ctx month ctx.planAccount owed s
+        setEmployerContributionOwed 0.0<usd> (Month.Month 0) s
+        owed
+    else
+        0.0<usd>
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Income
+// ---------------------------------------------------------------------------------------------------------------------
+
+type SocialSecurityMonth = { scheduled: float<usd>; paid: float<usd> }
+
+type MonthIncome =
+    { rent: float<usd>
+      primarySocialSecurity: SocialSecurityMonth
+      spouseSocialSecurity: SocialSecurityMonth
+      spouseIncome: float<usd> }
+
+let private socialSecurityFor
+    (r: Retirement)
+    (person: SocialSecurity.Entitlement)
+    (worker: SocialSecurity.Entitlement)
+    (month: Month.Month)
+    : Result<SocialSecurityMonth, MonteCarloError> =
+    let rules = (ctxOf r).rules
+    SocialSecurity.scheduledBenefit rules r.settings.valueOf person worker month
+    |> Result.map (fun scheduled ->
+        { scheduled = scheduled
+          paid =
+            match r.socialSecurityPaid with
+            | Payable -> SocialSecurity.payableBenefit rules (Month.year month) scheduled
+            | Scheduled -> scheduled })
+
+/// The spouse's income in the month, in the sensitivity that counts it.
+let spouseIncomeFor (r: Retirement) (month: Month.Month) : float<usd> =
+    if r.spouseIncomeCounted then
+        let t = (ctxOf r).runTables
+        let i = monthIndex t month
+        t.spouseIncomeToday[i] * WorkingLife.inflationAt (tablesOf r) month + t.spouseIncomeNominal[i]
+    else
+        0.0<usd>
+
+/// Step 3: rent, each Person's Social Security and, in its sensitivity, the spouse's income, all to household cash.
+let income (r: Retirement) (month: Month.Month) (s: LifeState) : Result<MonthIncome, MonteCarloError> =
+    let rent = rentFor (ctxOf r).runTables r.settings.retirementDate month
+    result {
+        let! primarySs = socialSecurityFor r r.primaryEntitlement r.spouseEntitlement month
+        let! spouseSs = socialSecurityFor r r.spouseEntitlement r.primaryEntitlement month
+        let spouseIncome = spouseIncomeFor r month
+        setHouseholdCash (householdCash s + rent + primarySs.paid + spouseSs.paid + spouseIncome) s
+        return
+            { rent = rent
+              primarySocialSecurity = primarySs
+              spouseSocialSecurity = spouseSs
+              spouseIncome = spouseIncome }
+    }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Required outflows
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The Floor charged in the month: price-indexed lines inflated by the Life's inflation from the as-of date, fixed
+/// nominal lines and Loan payments as they stand. rentalExpenses is the rental's tagged lines other than its Loan's
+/// payments; rentalLoanInterest the interest part of those payments.
+type FloorCharge =
+    { total: float<usd>
+      rentalExpenses: float<usd>
+      rentalLoanInterest: float<usd> }
+
+let floorCharge (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : FloorCharge =
+    let t = ctx.runTables
+    let f = floorFor t retirementDate month
+    let inflation = WorkingLife.inflationAt tables month
+    let rentalLoan, rentalInterest =
+        if month < retirementDate then
+            0.0<usd>, 0.0<usd>
+        else
+            let i = monthIndex t month
+            t.loanPaymentRental[i], t.loanInterestRental[i]
+    { total = (f.priceIndexedToday + f.priceIndexedRentalToday) * inflation + f.fixedNominal + f.fixedNominalRental
+      rentalExpenses = f.priceIndexedRentalToday * inflation + f.fixedNominalRental - rentalLoan
+      rentalLoanInterest = rentalInterest }
+
+/// Every Lump Sum of the month from the Retirement Date, whatever its configured funding, inflated from the as-of date.
+let lumpSumsFor (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : float<usd> =
+    if month < retirementDate then
+        0.0<usd>
+    else
+        let t = ctx.runTables
+        let i = monthIndex t month
+        (t.lumpSumsPortfolioToday[i] + t.lumpSumsEarningsToday[i]) * WorkingLife.inflationAt tables month
+
+/// The growth of a healthcare amount in today's dollars to the month: the Life's inflation from the as-of date times
+/// the medical trend over it.
+let medicalGrowthAt (ctx: Context) (tables: FutureTables) (month: Month.Month) : float<usd/usdToday> =
+    let k = Month.monthsFrom tables.firstMonth month
+    Marketplace.medicalGrowth (float (WorkingLife.inflationAt tables month)) ctx.settings.medicalTrend k
+
+/// The household's Medicare income for a tax year: the configured base salary plus bonus for a year wholly before the
+/// Retirement Date's, and the income the Life recorded at each December from it.
+let medicareIncomeOf (ctx: Context) (retirementDate: Month.Month) (t: TaxState) (taxYear: int) : float<usd> =
+    let e = (configuration ctx.household).employment
+    let salaryPlusBonus (year: int) =
+        Schedules.baseSalaryForYear e.baseSalary year
+        + (e.bonus |> Option.map (fun b -> Schedules.bonusForYear e.baseSalary b year) |> Option.defaultValue 0.0<usd>)
+    Medicare.incomeOfTaxYear
+        (Month.year retirementDate)
+        salaryPlusBonus
+        (fun year -> t.medicareIncome |> Map.tryFind year |> Option.defaultValue 0.0<usd>)
+        taxYear
+
+/// One Person's healthcare in a month from the Retirement Date: the marketplace benchmark premium rated by their age
+/// on the month's first day until Medicare begins; from it Part B and D with surcharges and supplemental coverage;
+/// and a twelfth of the yearly out-of-pocket amount.
+type PersonHealthcare =
+    { marketplace: float<usd>
+      medicare: Medicare.MonthlyPremiums option
+      outOfPocket: float<usd> }
+
+let personHealthcare
+    (ctx: Context)
+    (tables: FutureTables)
+    (valueOf: RulesProjection.RulesValue)
+    (retirementDate: Month.Month)
+    (t: TaxState)
+    (birthdate: NodaTime.LocalDate)
+    (month: Month.Month)
+    : Result<PersonHealthcare, MonteCarloError> =
+    let h = (configuration ctx.household).healthcare
+    let growth = medicalGrowthAt ctx tables month
+    let age = Ages.ageInMonths birthdate month / 12
+    result {
+        if month < retirementDate then
+            return
+                { marketplace = 0.0<usd>
+                  medicare = None
+                  outOfPocket = 0.0<usd> }
+        else
+        let! marketplace =
+            if Marketplace.isCovered retirementDate month birthdate then
+                Marketplace.premiumForMonth (RulesData.tables ctx.rules).ageCurve h.benchmarkPremiumAge21Today growth age
+            else
+                Ok 0.0<usd>
+        let! medicare =
+            if Medicare.isCovered birthdate month then
+                Medicare.premiumsForMonth
+                    ctx.rules
+                    valueOf
+                    h.supplementalPerPersonMonthlyToday
+                    growth
+                    (medicareIncomeOf ctx retirementDate t)
+                    month
+                |> Result.map Some
+            else
+                Ok None
+        return
+            { marketplace = marketplace
+              medicare = medicare
+              outOfPocket = OutOfPocket.forMonth h.outOfPocketPerPersonYearToday growth }
+    }
+
+/// Step 4: the month's required outflows. The marketplace premium is net of the plan's credit share (never more than
+/// the premium); the carried amount from last December is a January outflow, a negative one refunded to household
+/// cash.
+type MonthOutflows =
+    { floor: FloorCharge
+      lumpSums: float<usd>
+      primaryHealthcare: PersonHealthcare
+      spouseHealthcare: PersonHealthcare
+      marketplacePremium: float<usd>
+      creditShare: float<usd>
+      medicarePremiums: float<usd>
+      outOfPocket: float<usd>
+      taxInstalment: float<usd>
+      carriedIn: float<usd>
+      total: float<usd> }
+
+let outflows (r: Retirement) (month: Month.Month) (plan: PlanValues) (t: TaxState) : Result<MonthOutflows, MonteCarloError> =
+    let ctx = ctxOf r
+    let tables = tablesOf r
+    let retirementDate = r.settings.retirementDate
+    let health (p: StartState.Person) = personHealthcare ctx tables r.settings.valueOf retirementDate t p.birthdate month
+    result {
+        let! primaryHealth = health (primary ctx.household)
+        let! spouseHealth = health (spouse ctx.household)
+        let floor = floorCharge ctx tables retirementDate month
+        let lumpSums = lumpSumsFor ctx tables retirementDate month
+        let marketplace = primaryHealth.marketplace + spouseHealth.marketplace
+        let creditShare = if marketplace > 0.0<usd> then min (max 0.0<usd> plan.creditShare) marketplace else 0.0<usd>
+        let medicare =
+            [ primaryHealth; spouseHealth ]
+            |> List.sumBy (fun p -> p.medicare |> Option.map Medicare.total |> Option.defaultValue 0.0<usd>)
+        let outOfPocket = primaryHealth.outOfPocket + spouseHealth.outOfPocket
+        let carriedIn = if Month.monthOfYear month = 1 then t.carriedToJanuary else 0.0<usd>
+        return
+            { floor = floor
+              lumpSums = lumpSums
+              primaryHealthcare = primaryHealth
+              spouseHealthcare = spouseHealth
+              marketplacePremium = marketplace
+              creditShare = creditShare
+              medicarePremiums = medicare
+              outOfPocket = outOfPocket
+              taxInstalment = plan.taxInstalment
+              carriedIn = carriedIn
+              total =
+                floor.total
+                + lumpSums
+                + marketplace
+                - creditShare
+                + medicare
+                + outOfPocket
+                + plan.taxInstalment
+                + max 0.0<usd> carriedIn }
+    }
+
+let private premiumsOf (h: PersonHealthcare) : PersonPremiums =
+    { medicarePartsBAndD = h.medicare |> Option.map Medicare.partsBAndD |> Option.defaultValue 0.0<usd>
+      supplementalCoverage = h.medicare |> Option.map _.supplemental |> Option.defaultValue 0.0<usd>
+      marketplace = h.marketplace }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One month: steps 2 to 5
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The rental's depreciation in the month, summed over its configured assets.
+let depreciationFor (r: Retirement) (month: Month.Month) : float<usd> =
+    if month < r.settings.retirementDate then
+        0.0<usd>
+    else
+        (configuration (ctxOf r).household).rental
+        |> Option.map (fun rental ->
+            rental.depreciationAssets
+            |> List.sumBy (fun a ->
+                Depreciation.forMonth
+                    r.depreciationRecoveryMonths
+                    month
+                    { basis = a.basis
+                      placedInService = a.placedInService }))
+        |> Option.defaultValue 0.0<usd>
+
+type MonthResult =
+    { month: Month.Month
+      employerContribution: float<usd>
+      income: MonthIncome
+      outflows: MonthOutflows
+      funded: FundedMonth }
+
+/// Steps 2 to 5 after the month's growth: the annual employer contribution still owed, in its month; income to
+/// household cash; the required outflows; and their funding by the age band's order. The month's income, outflows
+/// and withdrawals are added to the tax year.
+let fundStep
+    (r: Retirement)
+    (month: Month.Month)
+    (plan: PlanValues)
+    (t: TaxState)
+    (s: LifeState)
+    : Result<MonthResult * TaxState, MonteCarloError> =
+    let ctx = ctxOf r
+    let employer = payEmployerContribution ctx month s
+    result {
+        let! income = income r month s
+        let! out = outflows r month plan t
+        setHouseholdCash (householdCash s - min 0.0<usd> out.carriedIn) s
+        let! funded =
+            Funding.fundMonth
+                ctx
+                (tablesOf r)
+                { month = month
+                  retirementDate = r.settings.retirementDate
+                  outflows = out.total
+                  outOfPocket = out.outOfPocket
+                  premiums = [ premiumsOf out.primaryHealthcare; premiumsOf out.spouseHealthcare ]
+                  plan = plan
+                  rothConversions = t.rothConversions }
+                s
+        let i = t.income
+        let recorded =
+            { t with
+                income =
+                    { i with
+                        wages = i.wages + income.spouseIncome
+                        socialSecurityBenefits =
+                            i.socialSecurityBenefits + income.primarySocialSecurity.paid + income.spouseSocialSecurity.paid
+                        rent = i.rent + income.rent
+                        rentalExpenses = i.rentalExpenses + out.floor.rentalExpenses
+                        rentalLoanInterest = i.rentalLoanInterest + out.floor.rentalLoanInterest
+                        rentalDepreciation = i.rentalDepreciation + depreciationFor r month }
+                marketplaceBenchmark =
+                    if out.marketplacePremium > 0.0<usd> then
+                        out.marketplacePremium :: t.marketplaceBenchmark
+                    else
+                        t.marketplaceBenchmark
+                creditAdvanced = t.creditAdvanced + out.creditShare
+                instalmentsPaid = t.instalmentsPaid + out.taxInstalment
+                carriedToJanuary = if Month.monthOfYear month = 1 then 0.0<usd> else t.carriedToJanuary
+                taxesPaid = t.taxesPaid + out.taxInstalment + out.carriedIn
+                healthcare = t.healthcare + out.marketplacePremium + out.medicarePremiums + out.outOfPocket }
+            |> recordFunding funded
+        return
+            { month = month
+              employerContribution = employer
+              income = income
+              outflows = out
+              funded = funded },
+            recorded
+    }
+
+/// Steps 1 to 5 of a month with nothing between growth and the rest.
+let step
+    (r: Retirement)
+    (month: Month.Month)
+    (plan: PlanValues)
+    (t: TaxState)
+    (s: LifeState)
+    : Result<Growth * MonthResult * TaxState, MonteCarloError> =
+    let g, grown = growStep r month t s
+    fundStep r month plan grown s |> Result.map (fun (m, t) -> g, m, t)
+
+// ---------------------------------------------------------------------------------------------------------------------
+// December
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// December's RMD top-up: whatever of each tax-deferred account's minimum the year's withdrawals have not met is
+/// distributed, taxed in the year and reinvested in the brokerage.
+let rmdTopUp (r: Retirement) (month: Month.Month) (t: TaxState) (s: LifeState) : Result<Rmd.TopUp * TaxState, MonteCarloError> =
+    let tables = tablesOf r
+    let atPeak = tables.atPeak[Month.monthsFrom tables.firstMonth month]
+    Rmd.topUp (ctxOf r) r.settings.retirementDate month atPeak t.priorDecember31 t.withdrawnByAccount s
+    |> Result.map (fun top ->
+        let byAccount = top.distributions |> List.map (fun d -> d.account, d.distributed)
+        top, recordDistributions byAccount t)
+
+/// December's tax settlement (after the RMD top-up and any refill).
+let settle
+    (r: Retirement)
+    (capRoom: float<usd> option)
+    (t: TaxState)
+    (s: LifeState)
+    : Result<Settlement * TaxState, MonteCarloError> =
+    TaxSettlement.december r.settings capRoom t s
+
+/// A Roth conversion of the planned amount in a year the policy converts, taxed in the year as ordinary income.
+let convertToRoth (r: Retirement) (planned: float<usd>) (t: TaxState) (s: LifeState) : RothConversion.ConversionResult * TaxState =
+    let ctx = ctxOf r
+    let amount = RothConversion.amountFor (configuration ctx.household).policy planned
+    let converted = RothConversion.convert ctx t.year amount t.rothConversions s
+    converted, recordConversion converted t
