@@ -17,7 +17,7 @@ let private fail (e: MonteCarloError) : Result<'T, IAppError> = Error(toAppError
 
 let private today (amount: decimal) : float<usdToday> = float amount * 1.0<usdToday>
 
-// Active per REQ-AC-1.48 against the as-of date: begun on or before it, not ended before it.
+// Active against the as-of date, as SonOfLeo defines an active account: begun on or before it, not ended before it.
 let private ledgerActiveOn (asOf: LocalDate) (account: AccountReturn) =
     account.activeBegin <= asOf && (account.activeEnd |> Option.forall (fun e -> e >= asOf))
 

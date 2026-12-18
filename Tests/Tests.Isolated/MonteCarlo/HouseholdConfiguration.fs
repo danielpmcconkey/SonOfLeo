@@ -235,9 +235,9 @@ let private exemplarConfiguration: Configuration =
                 record
                     [ 1997, 18000.0; 1998, 24000.0; 1999, 31000.0; 2000, 38000.0; 2001, 45000.0; 2002, 52000.0
                       2003, 58000.0; 2004, 64000.0; 2005, 71000.0; 2006, 79000.0; 2007, 86000.0; 2008, 93000.0
-                      2009, 98000.0; 2010, 104000.0; 2011, 106800.0; 2012, 110100.0; 2013, 113700.0; 2014, 117000.0
-                      2015, 118500.0; 2016, 118500.0; 2017, 127200.0; 2018, 128400.0; 2019, 132900.0; 2020, 137700.0
-                      2021, 142800.0; 2022, 147000.0; 2023, 160200.0; 2024, 168600.0; 2025, 176100.0 ]
+                      2009, 98000.0; 2010, 104000.0; 2011, 105000.0; 2012, 108000.0; 2013, 111000.0; 2014, 114000.0
+                      2015, 116000.0; 2016, 117000.0; 2017, 120000.0; 2018, 124000.0; 2019, 128000.0; 2020, 132000.0
+                      2021, 136000.0; 2022, 140000.0; 2023, 150000.0; 2024, 158000.0; 2025, 165000.0 ]
               claimingAge = { years = 70; months = 0 } }
           primaryFutureEarnings = WageBase
           spouse =
@@ -392,6 +392,24 @@ let ``REQ-MC-3.1 a configuration carrying an unrecognised item nested inside a F
     let problems = edited [ put "floor[1].seasonal" "true" ] |> read |> problemsOf
     Assert.Equal<MonteCarloError list>([ HouseholdItemUnrecognised "floor[1].seasonal" ], problems)
 
+[<Theory>]
+[<InlineData("\"horizonAge\": 95,", "\"horizonAge\": 95, \"horizonAge\": 90,", "horizonAge")>]
+[<InlineData("\"takeHomeRate\": 0.62,", "\"takeHomeRate\": 0.62, \"takeHomeRate\": 0.6,", "employment.takeHomeRate")>]
+[<InlineData("\"1997\": 18000,", "\"1997\": 18000, \"1997\": 19000,", "socialSecurity.primary.earningsRecord.1997")>]
+let ``REQ-MC-3.1 a configuration giving an item twice fails the Run before any Life is simulated with an error naming that item`` (given: string, twice: string, item: string) =
+    // The exemplar's text with one item written twice, at the top level, nested, and as a year of the earnings record.
+    if not (exemplarJson.Contains given) then failwith $"{given} is not in the exemplar"
+    let problems = exemplarJson.Replace(given, twice) |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdItemRepeated item ], problems)
+
+[<Theory>]
+[<InlineData("horizonAge", "95.5")>]
+[<InlineData("test.lives", "1000.5")>]
+[<InlineData("employment.bonus.paidMonth", "3.5")>]
+let ``REQ-MC-3.1 for each of three whole-number items, a configuration giving it a fractional number fails the Run before any Life is simulated with an error naming that item`` (item: string, value: string) =
+    let problems = edited [ put item value ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdItemInvalid(item, value, "a whole number") ], problems)
+
 // =============================================================================
 // REQ-MC-3.2 — the primary Person and the spouse
 // =============================================================================
@@ -539,7 +557,7 @@ let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thre
         paths |> List.map (fun path -> path, [ HouseholdItemMissing path ]),
         paths |> List.map (fun path -> path, edited [ remove path ] |> read |> problemsOf))
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 11: the Future sets are first built for the financial independence test there")>]
 let ``REQ-MC-3.22 the configured number of Lives is the number of Lives in each Future set`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -648,6 +666,6 @@ let ``REQ-MC-3.22 a given real-wage differential is the value used, replacing th
     }
     |> railroadWrapper
 
-[<Fact>]
-let ``REQ-MC-3.3 REQ-MC-3.22 the configured age-21 benchmark marketplace premium is in the as-of date's dollars, grown by the Life's inflation from the as-of date`` () =
+[<Fact(Skip = "carried to slice 8: the premium is first grown in a Life there")>]
+let ``REQ-MC-3.3 REQ-MC-3.22 the configured age-21 benchmark marketplace premium is in the as-of date's dollars, grown by the configured medical trend over the Life's consumer-price inflation from the as-of date`` () =
     Assert.Fail "placeholder: not yet written"

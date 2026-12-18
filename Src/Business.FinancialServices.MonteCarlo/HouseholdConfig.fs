@@ -303,6 +303,7 @@ type HouseholdConfig =
           primary: Person
           spouse: Person
           accounts: HouseholdAccount list
+          excludedAccounts: string list
           searchStart: Month.Month
           lastMonth: Month.Month }
 
@@ -311,6 +312,9 @@ let startState (h: HouseholdConfig) = h.startState
 let primary (h: HouseholdConfig) = h.primary
 let spouse (h: HouseholdConfig) = h.spouse
 let accounts (h: HouseholdConfig) = h.accounts
+// Investment Accounts none of whose owners is the primary Person or the spouse: not the household's money, so not in
+// the Portfolio. The Run's report names them.
+let excludedAccounts (h: HouseholdConfig) = h.excludedAccounts
 let searchStart (h: HouseholdConfig) = h.searchStart
 let searchEnd (h: HouseholdConfig) = h.configuration.test.searchEnd
 let firstMonth (h: HouseholdConfig) = h.startState |> StartState.asOf |> Month.ofDate
@@ -332,6 +336,9 @@ let householdCash (h: HouseholdConfig) : float<usdToday> =
 
 let settledLiabilities (h: HouseholdConfig) : float<usdToday> =
     h.startState |> StartState.liabilities |> ledgerTotal h.configuration.ledger.settledLiabilities
+
+// Household cash at the start: the household cash accounts' balances less the liabilities settled from them.
+let householdCashAtStart (h: HouseholdConfig) : float<usdToday> = householdCash h - settledLiabilities h
 
 let taxHouseholdSize (year: int) (h: HouseholdConfig) : int =
     h.configuration.healthcare.acaTaxHouseholdByYear |> Map.tryFind year |> Option.defaultValue defaultTaxHouseholdSize
@@ -371,6 +378,10 @@ let private roleOf (c: Configuration) (name: string) : PersonRole option =
     if name = c.primaryPerson then Some Primary
     elif name = c.spousePerson then Some Spouse
     else None
+
+// An account is the household's when at least one of its owners is the primary Person or the spouse.
+let private isHouseholds (c: Configuration) (account: InvestmentAccount) : bool =
+    account.owners |> List.exists (fun owner -> (roleOf c owner).IsSome)
 
 let private ownerOf (c: Configuration) (account: InvestmentAccount) (kind: AccountKind) : Result<AccountOwner, MonteCarloError> =
     let roles = account.owners |> List.map (roleOf c)
@@ -708,7 +719,8 @@ let create (startState: StartState) (c: Configuration) : Result<HouseholdConfig,
         match c.test.searchStart with
         | Some start -> Some start
         | None -> primary |> Option.map (fun p -> Ages.firstMonthAtAge p.birthdate 55 0)
-    let classified = startState |> investmentAccounts |> List.map (classifyAccount c)
+    let households, excluded = startState |> investmentAccounts |> List.partition (isHouseholds c)
+    let classified = households |> List.map (classifyAccount c)
     let accounts = classified |> List.choose (function Ok a -> Some a | Error _ -> None)
     let asOfMonth = startState |> StartState.asOf |> Month.ofDate
     let problems =
@@ -734,6 +746,7 @@ let create (startState: StartState) (c: Configuration) : Result<HouseholdConfig,
               primary = primary
               spouse = spouse
               accounts = accounts
+              excludedAccounts = excluded |> List.map _.accountName
               searchStart = searchStart
               lastMonth = lastMonth }
     | _ -> Error problems

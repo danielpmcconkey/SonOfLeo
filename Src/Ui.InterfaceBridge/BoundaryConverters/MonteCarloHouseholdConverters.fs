@@ -27,11 +27,24 @@ let private isGeneric (definition: Type) (t: Type) = t.IsGenericType && t.GetGen
 
 let private itemPath (path: string) (name: string) = if path = "" then name else $"{path}.{name}"
 
-let private expectedKind (t: Type) : (JsonValueKind list * string) option =
-    if t = typeof<string> then Some([ JsonValueKind.String ], "text")
-    elif t = typeof<float> || t = typeof<int> then Some([ JsonValueKind.Number ], "a number")
-    elif t = typeof<bool> then Some([ JsonValueKind.True; JsonValueKind.False ], "true or false")
+// Whether a scalar item's value is of its type, and how the expected value is described.
+let private expectedKind (t: Type) : ((JsonElement -> bool) * string) option =
+    let ofKind (kinds: JsonValueKind list) (element: JsonElement) = kinds |> List.contains element.ValueKind
+    if t = typeof<string> then Some(ofKind [ JsonValueKind.String ], "text")
+    elif t = typeof<float> then Some(ofKind [ JsonValueKind.Number ], "a number")
+    elif t = typeof<int> then
+        Some((fun e -> e.ValueKind = JsonValueKind.Number && fst (e.TryGetInt32())), "a whole number")
+    elif t = typeof<bool> then Some(ofKind [ JsonValueKind.True; JsonValueKind.False ], "true or false")
     else None
+
+// Each item given more than once in one object, named by its path.
+let private repeatedItems (path: string) (element: JsonElement) : MonteCarloError list =
+    element.EnumerateObject()
+    |> Seq.map _.Name
+    |> Seq.countBy id
+    |> Seq.filter (fun (_, count) -> count > 1)
+    |> Seq.map (fun (name, _) -> HouseholdItemRepeated(itemPath path name))
+    |> List.ofSeq
 
 let rec private walk (path: string) (t: Type) (element: JsonElement) : MonteCarloError list =
     let wrong (expected: string) = [ HouseholdItemInvalid(path, element.GetRawText(), expected) ]
@@ -58,7 +71,7 @@ let rec private walk (path: string) (t: Type) (element: JsonElement) : MonteCarl
                         walk fieldPath inner value
                     | _ when isOptional -> []
                     | _ -> [ HouseholdItemMissing fieldPath ])
-            unknown @ perField
+            repeatedItems path element @ unknown @ perField
     elif t |> isGeneric typedefof<list<_>> then
         if element.ValueKind <> JsonValueKind.Array then
             wrong "a list"
@@ -70,10 +83,11 @@ let rec private walk (path: string) (t: Type) (element: JsonElement) : MonteCarl
             wrong "an object"
         else
             let valueType = t.GetGenericArguments()[1]
-            element.EnumerateObject() |> Seq.map (fun p -> walk (itemPath path p.Name) valueType p.Value) |> List.concat
+            repeatedItems path element
+            @ (element.EnumerateObject() |> Seq.map (fun p -> walk (itemPath path p.Name) valueType p.Value) |> List.concat)
     else
         match expectedKind t with
-        | Some(kinds, _) when kinds |> List.contains element.ValueKind -> []
+        | Some(fits, _) when fits element -> []
         | Some(_, expected) -> wrong expected
         | None -> []
 

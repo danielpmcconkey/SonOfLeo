@@ -487,3 +487,32 @@ The failure text is xUnit's first line, with the line that shows the perturbed v
 - **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each ledger cash account and each ledger liability carries its balance as of the as-of date, excluding entries dated after it` — round 3
   - perturbation: `(expectedLiabilities, s |> MC.liabilities |> ledgerRows)` → `(expectedLiabilities |> List.map (fun (c, n, b) -> c, n, b + 1.0<usdToday>), s |> MC.liabilities |> ledgerRows)`
   - `Assert.Equal() Failure: Collections differ`
+
+## Fixer round (2026-12-18): tests added or changed after review
+
+Each perturbation below was made in the Src (or the exemplar), the Isolated project rebuilt, the MonteCarlo tests run,
+and the tree restored with `git checkout -- .`. Batch A and batch B were each one build; a test is listed under the
+perturbation that touched its code path alone in that batch. Every row of a Theory failed.
+
+Batch A:
+- `REQ-MC-2.5 a ledger liability the configuration names as settled at the start reduces household cash at the start by the liability's Start State balance`: `householdCashAtStart` returns `householdCash h` (no subtraction). Failed.
+- `REQ-MC-2.6 a taxable line with reported lots takes each lot's acquisition date as its holding period, so a lot acquired more than a year before the as-of date is long-term at the start`: `lotsForHoldingPeriod` ignores reported lots (one lot on the as-of date). Failed.
+- `REQ-MC-2.8 an Investment Account none of whose owners is the primary Person or the spouse is left out of the Portfolio and needs no kind`: `isHouseholds` returns `true`. Failed.
+- `REQ-MC-3.18 the rent a Life reads for a month is nothing before its Retirement Date and the schedule's amount from it`: `RunTables.rentFor` no longer masks before the Retirement Date. Failed.
+- `REQ-MC-3.1 for each of three whole-number items, a configuration giving it a fractional number fails the Run ...`: an `int` item accepts any JSON number. Failed, 3 of 3 rows.
+- `REQ-MC-2.1 the Start State holds the balance of each ledger cash account and liability active on the as-of date, and no other ledger account`: `ledgerActiveOn` ignores the end date. Failed.
+- `REQ-MC-2.1 a Property is owned on the as-of date when acquired on or before it and not disposed of on or before it`: `acquisitionDate < asOf` and `disposal >= asOf`. Failed, the two boundary rows (acquired on the as-of date; disposed on the as-of date). The other two rows (acquired the day after; disposed the day after) failed in a third run with ownership made `(acquired <= asOf || true) && disposal forall (d > asOf && false)`.
+- `REQ-MC-2.8 for each read giving an Investment Account's tax treatment, a tax treatment the simulator does not know fails the Run ...`: an unknown tax treatment reads as Taxable. Failed, 2 of 2 rows.
+- `REQ-MC-2.4 a line's Benchmark and investment type are its Security's Benchmark and investment type, and absent when the Security has none`: the Benchmark and InvestmentType dimensions swapped. Failed.
+
+Batch B:
+- `REQ-MC-2.5 a ledger liability the configuration explicitly excludes neither reduces household cash nor appears as a Loan`: `settledLiabilities` also sums the excluded liabilities. Failed.
+- `REQ-MC-2.6 a taxable line with reported lots has a lot acquired within the year before the as-of date short-term until one year after its acquisition date` and `REQ-MC-2.6 a taxable line without lots is short-term on the day before twelve months after the as-of date and long-term from twelve months after the as-of date`: `longTermFrom` one day later. Both failed.
+- `REQ-MC-2.6 a taxable line's cost basis is its reported cost basis, not its market value` (strengthened, CR-9): a classified line's basis is its market value. Failed.
+- `REQ-MC-3.1 a configuration giving an item twice fails the Run ...`: no repeated-item check on records. Failed, the two record rows (top level, nested). The earnings-record row failed in a third run with the check removed from maps only.
+- `REQ-MC-2.1 a ledger cash account or liability active on the as-of date whose balance the balance read omits fails the Run ...`: a missing balance reads as zero. Failed.
+- `REQ-MC-2.1 a Property whose use the read gives as neither a primary residence nor a rental fails the Run ...`: an unknown use reads as Rental. Failed.
+- `REQ-MC-2.1 an Investment Account active on the as-of date that the as-of read omits is in the Start State with no snapshot and no lines, and one ended before the as-of date is not`: the without-snapshot filter ignores the end date. Failed.
+- `REQ-MC-2.6 a line's reported cost basis and reported lots are the snapshot's`: a lot's reported cost basis dropped. Failed.
+- `REQ-MC-3.18 rent is fixed nominal: an entry's amount is received unchanged however much inflation the Life has` (strengthened, CR-8): the tables' rent grows 0.1% a month. Failed.
+- `REQ-MC-3.1 the exemplar household configuration is accepted, and every item the Run uses is the exemplar's value for it` (transcription changed, CR-6): the exemplar's 2025 earnings 165,000 → 165,001. Failed.

@@ -107,12 +107,29 @@ let accountValue (account: InvestmentAccount) : float<usdToday> = account.lines 
 let contributionBasisOrZero (account: InvestmentAccount) : float<usdToday> =
     account.contributionBasis |> Option.defaultValue 0.0<usdToday>
 
-// A line's lots for its holding period; a line reported without lots is one lot acquired on the as-of date, so its
-// shares turn long-term twelve months after it.
-let lotsForHoldingPeriod (asOf: LocalDate) (line: Line) : Lot list =
+// A line's lots for its holding period, each with the date from which its shares are long-term (on that date they
+// are long-term). A lot turns long-term exactly twelve months after its acquisition date. A line reported without
+// lots is one lot acquired on the as-of date, so its shares turn long-term exactly twelve months after the as-of date.
+type HoldingLot =
+    { acquiredDate: LocalDate
+      longTermFrom: LocalDate
+      quantity: float
+      reportedCostBasis: float<usdToday> option }
+
+let private holdingLot (lot: Lot) : HoldingLot =
+    { acquiredDate = lot.acquiredDate
+      longTermFrom = lot.acquiredDate.PlusMonths 12
+      quantity = lot.quantity
+      reportedCostBasis = lot.reportedCostBasis }
+
+let lotsForHoldingPeriod (asOf: LocalDate) (line: Line) : HoldingLot list =
     match line.lots with
     | [] ->
-        [ { acquiredDate = asOf
-            quantity = line.quantity
-            reportedCostBasis = line.reportedCostBasis } ]
-    | lots -> lots
+        [ holdingLot
+              { acquiredDate = asOf
+                quantity = line.quantity
+                reportedCostBasis = line.reportedCostBasis } ]
+    | lots -> lots |> List.map holdingLot
+
+// Whether a lot's shares are long-term on a date.
+let isLongTermOn (date: LocalDate) (lot: HoldingLot) : bool = date >= lot.longTermFrom

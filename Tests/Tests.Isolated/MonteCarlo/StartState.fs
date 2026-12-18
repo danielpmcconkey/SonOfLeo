@@ -1,6 +1,7 @@
 module Tests.Isolated.MonteCarlo.StartState
 
 open Xunit
+open App.Utility.IAppError
 open App.Utility.Result
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.MonteCarloError
@@ -133,11 +134,31 @@ let ``REQ-MC-2.5 a ledger cash account the configuration explicitly excludes con
 
 [<Fact>]
 let ``REQ-MC-2.5 a ledger liability the configuration names as settled at the start reduces household cash at the start by the liability's Start State balance`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Household cash: X-1010 18,000 + X-1020 42,000 = 60,000. X-2010 (2,300) is settled: 60,000 - 2,300 = 57,700.
+    // Excluded instead of settled, X-2010 leaves household cash at the start at 60,000.
+    result {
+        let! settled = read exemplarJson
+        let! notSettled =
+            edited [ put "ledger.settledLiabilities" "[]"; put "ledger.excludedLiabilities" "[ \"X-2900\", \"X-2010\" ]" ] |> read
+        Assert.Equal((57700.0<usdToday>, 60000.0<usdToday>), (householdCashAtStart settled, householdCashAtStart notSettled))
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-2.5 a ledger liability the configuration explicitly excludes neither reduces household cash nor appears as a Loan`` () =
-    Assert.Fail "placeholder: not yet written"
+    // X-2900 (150) is excluded: household cash at the start is 60,000 - 2,300 (X-2010 settled) = 57,700. Settled
+    // instead, it would be 57,550. The Loans are the home mortgage (X-2100) and the rental mortgage (no ledger liability).
+    result {
+        let! excluded = read exemplarJson
+        let! settled =
+            edited [ put "ledger.settledLiabilities" "[ \"X-2010\", \"X-2900\" ]"; put "ledger.excludedLiabilities" "[]" ] |> read
+        let loans = (RunTables.build excluded).loans |> List.map (fun s -> s.loan.name, s.loan.ledgerLiability)
+        Assert.Equal((57700.0<usdToday>, 57550.0<usdToday>), (householdCashAtStart excluded, householdCashAtStart settled))
+        Assert.Equal<(string * string option) list>([ "Home mortgage", Some "X-2100"; "Rental mortgage", None ], loans)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-2.5 a ledger liability named by a Loan is not settled from household cash at the start`` () =
@@ -174,14 +195,23 @@ let private withLine (account: string) (security: string) (change: Line -> Line)
 [<Fact>]
 let ``REQ-MC-2.6 a taxable line's cost basis is its reported cost basis, not its market value`` () =
     // Joint brokerage total market: value 250,000, reported cost 150,000. Individual brokerage aggregate bond: 60,000, 62,000.
+    // In an invented variant the total market fund's reported cost is 135,000 and the bond fund's 41,000, values unchanged.
+    let variant =
+        investmentAccounts
+        |> withLine "Example Joint Brokerage" "Example Total Market Index Fund" (fun l -> { l with reportedCostBasis = Some 135000.0<usdToday> })
+        |> withLine "Example Individual Brokerage" "Example Aggregate Bond Fund" (fun l -> { l with reportedCostBasis = Some 41000.0<usdToday> })
+        |> startStateWithAccounts
+    let basisOf account security h =
+        (theAccount account h).lines |> List.find (fun l -> l.line.securityName = security) |> _.line.reportedCostBasis
+    let bases h =
+        [ basisOf "Example Joint Brokerage" "Example Total Market Index Fund" h
+          basisOf "Example Individual Brokerage" "Example Aggregate Bond Fund" h ]
     result {
         let! h = read exemplarJson
-        let basisOf account security =
-            (theAccount account h).lines |> List.find (fun l -> l.line.securityName = security) |> _.line.reportedCostBasis
-        Assert.Equal<float<usdToday> option list>(
-            [ Some 150000.0<usdToday>; Some 62000.0<usdToday> ],
-            [ basisOf "Example Joint Brokerage" "Example Total Market Index Fund"
-              basisOf "Example Individual Brokerage" "Example Aggregate Bond Fund" ])
+        let! changed = exemplarJson |> readOn variant
+        Assert.Equal<float<usdToday> option list list>(
+            [ [ Some 150000.0<usdToday>; Some 62000.0<usdToday> ]; [ Some 135000.0<usdToday>; Some 41000.0<usdToday> ] ],
+            [ bases h; bases changed ])
         return ()
     }
     |> railroadWrapper
@@ -229,17 +259,60 @@ let ``REQ-MC-2.6 for each non-taxable tax treatment, a line with no reported cos
     }
     |> railroadWrapper
 
+// Each lot of a line of the configured household, with whether it is long-term on each of the given dates.
+let private longTermOn (dates: NodaTime.LocalDate list) (account: string) (security: string) (h: HouseholdConfig) =
+    (theAccount account h).lines
+    |> List.find (fun l -> l.line.securityName = security)
+    |> _.line
+    |> lotsForHoldingPeriod asOf
+    |> List.map (fun lot -> lot.acquiredDate, lot.quantity, dates |> List.map (fun d -> isLongTermOn d lot))
+
 [<Fact>]
 let ``REQ-MC-2.6 a taxable line with reported lots takes each lot's acquisition date as its holding period, so a lot acquired more than a year before the as-of date is long-term at the start`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The joint brokerage's total market fund: lots of 1,200 acquired 2015-04-10 and 800 acquired 2021-09-02; as of 2026-12-15.
+    result {
+        let! h = read exemplarJson
+        Assert.Equal<(NodaTime.LocalDate * float * bool list) list>(
+            [ NodaTime.LocalDate(2015, 4, 10), 1200.0, [ true ]; NodaTime.LocalDate(2021, 9, 2), 800.0, [ true ] ],
+            h |> longTermOn [ asOf ] "Example Joint Brokerage" "Example Total Market Index Fund")
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-2.6 a taxable line with reported lots has a lot acquired within the year before the as-of date short-term until one year after its acquisition date`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The joint brokerage's total market fund with its 800-share lot acquired 2026-06-01 instead, within the year before
+    // the as-of date (2026-12-15): short-term at the start and on 2027-05-31, long-term from 2027-06-01. The 2015 lot
+    // is long-term throughout.
+    let recent = NodaTime.LocalDate(2026, 6, 1)
+    let startState =
+        investmentAccounts
+        |> withLine "Example Joint Brokerage" "Example Total Market Index Fund" (fun l ->
+            { l with lots = l.lots |> List.map (fun lot -> if lot.quantity = 800.0 then { lot with acquiredDate = recent } else lot) })
+        |> startStateWithAccounts
+    let dates = [ asOf; NodaTime.LocalDate(2027, 5, 31); NodaTime.LocalDate(2027, 6, 1) ]
+    result {
+        let! h = exemplarJson |> readOn startState
+        Assert.Equal<(NodaTime.LocalDate * float * bool list) list>(
+            [ NodaTime.LocalDate(2015, 4, 10), 1200.0, [ true; true; true ]; recent, 800.0, [ false; false; true ] ],
+            h |> longTermOn dates "Example Joint Brokerage" "Example Total Market Index Fund")
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-2.6 a taxable line without lots is short-term on the day before twelve months after the as-of date and long-term from twelve months after the as-of date`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The individual brokerage's aggregate bond fund (6,000 shares) has no lots; as of 2026-12-15, its shares are one
+    // holding, short-term at the start and on 2027-12-14, long-term on 2027-12-15.
+    let dates = [ asOf; NodaTime.LocalDate(2027, 12, 14); NodaTime.LocalDate(2027, 12, 15) ]
+    result {
+        let! h = read exemplarJson
+        Assert.Equal<(NodaTime.LocalDate * float * bool list) list>(
+            [ asOf, 6000.0, [ false; false; true ] ],
+            h |> longTermOn dates "Example Individual Brokerage" "Example Aggregate Bond Fund")
+        return ()
+    }
+    |> railroadWrapper
 
 // =============================================================================
 // REQ-MC-2.7 — Roth contribution basis
@@ -366,6 +439,43 @@ let ``REQ-MC-2.8 for each non-taxable tax treatment, an account configured with 
     let problems = edited ([ put $"accounts[{index}].kind" $"\"{kind}\"" ] @ dropHsaContribution) |> read |> problemsOf
     Assert.Equal<MonteCarloError list>([ HouseholdAccountKindAtOddsWithTaxTreatment(account, kind, treatment) ], problems)
 
+[<Fact>]
+let ``REQ-MC-2.8 an Investment Account none of whose owners is the primary Person or the spouse is left out of the Portfolio and needs no kind`` () =
+    // An invented taxable account owned only by Riley Example (neither the primary Person nor the spouse), worth 9,000,
+    // with no kind configured. A second, owned by the primary Person and Riley Example together, has no kind either.
+    let line: Line =
+        { securityName = "Example Total Market Index Fund"
+          benchmark = Some "Example US Total Market"
+          investmentType = Some "Equity Fund"
+          quantity = 72.0
+          marketValue = 9000.0<usdToday>
+          reportedCostBasis = Some 7000.0<usdToday>
+          lots = [] }
+    let custodial owners name : InvestmentAccount =
+        { accountName = name
+          taxTreatment = TaxTreatment.Taxable
+          owners = owners
+          snapshotDate = Some(NodaTime.LocalDate(2026, 11, 30))
+          contributionBasis = None
+          lines = [ line ] }
+    let thirdParty = startStateWithAccounts (investmentAccounts @ [ custodial [ "Riley Example" ] "Example Custodial Account" ])
+    let shared =
+        startStateWithAccounts (investmentAccounts @ [ custodial [ primaryName; "Riley Example" ] "Example Shared Account" ])
+    result {
+        let! h = exemplarJson |> readOn thirdParty
+        let brokerage =
+            (RunTables.build h).accounts |> Array.filter (fun a -> a.kind = Brokerage) |> Array.map _.memberAccounts |> List.ofArray
+        Assert.Equal<string list>([ "Example Custodial Account" ], excludedAccounts h)
+        Assert.False(accounts h |> List.exists (fun a -> a.accountName = "Example Custodial Account"))
+        Assert.Equal<string list list>([ [ "Example Joint Brokerage"; "Example Individual Brokerage" ] ], brokerage)
+        // Owned in part by the primary Person, the account is the household's and needs its kind.
+        Assert.Equal<MonteCarloError list>(
+            [ HouseholdAccountKindMissing "Example Shared Account" ],
+            exemplarJson |> readOn shared |> problemsOf)
+        return ()
+    }
+    |> railroadWrapper
+
 // =============================================================================
 // REQ-MC-3.17 — a Loan against its ledger liability
 // =============================================================================
@@ -402,6 +512,213 @@ let ``REQ-MC-3.17 a Loan that names no ledger liability is accepted whatever its
         let! h = edited [ put "loans[1].balance" (string balance) ] |> read
         let rental = (cfg h).loans |> List.find (fun l -> l.name = "Rental mortgage")
         Assert.Equal((None, balance * 1.0<usd>), (rental.ledgerLiability, rental.balance))
+        return ()
+    }
+    |> railroadWrapper
+
+// =============================================================================
+// The Start State from the route reads (REQ-MC-2.1, 2.4, 2.6, 2.8), on invented route records
+// =============================================================================
+
+module private RouteReads =
+    type Person = Ui.InterfaceBridge.InterfaceContracts.PersonContracts.PersonReturn
+    type Ledger = Ui.InterfaceBridge.InterfaceContracts.AccountContracts.AccountReturn
+    type Balance = Ui.InterfaceBridge.InterfaceContracts.AccountContracts.AccountBalanceReturn
+    type HoldingAccount = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.HoldingsAsOfAccountReturn
+    type HoldingLine = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.HoldingsAsOfLineReturn
+    type ListedAccount = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.InvestmentAccountReturn
+    type PropertyRead = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.PropertyReturn
+    type Reads = Ui.InterfaceBridge.InterfaceContracts.MonteCarloHouseholdContracts.StartStateRouteReads
+    type Dimension = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.DimensionValueReturn
+    type SnapshotLot = Ui.InterfaceBridge.InterfaceContracts.PositionsContracts.AccountSnapshotLotReturn
+
+    let stamp = NodaTime.Instant.FromUtc(2026, 1, 1, 0, 0)
+    let date (y: int) (m: int) (d: int) = NodaTime.LocalDate(y, m, d)
+    let asOf = date 2026 12 15
+
+    let person: Person = { personName = "Avery Example"; birthdate = date 1975 6 14; createdAt = stamp; modifiedAt = stamp }
+
+    let ledger (code: string) (name: string) (accountType: string) (subType: string option) (activeEnd: NodaTime.LocalDate option) : Ledger =
+        { code = code
+          name = name
+          accountTypeSt = accountType
+          activeBegin = date 2020 1 1
+          activeEnd = activeEnd
+          subType = subType
+          parentCode = None
+          parentName = None
+          reference = None
+          createdAt = stamp
+          modifiedAt = stamp }
+
+    let balance (code: string) (amount: decimal) : Balance =
+        { accountCode = code; accountName = code; totalCredits = 0m; totalDebits = 0m; netBalance = amount }
+
+    let holdingLine (dimensions: (string * string) list) : HoldingLine =
+        { securityName = "Example Fund"
+          ticker = None
+          dimensionValues = dimensions |> List.map (fun (d, v) -> ({ dimension = d; valueName = v }: Dimension))
+          basisMethod = None
+          quantity = 400m
+          price = 25m
+          marketValue = 10000m
+          reportedCostBasis = Some 8000m
+          lots =
+            [ ({ acquiredDate = date 2018 3 1; quantity = 300m; reportedCostBasis = Some 5000m }: SnapshotLot)
+              ({ acquiredDate = date 2026 2 1; quantity = 100m; reportedCostBasis = Some 3000m }: SnapshotLot) ] }
+
+    let holdingAccount (name: string) (treatment: string) (lines: HoldingLine list) : HoldingAccount =
+        { accountName = name
+          institution = "Example Institution"
+          accountGroup = "Example Group"
+          taxTreatment = treatment
+          owners = [ "Avery Example" ]
+          ledgerAccount = None
+          snapshotDate = date 2026 11 30
+          provenance = "Recorded"
+          contributionBasis = None
+          lines = lines }
+
+    let listed (name: string) (treatment: string) (activeEnd: NodaTime.LocalDate option) : ListedAccount =
+        { accountName = name
+          institution = "Example Institution"
+          accountGroup = "Example Group"
+          taxTreatment = treatment
+          owners = [ "Avery Example" ]
+          activeBegin = date 2020 1 1
+          activeEnd = activeEnd
+          ledgerAccount = None
+          createdAt = stamp
+          modifiedAt = stamp }
+
+    let property (use': string) (acquired: NodaTime.LocalDate) (disposed: NodaTime.LocalDate option) : PropertyRead =
+        { propertyName = "Example House"
+          propertyUse = use'
+          owners = [ "Avery Example" ]
+          acquisitionDate = acquired
+          disposalDate = disposed
+          purchaseBasis = 300000m
+          assetAccounts = []
+          mortgageAccounts = []
+          mortgageBalanceAccounts = []
+          createdAt = stamp
+          modifiedAt = stamp }
+
+    let reads: Reads =
+        { asOf = asOf
+          persons = [ person ]
+          holdingsAsOf = [ holdingAccount "Example Brokerage" "Taxable" [ holdingLine [ "Benchmark", "Example US Total Market"; "InvestmentType", "Equity Fund" ] ] ]
+          investmentAccounts = [ listed "Example Brokerage" "Taxable" None ]
+          ledgerAccounts =
+            [ ledger "X-1010" "Example Checking" "Asset" (Some "Cash") None
+              ledger "X-1500" "Example Equipment" "Asset" None None
+              ledger "X-2010" "Example Credit Card" "Liability" None None
+              ledger "X-1090" "Example Closed Savings" "Asset" (Some "Cash") (Some(date 2026 12 14)) ]
+          ledgerBalances = [ balance "X-1010" 18000m; balance "X-1500" 900m; balance "X-2010" 2300m; balance "X-1090" 0m ]
+          properties = [ property "PrimaryResidence" (date 2015 5 1) None ] }
+
+    let convert (r: Reads) = Ui.InterfaceBridge.BoundaryConverters.MonteCarloStartStateConverters.``convert [StartStateRouteReads] to [StartState]`` r
+
+    let failure (r: Result<StartState, IAppError>) : MonteCarloError =
+        match r with
+        | Error(AsError(e: MonteCarloError)) -> e
+        | Error e -> failwith $"Wrong error. {e.DomainName}.{e.CaseName}: {e.ToMessage()}"
+        | Ok _ -> failwith "Expected failure; got success"
+
+[<Fact>]
+let ``REQ-MC-2.1 the Start State holds the balance of each ledger cash account and liability active on the as-of date, and no other ledger account`` () =
+    // Active: X-1010 cash 18,000 and X-2010 liability 2,300. X-1500 is an asset but not cash; X-1090 ended the day before.
+    result {
+        let! s = RouteReads.convert RouteReads.reads
+        Assert.Equal<(string * float<usdToday>) list list>(
+            [ [ "X-1010", 18000.0<usdToday> ]; [ "X-2010", 2300.0<usdToday> ] ],
+            [ StartState.cashAccounts s |> List.map (fun b -> b.code, b.balance); StartState.liabilities s |> List.map (fun b -> b.code, b.balance) ])
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-2.1 a ledger cash account or liability active on the as-of date whose balance the balance read omits fails the Run with an error naming the account`` () =
+    let reads = { RouteReads.reads with ledgerBalances = RouteReads.reads.ledgerBalances |> List.filter (fun b -> b.accountCode <> "X-2010") }
+    Assert.Equal(StartStateBalanceMissing "X-2010", RouteReads.convert reads |> RouteReads.failure)
+
+[<Theory>]
+[<InlineData("2026-12-15", "", true)>]
+[<InlineData("2026-12-16", "", false)>]
+[<InlineData("2015-05-01", "2026-12-16", true)>]
+[<InlineData("2015-05-01", "2026-12-15", false)>]
+let ``REQ-MC-2.1 a Property is owned on the as-of date when acquired on or before it and not disposed of on or before it`` (acquired: string, disposed: string, owned: bool) =
+    let parse (raw: string) = NodaTime.Text.LocalDatePattern.Iso.Parse(raw).Value
+    let disposal = if disposed = "" then None else Some(parse disposed)
+    let reads = { RouteReads.reads with properties = [ RouteReads.property "Rental" (parse acquired) disposal ] }
+    result {
+        let! s = RouteReads.convert reads
+        Assert.Equal<(string * PropertyUse * bool) list>(
+            [ "Example House", Rental, owned ],
+            StartState.properties s |> List.map (fun p -> p.propertyName, p.propertyUse, p.ownedOnAsOf))
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-2.1 a Property whose use the read gives as neither a primary residence nor a rental fails the Run with an error naming the read and the value`` () =
+    let reads = { RouteReads.reads with properties = [ RouteReads.property "Vacation" (RouteReads.date 2015 5 1) None ] }
+    Assert.Equal(StartStateRouteValueInvalid("Property List", "propertyUse", "Vacation"), RouteReads.convert reads |> RouteReads.failure)
+
+[<Fact>]
+let ``REQ-MC-2.1 an Investment Account active on the as-of date that the as-of read omits is in the Start State with no snapshot and no lines, and one ended before the as-of date is not`` () =
+    let reads =
+        { RouteReads.reads with
+            investmentAccounts =
+                RouteReads.reads.investmentAccounts
+                @ [ RouteReads.listed "Example New IRA" "TaxDeferred" None
+                    RouteReads.listed "Example Closed IRA" "TaxDeferred" (Some(RouteReads.date 2026 12 14)) ] }
+    result {
+        let! s = RouteReads.convert reads
+        Assert.Equal<(string * bool * int) list>(
+            [ "Example Brokerage", true, 1; "Example New IRA", false, 0 ],
+            StartState.investmentAccounts s |> List.map (fun a -> a.accountName, a.snapshotDate.IsSome, a.lines.Length))
+        return ()
+    }
+    |> railroadWrapper
+
+[<Theory>]
+[<InlineData("Holding FetchAsOf")>]
+[<InlineData("InvestmentAccount List")>]
+let ``REQ-MC-2.8 for each read giving an Investment Account's tax treatment, a tax treatment the simulator does not know fails the Run with an error naming the read and the value`` (read: string) =
+    let reads =
+        if read = "Holding FetchAsOf" then
+            { RouteReads.reads with holdingsAsOf = [ RouteReads.holdingAccount "Example Brokerage" "Annuity" [] ] }
+        else
+            { RouteReads.reads with investmentAccounts = RouteReads.reads.investmentAccounts @ [ RouteReads.listed "Example New Account" "Annuity" None ] }
+    Assert.Equal(StartStateRouteValueInvalid(read, "taxTreatment", "Annuity"), RouteReads.convert reads |> RouteReads.failure)
+
+[<Fact>]
+let ``REQ-MC-2.4 a line's Benchmark and investment type are its Security's Benchmark and investment type, and absent when the Security has none`` () =
+    let lines =
+        [ RouteReads.holdingLine [ "Benchmark", "Example US Total Market"; "InvestmentType", "Equity Fund"; "Sector", "Broad" ]
+          { RouteReads.holdingLine [ "Sector", "Broad" ] with securityName = "Example Plain Fund" } ]
+    let reads = { RouteReads.reads with holdingsAsOf = [ RouteReads.holdingAccount "Example Brokerage" "Taxable" lines ] }
+    result {
+        let! s = RouteReads.convert reads
+        Assert.Equal<(string * string option * string option) list>(
+            [ "Example Fund", Some "Example US Total Market", Some "Equity Fund"; "Example Plain Fund", None, None ],
+            (StartState.investmentAccounts s).Head.lines |> List.map (fun l -> l.securityName, l.benchmark, l.investmentType))
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-2.6 a line's reported cost basis and reported lots are the snapshot's`` () =
+    // The invented line: 400 shares worth 10,000, reported cost 8,000; lots of 300 (2018-03-01, cost 5,000) and 100
+    // (2026-02-01, cost 3,000).
+    result {
+        let! s = RouteReads.convert RouteReads.reads
+        let line = (StartState.investmentAccounts s).Head.lines.Head
+        Assert.Equal(Some 8000.0<usdToday>, line.reportedCostBasis)
+        Assert.Equal<(NodaTime.LocalDate * float * float<usdToday> option) list>(
+            [ RouteReads.date 2018 3 1, 300.0, Some 5000.0<usdToday>; RouteReads.date 2026 2 1, 100.0, Some 3000.0<usdToday> ],
+            line.lots |> List.map (fun l -> l.acquiredDate, l.quantity, l.reportedCostBasis))
         return ()
     }
     |> railroadWrapper

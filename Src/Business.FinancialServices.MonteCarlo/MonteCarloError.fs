@@ -26,6 +26,7 @@ type MonteCarloError =
     | HouseholdHsaContributionOnNonHsaAccount of string
     | HouseholdItemInvalid of string * string * string
     | HouseholdItemMissing of string
+    | HouseholdItemRepeated of string
     | HouseholdItemUnrecognised of string
     | HouseholdLedgerAccountClassifiedTwice of string
     | HouseholdLedgerCodeNotInStartState of string * string
@@ -98,6 +99,7 @@ type MonteCarloError =
             | HouseholdHsaContributionOnNonHsaAccount account -> $"Investment Account {account} gives an HSA contribution but is not of kind Hsa."
             | HouseholdItemInvalid(item, value, expected) -> $"Household configuration item {item} is \"{value}\"; it must be {expected}."
             | HouseholdItemMissing item -> $"The household configuration is missing the required item {item}."
+            | HouseholdItemRepeated item -> $"The household configuration gives the item {item} more than once."
             | HouseholdItemUnrecognised item -> $"The household configuration carries the item {item}, which the simulator does not recognise."
             | HouseholdLedgerAccountClassifiedTwice code -> $"Ledger account {code} is classified more than once in the household configuration."
             | HouseholdLedgerCodeNotInStartState(item, code) -> $"Household configuration item {item} names ledger account {code}, which is not an active ledger account of that type in the Start State."

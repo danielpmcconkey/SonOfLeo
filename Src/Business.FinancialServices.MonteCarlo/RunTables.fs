@@ -47,7 +47,8 @@ type RunTables =
       loanPrincipal: float<usd>[]
       lumpSumsPortfolioToday: float<usdToday>[]
       lumpSumsEarningsToday: float<usdToday>[]
-      rent: float<usd>[]
+      // The rent schedule's amount in every month, before the Retirement Date too; a Life reads rent through rentFor.
+      rentScheduled: float<usd>[]
       baseSalary: float<usd>[]
       bonus: float<usd>[]
       annualGrantMonth: bool[]
@@ -159,7 +160,7 @@ let build (h: HouseholdConfig) : RunTables =
       lumpSumsEarningsToday =
         months
         |> Array.map (fun m -> lumpSumsInMonth c.lumpSums m |> List.filter (fun l -> l.funding = Earnings) |> List.sumBy _.amountToday)
-      rent =
+      rentScheduled =
         months
         |> Array.map (fun m -> c.rental |> Option.map (fun r -> rentInMonth r.rent m) |> Option.defaultValue 0.0<usd>)
       baseSalary = months |> Array.map (baseSalaryForMonth c.employment.baseSalary)
@@ -191,3 +192,8 @@ let floorFor (t: RunTables) (retirementDate: Month.Month) (month: Month.Month) :
           priceIndexedRentalToday = dated.priceIndexedRentalToday + relative.priceIndexedRentalToday
           fixedNominal = dated.fixedNominal + relative.fixedNominal + (t.loanPayment[i] - loanRental)
           fixedNominalRental = dated.fixedNominalRental + relative.fixedNominalRental + loanRental }
+
+// The rent a Life with this Retirement Date receives in a month; nothing before the Retirement Date, when rent is
+// working life's.
+let rentFor (t: RunTables) (retirementDate: Month.Month) (month: Month.Month) : float<usd> =
+    if month < retirementDate then 0.0<usd> else t.rentScheduled[monthIndex t month]

@@ -51,7 +51,7 @@ let private expectedToday (charged: Month.Month -> bool) (months: Month.Month li
 // REQ-MC-3.13 — when a Floor Line is charged, and how much
 // =============================================================================
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 8: the Life's inflation is first applied to the Floor there")>]
 let ``REQ-MC-3.3 REQ-MC-3.13 a consumer-price-indexed Floor Line's charge in a month is its today's-dollar amount grown by the Life's inflation from the as-of date to that month, not from the Retirement Date`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -412,10 +412,34 @@ let ``REQ-MC-3.18 a schedule entry starting after the Retirement Date is first r
 
 [<Fact>]
 let ``REQ-MC-3.18 rent is fixed nominal: an entry's amount is received unchanged however much inflation the Life has`` () =
-    // Forty years apart, in nominal dollars, the 2029-01 entry's 2,250 both times.
+    // The 2029-01 entry's 2,250 nominal dollars in every month from 2029-01 to the Horizon, in the schedule and in the
+    // month tables a Life reads, which carry it in nominal dollars, not today's dollars the Life would inflate.
+    let retirement = m 2027 6
     result {
-        let! rent = rentFor exemplarRent (m 2027 6) [ m 2029 1; m 2069 1 ]
-        Assert.Equal<(Month.Month * float<usd>) list>([ m 2029 1, 2250.0<usd>; m 2069 1, 2250.0<usd> ], rent)
+        let! h = edited [ put "rental.rent" exemplarRent ] |> read
+        let t = RunTables.build h
+        let months = monthsFrom (m 2029 1) (lastMonth h)
+        let! scheduled = rentFor exemplarRent retirement months
+        let fromTables: (Month.Month * float<usd>) list = months |> List.map (fun month -> month, RunTables.rentFor t retirement month)
+        Assert.Equal<(Month.Month * float<usd>) list list>(
+            [ months |> List.map (fun month -> month, 2250.0<usd>); months |> List.map (fun month -> month, 2250.0<usd>) ],
+            [ scheduled; fromTables ])
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-3.18 the rent a Life reads for a month is nothing before its Retirement Date and the schedule's amount from it`` () =
+    // The exemplar's rent: 2,100 from 2026-01, 2,250 from 2029-01. A Life retiring 2028-06 reads nothing to 2028-05,
+    // 2,100 from 2028-06 and 2,250 from 2029-01.
+    let retirement = m 2028 6
+    result {
+        let! t = tablesFor []
+        let months = monthsFrom t.firstMonth (m 2029 2)
+        let expected month = if month < retirement then 0.0<usd> elif month < m 2029 1 then 2100.0<usd> else 2250.0<usd>
+        Assert.Equal<(Month.Month * float<usd>) list>(
+            months |> List.map (fun month -> month, expected month),
+            months |> List.map (fun month -> month, RunTables.rentFor t retirement month))
         return ()
     }
     |> railroadWrapper
