@@ -1,0 +1,562 @@
+# Slice 5 — every assertion seen to fail (constraint 3)
+
+Each assertion's expected value was perturbed (a string expected prefixed with `X`, a number
+raised by 1, `None` made `Some 0.5`, the one `Assert.True` inverted), the Monte Carlo tests
+rebuilt and run, the failure read, and the perturbation reverted. A script held in `/tmp` did
+this in three rounds, round k perturbing every test's k-th assertion alone, so each assertion
+was perturbed by itself. Every perturbed test failed. The failure text is xUnit's, cut to its
+first lines.
+
+The 18 tests still holding placeholders (`s5-step9-concerns.md`) have no assertion to perturb.
+`REQ-MC-8.2 ACA income of exactly 138 percent ...` fails against the Src without any
+perturbation (`s5-failures.md`). Its perturbations still changed the failure it reports.
+
+
+## SocialSecurity.fs
+
+- `REQ-MC-3.19 with no configured level the primary Person's earnings for the as-of year and each later year before the Retirement Date's year are each year's wage base` (assertion 1)
+  - perturbation: `"184500.00" -> "X184500.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "X184500.00"), Tuple (2027, "192300.00"), Tuple (2028, "194400.00")]`
+  - `Actual:   [Tuple (2026, "184500.00"), Tuple (2027, "192300.00"), Tuple (2028, "194400.00")]`
+- `REQ-MC-3.19 a configured level in today's dollars gives each pre-retirement year's earnings as that amount grown from the as-of date by the Life's wage index` (assertion 1)
+  - perturbation: `"100000.00" -> "X100000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "X100000.00"), Tuple (2027, "101140.00"), Tuple (2028, "102293.00")]`
+  - `Actual:   [Tuple (2026, "100000.00"), Tuple (2027, "101140.00"), Tuple (2028, "102293.00")]`
+- `REQ-MC-3.19 a configured level whose wage-indexed amount exceeds the year's wage base gives earnings equal to that wage base` (assertion 1)
+  - perturbation: `"184500.00" -> "X184500.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "X184500.00"), Tuple (2027, "192166.00")]`
+  - `Actual:   [Tuple (2026, "184500.00"), Tuple (2027, "192166.00")]`
+- `REQ-MC-3.19 the primary Person's configured earnings for years before the as-of year enter the record unchanged` (assertion 1)
+  - perturbation: `"12345.67" -> "X12345.67"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (1995, "X12345.67"), Tuple (2010, "45000.00"), Tuple (2025, "70000.00")]`
+  - `Actual:   [Tuple (1995, "12345.67"), Tuple (2010, "45000.00"), Tuple (2025, "70000.00")]`
+- `REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year that exceed that year's wage base are recorded as the wage base` (assertion 1)
+  - perturbation: `"196800.00" -> "X196800.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2029, "X196800.00")]`
+  - `Actual:   [Tuple (2029, "196800.00")]`
+- `REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year that exceed that year's wage base are recorded as the wage base` (assertion 2)
+  - perturbation: `"150000.00" -> "X150000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2029, "X150000.00")]`
+  - `Actual:   [Tuple (2029, "150000.00")]`
+- `REQ-MC-3.19 REQ-MC-7.10 when the Retirement Date falls in the as-of year that year's earnings are the wages before the Retirement Date, not the configured level` (assertion 1)
+  - perturbation: `"90000.00" -> "X90000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "X90000.00")]`
+  - `Actual:   [Tuple (2026, "90000.00")]`
+- `REQ-MC-3.19 the primary Person's earnings are zero for every year after the Retirement Date's year` (assertion 1)
+  - perturbation: `"absent" -> "Xabsent"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2030, "Xabsent"), Tuple (2031, "Xabsent"), Tuple (2032, "Xabsent"), Tuple (2033, "Xabsent"), Tuple (2034, "Xabsent"), ···]`
+  - `Actual:   [Tuple (2030, "absent"), Tuple (2031, "absent"), Tuple (2032, "absent"), Tuple (2033, "absent"), Tuple (2034, "absent"), ···]`
+- `REQ-MC-3.19 the primary Person's earnings are zero for every year after the Retirement Date's year` (assertion 2)
+  - perturbation: `"90000.00" -> "X90000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2029, "X90000.00")]`
+  - `Actual:   [Tuple (2029, "90000.00")]`
+- `REQ-MC-3.19 the spouse's record is used exactly as configured, with zero earnings for the as-of year and every later year` (assertion 1)
+  - perturbation: `1312.3 -> 1313.3`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1313.3 (rounded from 1313.3)`
+  - `Actual:   1312.3 (rounded from 1312.3)`
+- `REQ-MC-3.19 REQ-MC-3.1 a primary Person's configured earnings entry for the as-of year fails the Run before any Life is simulated, naming that entry` (assertion 1)
+  - perturbation: `2026 -> 2027`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2027, 2026)`
+  - `Actual:   Tuple (2026, 2026)`
+- `REQ-MC-3.19 REQ-MC-3.1 a primary Person's configured earnings entry for a year after the as-of year fails the Run before any Life is simulated, naming that entry` (assertion 1)
+  - perturbation: `2028 -> 2029`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2029, 2026)`
+  - `Actual:   Tuple (2028, 2026)`
+- `REQ-MC-3.20 REQ-MC-6.5 a claiming age before full retirement age starts the benefit in the month after the birthday month for a Person born on the 3rd or later` (assertion 1)
+  - perturbation: `"2027-08" -> "X2027-08"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2027-08", "2027-08"]`
+  - `Actual:   ["2027-08", "2027-08"]`
+- `REQ-MC-3.20 REQ-MC-6.5 a claiming age before full retirement age starts the benefit in the birthday month for a Person born on the 1st or 2nd` (assertion 1)
+  - perturbation: `"2027-07" -> "X2027-07"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2027-07", "2027-07"]`
+  - `Actual:   ["2027-07", "2027-07"]`
+- `REQ-MC-3.20 REQ-MC-6.5 a claiming age at or after full retirement age starts the benefit in the birthday month for a Person born on the 2nd or later` (assertion 1)
+  - perturbation: `"2032-07" -> "X2032-07"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2032-07", "2032-07", "2033-07"]`
+  - `Actual:   ["2032-07", "2032-07", "2033-07"]`
+- `REQ-MC-3.20 REQ-MC-6.5 a claiming age at or after full retirement age starts the benefit in the month before the birthday month for a Person born on the 1st` (assertion 1)
+  - perturbation: `"2032-06" -> "X2032-06"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2032-06"`
+- `REQ-MC-3.20 REQ-MC-6.5 a Person born on January 1 claiming at full retirement age starts in the month the previous birth year's full retirement age gives` (assertion 1)
+  - perturbation: `"2026-10" -> "X2026-10"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2026-10"`
+- `REQ-MC-3.20 REQ-MC-6.5 two Persons with different claiming ages and birth months each start their benefit in the month their own age and birthdate give, not the other's` (assertion 1)
+  - perturbation: `"2027-08" -> "X2027-08"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2027-08", "2033-03"]`
+  - `Actual:   ["2027-08", "2033-03"]`
+- `REQ-MC-3.20 a Person with no earnings record receives only the spousal benefit, with no own benefit at any age` (assertion 1)
+  - perturbation: `0.0 -> 1.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1`
+  - `Actual:   0`
+- `REQ-MC-3.20 a Person with no earnings record receives only the spousal benefit, with no own benefit at any age` (assertion 2)
+  - perturbation: `883.0 -> 884.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 884`
+  - `Actual:   883`
+- `REQ-MC-3.20 a Person with no earnings record receives only the spousal benefit, with no own benefit at any age` (assertion 3)
+  - perturbation: `0.0 -> 1.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [1, 0, 0]`
+  - `Actual:   [0, 0, 0]`
+- `REQ-MC-7.2 REQ-MC-3.20 a Person receives no Social Security in the month before the start month and receives it in the start month` (assertion 1)
+  - perturbation: `0.0 -> 1.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [1, 1914]`
+  - `Actual:   [0, 1914]`
+- `REQ-MC-7.2 earnings before the indexing year are multiplied by the indexing year's wage index over their own year's, and later years count at face value` (assertion 1)
+  - perturbation: `"67921.70" -> "X67921.70"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2000, "X67921.70"), Tuple (2025, "50000.00"), Tuple (2026, "60000.00")]`
+  - `Actual:   [Tuple (2000, "67921.70"), Tuple (2025, "50000.00"), Tuple (2026, "60000.00")]`
+- `REQ-MC-7.2 REQ-MC-4.2 for an indexing year after 2025 earnings are indexed by the Life's projected wage index, so a Future with higher inflation gives a higher primary insurance amount` (assertion 1)
+  - perturbation: `2876.8 -> 2877.8`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 2877.8000000000002 (rounded from 2877.8000000000002)`
+  - `Actual:   2876.8000000000002 (rounded from 2876.8000000000002)`
+- `REQ-MC-7.2 REQ-MC-4.2 for an indexing year after 2025 earnings are indexed by the Life's projected wage index, so a Future with higher inflation gives a higher primary insurance amount` (assertion 2)
+  - perturbation: `3340.8 -> 3341.8`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 3341.8000000000002 (rounded from 3341.8000000000002)`
+  - `Actual:   3340.8000000000002 (rounded from 3340.8000000000002)`
+- `REQ-MC-7.2 REQ-MC-4.2 for an indexing year after 2025 earnings are indexed by the Life's projected wage index, so a Future with higher inflation gives a higher primary insurance amount` (assertion 3)
+  - perturbation: `high > low -> high < low`
+  - `higher inflation gave 3340.8, not above 2876.8`
+- `REQ-MC-7.2 average indexed monthly earnings are the highest 35 indexed years over 420 rounded down to the dollar, missing years counting as zero` (assertion 1)
+  - perturbation: `6066.0 -> 6067.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [6067, 5200]`
+  - `Actual:   [6066, 5200]`
+- `REQ-MC-7.2 the primary insurance amount is 90, 32 and 15 percent across the eligibility year's bend points, rounded down to $0.10` (assertion 1)
+  - perturbation: `3970.2 -> 3971.2`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 3971.1999999999998 (rounded from 3971.1999999999998)`
+  - `Actual:   3970.1999999999998 (rounded from 3970.1999999999998)`
+- `REQ-MC-7.2 a worker claiming at full retirement age receives the unreduced primary insurance amount` (assertion 1)
+  - perturbation: `1.0 -> 2.0`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 2 (rounded from 2)`
+  - `Actual:   1 (rounded from 1)`
+- `REQ-MC-7.2 a worker claiming at full retirement age receives the unreduced primary insurance amount` (assertion 2)
+  - perturbation: `2718.0 -> 2719.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 2719`
+  - `Actual:   2718`
+- `REQ-MC-7.2 a worker claiming 36 months before full retirement age receives the primary insurance amount reduced by 20 percent` (assertion 1)
+  - perturbation: `0.8 -> 1.8`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 1.8 (rounded from 1.8)`
+  - `Actual:   0.80000000000000004 (rounded from 0.80000000000000004)`
+- `REQ-MC-7.2 a worker claiming 36 months before full retirement age receives the primary insurance amount reduced by 20 percent` (assertion 2)
+  - perturbation: `2174.0 -> 2175.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 2175`
+  - `Actual:   2174`
+- `REQ-MC-7.2 each early month beyond 36 reduces the worker's benefit by a further 5/12 of 1 percent` (assertion 1)
+  - perturbation: `0.75 -> 1.75`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 1.75 (rounded from 1.75)`
+  - `Actual:   0.75 (rounded from 0.75)`
+- `REQ-MC-7.2 each early month beyond 36 reduces the worker's benefit by a further 5/12 of 1 percent` (assertion 2)
+  - perturbation: `0.70 -> 1.70`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 1.7 (rounded from 1.7)`
+  - `Actual:   0.69999999999999996 (rounded from 0.69999999999999996)`
+- `REQ-MC-7.2 each early month beyond 36 reduces the worker's benefit by a further 5/12 of 1 percent` (assertion 3)
+  - perturbation: `2038.0 -> 2039.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [2039, 1902]`
+  - `Actual:   [2038, 1902]`
+- `REQ-MC-7.2 each month a worker delays claiming past full retirement age, up to 70, adds 2/3 of 1 percent of the primary insurance amount` (assertion 1)
+  - perturbation: `"1.006667" -> "X1.006667"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1.006667", "1.080000", "1.240000", "1.240000"]`
+  - `Actual:   ["1.006667", "1.080000", "1.240000", "1.240000"]`
+- `REQ-MC-7.2 each month a worker delays claiming past full retirement age, up to 70, adds 2/3 of 1 percent of the primary insurance amount` (assertion 2)
+  - perturbation: `2736.0 -> 2737.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [2737, 2935, 3370, 3370]`
+  - `Actual:   [2736, 2935, 3370, 3370]`
+- `REQ-MC-7.2 the monthly benefit is rounded down to the dollar after reductions` (assertion 1)
+  - perturbation: `2174.0 -> 2175.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 2175`
+  - `Actual:   2174`
+- `REQ-MC-7.2 cost-of-living increases apply to the primary insurance amount from December of the eligibility year, before the benefit is claimed` (assertion 1)
+  - perturbation: `"2608.20" -> "X2608.20"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2608.20", "2702.00"]`
+  - `Actual:   ["2608.20", "2702.00"]`
+- `REQ-MC-7.2 cost-of-living increases apply to the primary insurance amount from December of the eligibility year, before the benefit is claimed` (assertion 2)
+  - perturbation: `2702.0 -> 2703.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 2703`
+  - `Actual:   2702`
+- `REQ-MC-7.2 each cost-of-living increase is the Life's inflation over the twelve months to September rounded to 0.1 percent, paid from the following January` (assertion 1)
+  - perturbation: `0.037 -> 1.037`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 1.0369999999999999 (rounded from 1.0369999999999999)`
+  - `Actual:   0.036999999999999998 (rounded from 0.036999999999999998)`
+- `REQ-MC-7.2 each cost-of-living increase is the Life's inflation over the twelve months to September rounded to 0.1 percent, paid from the following January` (assertion 2)
+  - perturbation: `1902.0 -> 1903.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [1903, 1973]`
+  - `Actual:   [1902, 1973]`
+- `REQ-MC-7.2 a Life whose prices fall over the twelve months to September gives no cost-of-living change` (assertion 1)
+  - perturbation: `"2702.00" -> "X2702.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2702.00"`
+- `REQ-MC-7.2 a Life whose prices fall over the twelve months to September gives no cost-of-living change` (assertion 2)
+  - perturbation: `1902.0 -> 1903.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [1903, 1902]`
+  - `Actual:   [1902, 1902]`
+- `REQ-MC-7.2 a spouse with no record claiming at full retirement age receives half the worker's primary insurance amount` (assertion 1)
+  - perturbation: `1359.0 -> 1360.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1360`
+  - `Actual:   1359`
+- `REQ-MC-7.2 a spousal benefit begins in the month the worker's own benefit begins when the spouse's claiming month comes first` (assertion 1)
+  - perturbation: `0.0 -> 1.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [1, 1283]`
+  - `Actual:   [0, 1283]`
+- `REQ-MC-7.2 a spousal benefit claimed 36 months before the spouse's full retirement age is reduced by 25 percent` (assertion 1)
+  - perturbation: `1019.0 -> 1020.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1020`
+  - `Actual:   1019`
+- `REQ-MC-7.2 each early month of a spousal benefit beyond 36 reduces it by a further 5/12 of 1 percent` (assertion 1)
+  - perturbation: `951.0 -> 952.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [952, 883]`
+  - `Actual:   [951, 883]`
+- `REQ-MC-7.2 a spousal benefit claimed after the spouse's full retirement age is half the worker's primary insurance amount with no delayed credit` (assertion 1)
+  - perturbation: `1359.0 -> 1360.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1360`
+  - `Actual:   1359`
+- `REQ-MC-7.2 a Person entitled to both who claims own early receives own plus the reduced excess, which is below the larger of own and spousal` (assertion 1)
+  - perturbation: `918.0 -> 919.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [919, 962]`
+  - `Actual:   [918, 962]`
+- `REQ-MC-7.2 a Person entitled to both whose delayed own benefit is below the spousal benefit receives the spousal benefit, which is below own plus the excess` (assertion 1)
+  - perturbation: `1359.0 -> 1360.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1360`
+  - `Actual:   1359`
+- `REQ-MC-7.3 a benefit in a year before 2034 is paid at the full scheduled amount` (assertion 1)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1500.00", "1500.00"]`
+  - `Actual:   ["1500.00", "1500.00"]`
+- `REQ-MC-7.3 a benefit in 2034 is paid at 83 percent of the scheduled amount` (assertion 1)
+  - perturbation: `"1245.00" -> "X1245.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1245.00"`
+- `REQ-MC-7.3 a benefit in a year between listed years is paid at the linearly interpolated fraction, 82.64 percent in 2037` (assertion 1)
+  - perturbation: `"1239.60" -> "X1239.60"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1239.60"`
+- `REQ-MC-7.3 a benefit in a year after 2100 is paid at 65 percent of the scheduled amount` (assertion 1)
+  - perturbation: `"975.00" -> "X975.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X975.00", "975.00"]`
+  - `Actual:   ["975.00", "975.00"]`
+
+## Healthcare.fs
+
+- `REQ-MC-8.2 a Person under 65 is charged the configured age-21 benchmark premium times the age-curve ratio for their age` (assertion 1)
+  - perturbation: `"893.00" -> "X893.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X893.00", "1357.00", "1500.00"]`
+  - `Actual:   ["893.00", "1357.00", "1500.00"]`
+- `REQ-MC-8.2 the household's premium sums the age-rated premium of each Person under 65 and nothing for a Person on Medicare` (assertion 1)
+  - perturbation: `"2833.00" -> "X2833.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2833.00", "1357.00"]`
+  - `Actual:   ["2833.00", "1357.00"]`
+- `REQ-MC-8.2 marketplace premium is first charged in the Retirement Date's month and not in the month before` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "1357.00"]`
+  - `Actual:   ["0.00", "1357.00"]`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 1)
+  - perturbation: `1.2012275 -> 2.2012275`
+  - `Assert.Equal() Failure: Values are not within 10 decimal places`
+  - `Expected: 2.2012274999999999 (rounded from 2.2012274999999999)`
+  - `Actual:   1.2012274999999999 (rounded from 1.2012274999999999)`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 2)
+  - perturbation: `1.17507915 -> 2.17507915`
+  - `Assert.Equal() Failure: Values are not within 8 decimal places`
+  - `Expected: 2.1750791500000002 (rounded from 2.1750791500000002)`
+  - `Actual:   1.17507915 (rounded from 1.1750791510574929)`
+- `REQ-MC-8.2 the benchmark premium grows from the as-of date by the Life's inflation compounded with the configured medical trend` (assertion 3)
+  - perturbation: `"1630.07" -> "X1630.07"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1630.07"`
+- `REQ-MC-8.2 the premium tax credit is the household's benchmark premium less the applicable percentage of ACA income` (assertion 1)
+  - perturbation: `"12293.61" -> "X12293.61"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X12293.61"`
+- `REQ-MC-8.2 within a poverty-line band the applicable percentage rises linearly from the band's initial to its final percentage` (assertion 1)
+  - perturbation: `"0.055400" -> "X0.055400"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.055400", "0.077200", "0.047960"]`
+  - `Actual:   ["0.055400", "0.077200", "0.047960"]`
+- `REQ-MC-8.2 the credit is zero when the applicable percentage of ACA income exceeds the benchmark premium` (assertion 1)
+  - perturbation: `0.1022 -> 1.1022`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(1.1022)`
+  - `Actual:   Some(0.1022)`
+- `REQ-MC-8.2 the credit is zero when the applicable percentage of ACA income exceeds the benchmark premium` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income includes non-taxable Social Security, so adding non-taxable benefits at unchanged taxable income lowers the credit` (assertion 1)
+  - perturbation: `"50000.00" -> "X50000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X50000.00", "58000.00"]`
+  - `Actual:   ["50000.00", "58000.00"]`
+- `REQ-MC-8.2 ACA income includes non-taxable Social Security, so adding non-taxable benefits at unchanged taxable income lowers the credit` (assertion 2)
+  - perturbation: `"14026.19" -> "X14026.19"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X14026.19", "12651.07"]`
+  - `Actual:   ["14026.19", "12651.07"]`
+- `REQ-MC-8.2 the credit for a coverage year measures income against the previous year's poverty line` (assertion 1)
+  - perturbation: `"21640.00" -> "X21640.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X21640.00", "21150.00", "21640.00"]`
+  - `Actual:   ["21640.00", "21150.00", "21640.00"]`
+- `REQ-MC-8.2 ACA income of exactly 400 percent of the poverty line receives a credit at the 300-400 band's percentage` (assertion 1)
+  - perturbation: `0.1022 -> 1.1022`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(1.1022)`
+  - `Actual:   Some(0.1022)`
+- `REQ-MC-8.2 ACA income of exactly 400 percent of the poverty line receives a credit at the 300-400 band's percentage` (assertion 2)
+  - perturbation: `"4509.60" -> "X4509.60"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X4509.60"`
+- `REQ-MC-8.2 ACA income above 400 percent of the poverty line receives no credit` (assertion 1)
+  - perturbation: `None -> Some 0.5`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Some(0.5)`
+  - `Actual:   null`
+- `REQ-MC-8.2 ACA income above 400 percent of the poverty line receives no credit` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income below 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income below 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 2)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1500.00"`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X0.00"`
+- `REQ-MC-8.2 ACA income of exactly 138 percent of the poverty line receives no credit and the household pays the full premium` (assertion 2)
+  - perturbation: `"1500.00" -> "X1500.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "0.00"`
+- `REQ-MC-8.3 each month's marketplace outflow is the month's premium less one twelfth of the credit the year's plan estimated` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X1000.00"`
+- `REQ-MC-8.3 when actual income gives a larger credit than the estimate the December true-up refunds the difference` (assertion 1)
+  - perturbation: `"-1200.00" -> "X-1200.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X-1200.00"`
+- `REQ-MC-8.3 when actual income gives a smaller credit than the estimate the December true-up charges the whole difference` (assertion 1)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2000.00"`
+- `REQ-MC-8.3 actual income above the income cap makes the December true-up repay the entire estimated credit, uncapped` (assertion 1)
+  - perturbation: `"9000.00" -> "X9000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X9000.00"`
+- `REQ-MC-8.4 a Person on Medicare whose household Medicare income two years earlier is in the lowest tier pays the Part B standard and Part D base premiums with no surcharge` (assertion 1)
+  - perturbation: `"209.40" -> "X209.40"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X209.40", "41.33", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["209.40", "41.33", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.4 household Medicare income two years earlier in a surcharge tier adds that tier's Part B and Part D surcharges` (assertion 1)
+  - perturbation: `"209.40" -> "X209.40"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X209.40", "41.33", "209.40", "39.70", "0.00"]`
+  - `Actual:   ["209.40", "41.33", "209.40", "39.70", "0.00"]`
+- `REQ-MC-8.4 the surcharge tier follows Medicare income from two years earlier, not the current or previous year's` (assertion 1)
+  - perturbation: `2027 -> 2028`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [2028, 2028]`
+  - `Actual:   [2027, 2028]`
+- `REQ-MC-8.4 Medicare income exactly at a tier's upper threshold is charged that tier's surcharge, not the next tier's` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 Medicare income exactly at a tier's upper threshold is charged that tier's surcharge, not the next tier's` (assertion 2)
+  - perturbation: `"83.70" -> "X83.70"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X83.70", "15.40"]`
+  - `Actual:   ["83.70", "15.40"]`
+- `REQ-MC-8.4 the surcharge tier compares the two Persons' combined Medicare income with the rules data's joint thresholds, so income placing one Person alone in a surcharge tier but the couple below the joint threshold incurs no surcharge` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 non-taxable Social Security does not count toward the surcharge tier's income` (assertion 1)
+  - perturbation: `"220000.00" -> "X220000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X220000.00"`
+- `REQ-MC-8.4 non-taxable Social Security does not count toward the surcharge tier's income` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "0.00"]`
+  - `Actual:   ["0.00", "0.00"]`
+- `REQ-MC-8.4 for a lookback year wholly before the Retirement Date's year Medicare income is the configured base salary plus that year's bonus` (assertion 1)
+  - perturbation: `"170000.00" -> "X170000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X170000.00", "170000.00", "400000.00"]`
+  - `Actual:   ["170000.00", "170000.00", "400000.00"]`
+- `REQ-MC-8.4 each Person on Medicare adds the configured supplemental coverage grown from today's dollars by inflation compounded with the medical trend` (assertion 1)
+  - perturbation: `"360.37" -> "X360.37"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X360.37"`
+- `REQ-MC-8.4 a Part B or Part D premium or surcharge after 2027 is the 2027 value grown by the Life's inflation compounded with the configured medical trend` (assertion 1)
+  - perturbation: `"225.50" -> "X225.50"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X225.50", "44.50", "225.50", "42.75", "0.00"]`
+  - `Actual:   ["225.50", "44.50", "225.50", "42.75", "0.00"]`
+- `REQ-MC-8.4 projected Part B and Part D premiums are rounded to the nearest $0.10` (assertion 1)
+  - perturbation: `"242.80" -> "X242.80"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X242.80", "47.90"]`
+  - `Actual:   ["242.80", "47.90"]`
+- `REQ-MC-8.5 each month from the Retirement Date charges each Person one twelfth of the configured yearly out-of-pocket amount grown from today's dollars by inflation compounded with the medical trend` (assertion 1)
+  - perturbation: `"586.07" -> "X586.07"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X586.07"`
+- `REQ-MC-8.7 an HSA withdrawal paying out-of-pocket costs in the month they arrive is tax-free before 65` (assertion 1)
+  - perturbation: `"800.00" -> "X800.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X800.00", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["800.00", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying out-of-pocket costs in the month they arrive is tax-free from 65` (assertion 1)
+  - perturbation: `"800.00" -> "X800.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X800.00", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["800.00", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 from the holder's 65th birthday an HSA withdrawal paying the household's Part B and Part D premiums with surcharges is tax-free` (assertion 1)
+  - perturbation: `"699.66" -> "X699.66"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X699.66", "0.00", "0.00", "0.00"]`
+  - `Actual:   ["699.66", "0.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying the spouse's Medicare premiums before the holder reaches 65 is ordinary income plus the additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "349.83", "349.83", "0.00"]`
+  - `Actual:   ["0.00", "349.83", "349.83", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums before 65 is ordinary income plus the additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "250.00", "250.00", "0.00"]`
+  - `Actual:   ["0.00", "250.00", "250.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying supplemental coverage premiums from 65 is ordinary income with no additional tax, though Part B and D premiums the same month are tax-free` (assertion 1)
+  - perturbation: `"349.83" -> "X349.83"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X349.83", "250.00", "0.00", "0.00"]`
+  - `Actual:   ["349.83", "250.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying marketplace premiums before 65 is ordinary income plus the 20 percent additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "1200.00", "1200.00", "0.00"]`
+  - `Actual:   ["0.00", "1200.00", "1200.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal paying marketplace premiums from 65 is ordinary income with no additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "1200.00", "0.00", "0.00"]`
+  - `Actual:   ["0.00", "1200.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 a non-qualified HSA withdrawal from 65 is ordinary income with no additional tax` (assertion 1)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "3000.00", "0.00", "0.00"]`
+  - `Actual:   ["0.00", "3000.00", "0.00", "0.00"]`
+- `REQ-MC-8.7 a non-qualified HSA withdrawal from 65 is ordinary income with no additional tax` (assertion 2)
+  - perturbation: `"0.00" -> "X0.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X0.00", "3000.00", "3000.00", "0.00"]`
+  - `Actual:   ["0.00", "3000.00", "3000.00", "0.00"]`
+- `REQ-MC-8.7 an HSA withdrawal within the configured unreimbursed qualified expenses is tax-free whatever it pays` (assertion 1)
+  - perturbation: `"3000.00" -> "X3000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X3000.00", "0.00", "0.00", "2000.00"]`
+  - `Actual:   ["3000.00", "0.00", "0.00", "2000.00"]`
+- `REQ-MC-8.7 qualified out-of-pocket costs paid from other money raise the unreimbursed total by their amount` (assertion 1)
+  - perturbation: `"5700.00" -> "X5700.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X5700.00"`
+- `REQ-MC-8.7 an HSA reimbursement lowers the unreimbursed total, so a later withdrawal is tax-free only up to the remainder` (assertion 1)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Strings differ`
+  - `↓ (pos 0)`
+  - `Expected: "X2000.00"`
+- `REQ-MC-8.7 an HSA reimbursement lowers the unreimbursed total, so a later withdrawal is tax-free only up to the remainder` (assertion 2)
+  - perturbation: `"2000.00" -> "X2000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X2000.00", "0.00"]`
+  - `Actual:   ["2000.00", "0.00"]`
+- `REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income plus the additional tax before 65` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1000.00", "1500.00", "1500.00", "0.00"]`
+  - `Actual:   ["1000.00", "1500.00", "1500.00", "0.00"]`
+- `REQ-MC-8.7 the part of an HSA withdrawal beyond the unreimbursed total is ordinary income with no additional tax from 65` (assertion 1)
+  - perturbation: `"1000.00" -> "X1000.00"`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["X1000.00", "1500.00", "0.00", "0.00"]`
+  - `Actual:   ["1000.00", "1500.00", "0.00", "0.00"]`
