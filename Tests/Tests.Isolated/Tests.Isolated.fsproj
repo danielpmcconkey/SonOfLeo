@@ -42,6 +42,8 @@
     <Compile Include="Model\Positions\RealEstate.fs" />
     <Compile Include="Model\Positions\LotsAndActivity.fs" />
     <Compile Include="Model\Positions\BalanceAccounts.fs" />
+    <Compile Include="MonteCarlo\RulesProjection.fs" />
+    <Compile Include="MonteCarlo\RulesData.fs" />
   </ItemGroup>
 
   <ItemGroup>
