@@ -72,6 +72,9 @@
     <Compile Include="MonteCarlo\TaxSettlement.fs" />
     <Compile Include="MonteCarlo\RmdConversion.fs" />
     <Compile Include="MonteCarlo\Report.fs" />
+    <Compile Include="MonteCarlo\AnnualPlan.fs" />
+    <Compile Include="MonteCarlo\PlanFunding.fs" />
+    <Compile Include="MonteCarlo\Buckets.fs" />
   </ItemGroup>
 
   <ItemGroup>
