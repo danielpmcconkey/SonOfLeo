@@ -130,6 +130,7 @@
     <Compile Include="InterfaceBridge\PositionsSliceTwoRoutes.fs" />
     <Compile Include="InterfaceBridge\BalanceAccountRoutes.fs" />
     <Compile Include="DataAccessLayer\DalTests.fs" />
+    <Compile Include="MonteCarlo\StartStateRead.fs" />
   </ItemGroup>
 
   <ItemGroup>

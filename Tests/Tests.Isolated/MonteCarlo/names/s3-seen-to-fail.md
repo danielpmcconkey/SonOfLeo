@@ -1,0 +1,518 @@
+# Slice 3 — every assertion seen to fail (constraint 3)
+
+Each perturbation below was applied to the test source, the two test projects rebuilt and the slice's tests run; the
+failure was read from the run's results and the source restored (`git checkout`). Three rounds, so that a test with
+several assertions had each one perturbed alone. A Theory's perturbation failed every one of its rows (count shown).
+The failure text is xUnit's first line, with the line that shows the perturbed value where it is short.
+
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 the exemplar household configuration is accepted, and every item the Run uses is the exemplar's value for it` — round 1
+  - perturbation: `horizonAge = 95` → `horizonAge = 96`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: { primaryPerson = "Avery Example"`
+  - `spousePerson = "Jordan Example"`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 for each required item of the household configuration, a configuration missing it fails the Run before any Life is simulated with an error naming that item` — round 1
+  - perturbation: `required.Length > 200` → `required.Length > 2000`
+  - `only 252 required items found`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 REQ-MC-3.13 a Floor Line missing its monthly amount fails the Run before any Life is simulated with an error naming that Floor Line's amount` — round 1
+  - perturbation: `([ HouseholdItemMissing "floor[4].monthlyToday" ], problems)` → `([ HouseholdItemMissing "floor[3].monthlyToday" ], problems)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdItemMissing "floor[3].monthlyToday"]`
+  - `Actual:   [HouseholdItemMissing "floor[4].monthlyToday"]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 a configuration carrying an unrecognised top-level item fails the Run before any Life is simulated with an error naming that item` — round 1
+  - perturbation: `([ HouseholdItemUnrecognised "retirementBudgetNotes" ]` → `([ HouseholdItemUnrecognised "retirementBudgetNote" ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdItemUnrecognised "retirementBudgetNote"]`
+  - `Actual:   [HouseholdItemUnrecognised "retirementBudgetNotes"]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 a configuration carrying an unrecognised item nested inside a Floor Line fails the Run before any Life is simulated with an error naming that item` — round 1
+  - perturbation: `([ HouseholdItemUnrecognised "floor[1].seasonal" ]` → `([ HouseholdItemUnrecognised "floor[0].seasonal" ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdItemUnrecognised "floor[0].seasonal"]`
+  - `Actual:   [HouseholdItemUnrecognised "floor[1].seasonal"]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.2 the primary Person and the spouse are the Start State Persons whose names the configuration gives` — round 1
+  - perturbation: `birthdate = LocalDate(1978, 9, 3) }` → `birthdate = LocalDate(1978, 9, 4) }`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [{ name = "Avery Example"`
+  - `birthdate = Saturday, 14 June 1975 }, { name = "Jordan Example"`
+- **HouseholdConfiguration.fs** `REQ-MC-3.2 a primary Person name that matches no Person in the Start State fails the Run before any Life is simulated with an error naming that name` — round 1
+  - perturbation: `HouseholdPersonNotInStartState("primary", "Casey Nobody")` → `HouseholdPersonNotInStartState("spouse", "Casey Nobody")`
+  - `Assert.Contains() Failure: Item not found in collection`
+  - `("Example Rollover IRA", "Avery Example"), HouseholdAccountOwnerNotPrimaryOrSpouse ("Example Roth IRA", "Avery Example"), ···]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.2 a spouse name that matches no Person in the Start State fails the Run before any Life is simulated with an error naming that name` — round 1
+  - perturbation: `HouseholdPersonNotInStartState("spouse", "Morgan Nobody")` → `HouseholdPersonNotInStartState("primary", "Morgan Nobody")`
+  - `Assert.Contains() Failure: Item not found in collection`
+  - `Collection: [HouseholdPersonNotInStartState ("spouse", "Morgan Nobody"), HouseholdAccountOwnerNotPrimaryOrSpouse ("Example Spouse IRA", "Jordan Example"), HouseholdAccountOwnerNotPrimaryOrSpouse`
+  - `("Example Spouse Roth IRA", "Jordan Example")]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.2 the primary Person's and the spouse's birthdates in the Run are their Start State birthdates` — round 1
+  - perturbation: `LocalDate(1980, 11, 30), m 2068 1),` → `LocalDate(1980, 11, 30), m 2068 2),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (Thursday, 01 February 1973, Sunday, 30 November 1980, Month 24817)`
+  - `Actual:   Tuple (Thursday, 01 February 1973, Sunday, 30 November 1980, Month 24816)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 REQ-MC-3.2 a configuration giving a birthdate for the primary Person fails the Run before any Life is simulated as an unrecognised item naming the birthdate` — round 1
+  - perturbation: `([ HouseholdItemUnrecognised "persons.primaryBirthdate" ]` → `([ HouseholdItemUnrecognised "persons.primaryBirthday" ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdItemUnrecognised "persons.primaryBirthday"]`
+  - `Actual:   [HouseholdItemUnrecognised "persons.primaryBirthdate"]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.21 with none of the three given, the rental's suspended losses, the capital loss carryforward and the HSA's unreimbursed qualified expenses at the Retirement Date are each zero` — round 1
+  - perturbation: `let zeros = { suspendedRentalLosses = 0.0<usd>` → `let zeros = { suspendedRentalLosses = 0.01<usd>`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple ({ suspendedRentalLosses = 0.01`
+  - `capitalLossCarryforward = 0.0`
+- **HouseholdConfiguration.fs** `REQ-MC-3.21 for each of the rental's suspended losses, the capital loss carryforward and the HSA's unreimbursed qualified expenses, the amount the configuration gives is that item's amount at the Retirement Date and the other two stay zero` — round 1 (3 rows, all failed)
+  - perturbation: `let given = 6543.21<usd>` → `let given = 6543.22<usd>`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: { suspendedRentalLosses = 0.0`
+  - `capitalLossCarryforward = 0.0`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used` — round 1
+  - perturbation: `box 0.1, "0.05", box 0.05` → `box 0.11, "0.05", box 0.05`
+  - `Assert.Equal() Failure: Collections differ`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item` — round 1
+  - perturbation: `paths |> List.map (fun path -> path, [ HouseholdItemMissing path ]),` → `paths |> List.map (fun path -> path, [ HouseholdItemMissing (path + "!") ]),`
+  - `Assert.Equal() Failure: Collections differ`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 with no medical trend given, the medical trend over consumer prices is the rules data's Part B trend` — round 1
+  - perturbation: `Assert.Equal(0.045, settings.medicalTrend, 12)` → `Assert.Equal(0.046, settings.medicalTrend, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.045999999999999999 (rounded from 0.045999999999999999)`
+  - `Actual:   0.044999999999999998 (rounded from 0.044999999999999998)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a given medical trend is the value used, replacing the rules data's Part B trend` — round 1
+  - perturbation: `Assert.Equal(0.031, settings.medicalTrend, 12)` → `Assert.Equal(0.032, settings.medicalTrend, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.032000000000000001 (rounded from 0.032000000000000001)`
+  - `Actual:   0.031 (rounded from 0.031)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 with no chained-CPI gap given, the gap is 0.2 percentage points a year` — round 1
+  - perturbation: `Assert.Equal(0.002, settings.chainedGap, 12)` → `Assert.Equal(0.003, settings.chainedGap, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.0030000000000000001 (rounded from 0.0030000000000000001)`
+  - `Actual:   0.002 (rounded from 0.002)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a given chained-CPI gap is the value used, replacing the 0.2 percentage-point default` — round 1
+  - perturbation: `Assert.Equal(0.0035, settings.chainedGap, 12)` → `Assert.Equal(0.0036, settings.chainedGap, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.0035999999999999999 (rounded from 0.0035999999999999999)`
+  - `Actual:   0.0035000000000000001 (rounded from 0.0035000000000000001)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 REQ-MC-3.22 a configuration giving no inflation rate at the as-of date fails the Run before any Life is simulated with an error naming that item` — round 1
+  - perturbation: `([ HouseholdItemMissing "economy.inflationAtAsOf" ], problems)` → `([ HouseholdItemMissing "economy.inflation" ], problems)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdItemMissing "economy.inflation"]`
+  - `Actual:   [HouseholdItemMissing "economy.inflationAtAsOf"]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 the given inflation rate at the as-of date is the value used, and changing it in the configuration changes the value used` — round 1
+  - perturbation: `Assert.Equal((0.027, 0.041),` → `Assert.Equal((0.027, 0.042),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (0.027, 0.042000000000000003)`
+  - `Actual:   Tuple (0.027, 0.041000000000000002)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 with no fat-tail degrees of freedom given, the degrees of freedom are 5` — round 1
+  - perturbation: `Assert.Equal(5.0, (cfg h).test.degreesOfFreedom)` → `Assert.Equal(5.5, (cfg h).test.degreesOfFreedom)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 5.5`
+  - `Actual:   5`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a fat-tail degrees of freedom of exactly 2 fails the Run before any Life is simulated with an error naming the degrees of freedom` — round 1
+  - perturbation: `[ HouseholdDegreesOfFreedomNotAboveTwo 2.0 ]` → `[ HouseholdDegreesOfFreedomNotAboveTwo 2.01 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdDegreesOfFreedomNotAboveTwo 2.01]`
+  - `Actual:   [HouseholdDegreesOfFreedomNotAboveTwo 2.0]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a fat-tail degrees of freedom below 2 fails the Run before any Life is simulated with an error naming the degrees of freedom` — round 1
+  - perturbation: `[ HouseholdDegreesOfFreedomNotAboveTwo 1.5 ]` → `[ HouseholdDegreesOfFreedomNotAboveTwo 1.6 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdDegreesOfFreedomNotAboveTwo 1.6]`
+  - `Actual:   [HouseholdDegreesOfFreedomNotAboveTwo 1.5]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a fat-tail degrees of freedom just above 2 (such as 2.5) is accepted and is the value used` — round 1
+  - perturbation: `Assert.Equal(2.5, (cfg h).test.degreesOfFreedom)` → `Assert.Equal(2.6, (cfg h).test.degreesOfFreedom)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 2.6000000000000001`
+  - `Actual:   2.5`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 with no real-wage differential given, the real-wage differential is the rules data's` — round 1
+  - perturbation: `Assert.Equal(0.0114, settings.realWageDifferential, 12)` → `Assert.Equal(0.0115, settings.realWageDifferential, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.0115 (rounded from 0.0115)`
+  - `Actual:   0.0114 (rounded from 0.0114)`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 a given real-wage differential is the value used, replacing the rules data's` — round 1
+  - perturbation: `Assert.Equal(0.009, settings.realWageDifferential, 12)` → `Assert.Equal(0.0091, settings.realWageDifferential, 12)`
+  - `Assert.Equal() Failure: Values are not within 12 decimal places`
+  - `Expected: 0.0091000000000000004 (rounded from 0.0091000000000000004)`
+  - `Actual:   0.0089999999999999993 (rounded from 0.0089999999999999993)`
+- **StartState.fs** `REQ-MC-2.4 for each of stocks, bonds and cash, a line whose Security's Benchmark the mapping assigns to that class is held in that class` — round 1 (3 rows, all failed)
+  - perturbation: `Assert.Equal(classNamed assetClass, h |> classOfLine "Example Roth IRA"` → `Assert.Equal((if assetClass = "Stocks" then Bonds else Stocks), h |> classOfLine "Example Roth IRA"`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Stocks`
+  - `Actual:   Bonds`
+- **StartState.fs** `REQ-MC-2.4 for each of stocks, bonds and cash, a line whose Security has no Benchmark is held in the class the mapping assigns to its investment type` — round 1 (3 rows, all failed)
+  - perturbation: `Assert.Equal(classNamed assetClass, h |> classOfLine "Example Joint Brokerage"` → `Assert.Equal((if assetClass = "Stocks" then Bonds else Stocks), h |> classOfLine "Example Joint Brokerage"`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Bonds`
+  - `Actual:   Stocks`
+- **StartState.fs** `REQ-MC-2.4 a line whose Security has a Benchmark is classed by its Benchmark, not by its investment type, when the mapping assigns the two different classes` — round 1
+  - perturbation: `Assert.Equal(Stocks, h |> classOfLine` → `Assert.Equal(Bonds, h |> classOfLine`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Bonds`
+  - `Actual:   Stocks`
+- **StartState.fs** `REQ-MC-2.4 a line whose Security has no Benchmark and whose investment type the mapping does not assign fails the Run before any Life is simulated with an error naming the account and the Security` — round 1
+  - perturbation: `[ HouseholdLineUnmapped("Example Joint Brokerage", "Example Money Market Fund") ]` → `[ HouseholdLineUnmapped("Example Individual Brokerage", "Example Money Market Fund") ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdLineUnmapped`
+  - `("Example Individual Brokerage", "Example Money Market Fund")]`
+- **StartState.fs** `REQ-MC-2.4 a line whose Security's Benchmark the mapping does not assign fails the Run before any Life is simulated with an error naming the account and the Security even when its investment type is mapped` — round 1
+  - perturbation: `HouseholdLineUnmapped("Example Spouse IRA", bond) ]` → `HouseholdLineUnmapped("Example Spouse IRA", bond); HouseholdLineUnmapped("Example HSA", bond) ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdLineUnmapped ("Example 401k", "Example Aggregate Bond Fund"), HouseholdLineUnmapped`
+- **StartState.fs** `REQ-MC-2.5 a ledger cash account the configuration names as household cash contributes its Start State balance to household cash` — round 1
+  - perturbation: `Assert.Equal((60000.0<usdToday>, 42000.0<usdToday>)` → `Assert.Equal((60000.0<usdToday>, 42001.0<usdToday>)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (60000, 42001)`
+  - `Actual:   Tuple (60000, 42000)`
+- **StartState.fs** `REQ-MC-2.5 a ledger cash account the configuration explicitly excludes contributes nothing to household cash or the Portfolio` — round 1
+  - perturbation: `(60000.0<usdToday>, 66500.0<usdToday>)` → `(60000.0<usdToday>, 66501.0<usdToday>)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (60000, 66501)`
+  - `Actual:   Tuple (60000, 66500)`
+- **StartState.fs** `REQ-MC-2.5 a ledger liability named by a Loan is not settled from household cash at the start` — round 1
+  - perturbation: `(Some "X-2100", 2300.0<usdToday>),` → `(Some "X-2100", 212330.0<usdToday>),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (Some(X-2100), 212330)`
+  - `Actual:   Tuple (Some(X-2100), 2300)`
+- **StartState.fs** `REQ-MC-2.5 a ledger cash account the configuration does not classify fails the Run before any Life is simulated with an error naming the account` — round 1
+  - perturbation: `HouseholdCashAccountUnclassified("X-1030", "Example Rental Operating")` → `HouseholdCashAccountUnclassified("X-1020", "Example Rental Operating")`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdCashAccountUnclassified ("X-1020", "Example Rental Operating")]`
+  - `Actual:   [HouseholdCashAccountUnclassified ("X-1030", "Example Rental Operating")]`
+- **StartState.fs** `REQ-MC-2.5 a ledger liability that is neither settled, named by a Loan nor excluded fails the Run before any Life is simulated with an error naming the liability` — round 1
+  - perturbation: `HouseholdLiabilityUnclassified("X-2900", "Example Payroll Clearing")` → `HouseholdLiabilityUnclassified("X-2010", "Example Payroll Clearing")`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdLiabilityUnclassified ("X-2010", "Example Payroll Clearing")]`
+  - `Actual:   [HouseholdLiabilityUnclassified ("X-2900", "Example Payroll Clearing")]`
+- **StartState.fs** `REQ-MC-2.6 a taxable line's cost basis is its reported cost basis, not its market value` — round 1
+  - perturbation: `[ Some 150000.0<usdToday>; Some 62000.0<usdToday> ],` → `[ Some 250000.0<usdToday>; Some 62000.0<usdToday> ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Some(250000), Some(62000)]`
+  - `Actual:   [Some(150000), Some(62000)]`
+- **StartState.fs** `REQ-MC-2.6 a taxable line with no reported cost basis fails the Run before any Life is simulated with an error naming the account and the Security` — round 1
+  - perturbation: `[ HouseholdTaxableLineWithoutCostBasis("Example Individual Brokerage", "Example International Index Fund") ],` → `[ HouseholdTaxableLineWithoutCostBasis("Example Individual Brokerage", "Example Aggregate Bond Fund") ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdTaxableLineWithoutCostBasis`
+  - `("Example Individual Brokerage", "Example Aggregate Bond Fund")]`
+- **StartState.fs** `REQ-MC-2.6 for each non-taxable tax treatment, a line with no reported cost basis does not fail the Run` — round 1 (3 rows, all failed)
+  - perturbation: `|> List.map (fun _ -> None)),` → `|> List.map (fun _ -> Some 0.0<usdToday>)),`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Example Roth 401k", [···]), Tuple ("Example Roth IRA", [···]), Tuple ("Example Spouse Roth IRA", [···])]`
+  - `Actual:   [Tuple ("Example Roth 401k", [···]), Tuple ("Example Roth IRA", [···]), Tuple ("Example Spouse Roth IRA", [···])]`
+- **StartState.fs** `REQ-MC-2.7 for each of a Roth IRA and a Roth employer plan, the account's contribution basis is its Start State contribution basis` — round 1 (2 rows, all failed)
+  - perturbation: `Assert.Equal(basis * 1.0<usdToday>,` → `Assert.Equal((basis + 1.0) * 1.0<usdToday>,`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 45001`
+  - `Actual:   45000`
+- **StartState.fs** `REQ-MC-2.7 a Roth account whose Start State has no contribution basis has a contribution basis of zero` — round 1
+  - perturbation: `Assert.Equal((None, 0.0<usdToday>), (inStartState` → `Assert.Equal((None, 1.0<usdToday>), (inStartState`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (null, 1)`
+  - `Actual:   Tuple (null, 0)`
+- **StartState.fs** `REQ-MC-2.8 for each kind, an account of that kind whose tax treatment agrees with it is accepted with that kind` — round 1 (6 rows, all failed)
+  - perturbation: `Assert.Equal(kindNamed kind, (theAccount account h).kind)` → `Assert.Equal((if kind = "Hsa" then Brokerage else Hsa), (theAccount account h).kind)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Brokerage`
+  - `Actual:   Hsa`
+- **StartState.fs** `REQ-MC-2.8 two taxable accounts both of kind brokerage are one brokerage holding every line of both` — round 1
+  - perturbation: `[ [ "Example Joint Brokerage"; "Example Individual Brokerage" ] ]` → `[ [ "Example Individual Brokerage"; "Example Joint Brokerage" ] ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [[···]]`
+  - `Actual:   [[···]]`
+- **StartState.fs** `REQ-MC-2.8 the brokerage is one account for the policy, the buckets and tax: neither of two taxable accounts is carried as an account apart from the brokerage` — round 1
+  - perturbation: `[ Brokerage, [ "Example Joint Brokerage"; "Example Individual Brokerage" ] ],` → `[ Ira, [ "Example Joint Brokerage"; "Example Individual Brokerage" ] ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Ira, [···])]`
+  - `Actual:   [Tuple (Brokerage, [···])]`
+- **StartState.fs** `REQ-MC-2.8 an Investment Account the configuration gives no kind fails the Run before any Life is simulated with an error naming the account` — round 1
+  - perturbation: `[ HouseholdAccountKindMissing "Example Rollover IRA" ]` → `[ HouseholdAccountKindMissing "Example Spouse IRA" ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdAccountKindMissing "Example Spouse IRA"]`
+  - `Actual:   [HouseholdAccountKindMissing "Example Rollover IRA"]`
+- **StartState.fs** `REQ-MC-2.8 a taxable account configured with any kind but brokerage fails the Run before any Life is simulated with an error naming the account` — round 1 (5 rows, all failed)
+  - perturbation: `HouseholdAccountKindAtOddsWithTaxTreatment("Example Individual Brokerage", kind, "Taxable")` → `HouseholdAccountKindAtOddsWithTaxTreatment("Example Individual Brokerage", kind, "TaxDeferred")`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdAccountKindAtOddsWithTaxTreatment`
+  - `("Example Individual Brokerage", "Ira", "TaxDeferred")]`
+- **StartState.fs** `REQ-MC-2.8 for each non-taxable tax treatment, an account configured with a kind at odds with it fails the Run before any Life is simulated with an error naming the account` — round 1 (13 rows, all failed)
+  - perturbation: `[ HouseholdAccountKindAtOddsWithTaxTreatment(account, kind, treatment) ]` → `[ HouseholdAccountKindAtOddsWithTaxTreatment(account, kind, "Taxable") ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdAccountKindAtOddsWithTaxTreatment`
+  - `("Example Roth IRA", "Ira", "Taxable")]`
+- **StartState.fs** `REQ-MC-3.17 a Loan whose balance differs from its ledger liability's Start State balance by more than the configured tolerance fails the Run with an error naming the loan, the Loan's balance and the liability's balance` — round 1 (2 rows, all failed)
+  - perturbation: `HouseholdLoanBalanceOutsideTolerance("Home mortgage", 210000.0, ledgerBalance)` → `HouseholdLoanBalanceOutsideTolerance("Home mortgage", 210001.0, ledgerBalance)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdLoanBalanceOutsideTolerance ("Home mortgage", 210001.0, 210050.01)]`
+  - `Actual:   [HouseholdLoanBalanceOutsideTolerance ("Home mortgage", 210000.0, 210050.01)]`
+- **StartState.fs** `REQ-MC-3.17 a Loan whose balance differs from its ledger liability's Start State balance by exactly the configured tolerance is accepted` — round 1 (2 rows, all failed)
+  - perturbation: `Assert.Equal(210000.0<usd>, (cfg h).loans` → `Assert.Equal(210001.0<usd>, (cfg h).loans`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 210001`
+  - `Actual:   210000`
+- **StartState.fs** `REQ-MC-3.17 a Loan that names no ledger liability is accepted whatever its balance` — round 1 (2 rows, all failed)
+  - perturbation: `Assert.Equal((None, balance * 1.0<usd>),` → `Assert.Equal((None, (balance + 1.0) * 1.0<usd>),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (null, 2)`
+  - `Actual:   Tuple (null, 1)`
+- **Schedules.fs** `REQ-MC-3.13 a fixed-nominal Floor Line is charged exactly its configured amount in every month it is charged` — round 1
+  - perturbation: `months |> List.map (fun month -> month, 1000.0), chargedNominal` → `months |> List.map (fun month -> month, 1000.5), chargedNominal`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24360, 1000.5), Tuple (Month 24361, 1000.5), Tuple (Month 24362, 1000.5), Tuple (Month 24363, 1000.5), Tuple (Month 24364, 1000.5), ···]`
+  - `Actual:   [Tuple (Month 24360, 1000), Tuple (Month 24361, 1000), Tuple (Month 24362, 1000), Tuple (Month 24363, 1000), Tuple (Month 24364, 1000), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line starting before the Retirement Date is first charged in the Retirement Date's month, and in no month before it` — round 1
+  - perturbation: `(fun month -> month >= m 2028 1)` → `(fun month -> month >= m 2028 2)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line starting on a date after the Retirement Date is first charged in its start month, and in no month before it` — round 1
+  - perturbation: `(fun month -> month >= m 2031 1)` → `(fun month -> month >= m 2030 12)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line whose start is the Retirement Date is first charged in the Retirement Date's month, and in no month before it` — round 1
+  - perturbation: `(fun month -> month >= m 2029 7)` → `(fun month -> month >= m 2029 6)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line ending on a date is charged in its end month and not in the month after` — round 1
+  - perturbation: `(fun month -> month <= m 2033 12)` → `(fun month -> month <= m 2034 1)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24401, 1000), Tuple (Month 24402, 1000), Tuple (Month 24403, 1000), Tuple (Month 24404, 1000), Tuple (Month 24405, 1000), ···]`
+  - `Actual:   [Tuple (Month 24401, 1000), Tuple (Month 24402, 1000), Tuple (Month 24403, 1000), Tuple (Month 24404, 1000), Tuple (Month 24405, 1000), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line whose end is the Retirement Date is charged in the Retirement Date's month and in no later month` — round 1
+  - perturbation: `(fun month -> month = m 2030 5)` → `(fun month -> month = m 2030 6)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24360, 0), Tuple (Month 24361, 0), Tuple (Month 24362, 0), Tuple (Month 24363, 0), Tuple (Month 24364, 0), ···]`
+  - `Actual:   [Tuple (Month 24360, 0), Tuple (Month 24361, 0), Tuple (Month 24362, 0), Tuple (Month 24363, 0), Tuple (Month 24364, 1000), ···]`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line with no end is charged in every month from its start to the Life's last month` — round 1
+  - perturbation: `Assert.Equal(m 2070 6, t.lastMonth)` → `Assert.Equal(m 2070 7, t.lastMonth)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Month 24846`
+  - `Actual:   Month 24845`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line that ends before the Retirement Date is never charged` — round 1
+  - perturbation: `expectedToday (fun _ -> false) months` → `expectedToday (fun month -> month = m 2030 1) months`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.15 a Floor Line tagged as a rental Property's expense is that Property's expense, an untagged line is no Property's expense, and both are charged as Floor Lines` — round 1
+  - perturbation: `[ "Rental repairs", Some "Example Rental Duplex"; "Household", None ],` → `[ "Rental repairs", Some "Example Rental Duplex"; "Household", Some "Example Rental Duplex" ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Rental repairs", Some(Example Rental Duplex)), Tuple ("Household", Some(Example Rental Duplex))]`
+  - `Actual:   [Tuple ("Rental repairs", Some(Example Rental Duplex)), Tuple ("Household", null)]`
+- **Schedules.fs** `REQ-MC-3.15 REQ-MC-3.16 for each of a Floor Line's rental tag and a Loan's financed Property, naming a Property that is not in the Start State or is not a rental fails the Run before any Life is simulated with an error naming that Property` — round 1 (4 rows, all failed)
+  - perturbation: `[ HouseholdRentalPropertyInvalid(item, property) ]` → `[ HouseholdRentalPropertyInvalid(item, property + "!") ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [HouseholdRentalPropertyInvalid`
+  - `("loans[Rental mortgage].financesRental", "Example House!")]`
+- **Schedules.fs** `REQ-MC-3.16 each month's Loan interest is the outstanding balance times one twelfth of the annual rate, and the balance falls by the payment less that interest` — round 1
+  - perturbation: `m 2027 2, 47.75, 452.25, 9097.75` → `m 2027 2, 47.76, 452.25, 9097.75`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24324, 50, 450, 9550), Tuple (Month 24325, 47.759999999999998, 452.25, 9097.75), Tuple (Month 24326, 45.488750000000003, 454.51125000000002, 8643.2387500000004)]`
+  - `Actual:   [Tuple (Month 24324, 50, 450, 9550), Tuple (Month 24325, 47.75, 452.25, 9097.75), Tuple (Month 24326, 45.488750000000003, 454.51125000000002, 8643.2387500000004)]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan's first payment is in its configured next payment month` — round 1
+  - perturbation: `[ 0.0<usd>; 0.0<usd>; 500.0<usd> ]` → `[ 0.0<usd>; 500.0<usd>; 500.0<usd> ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [0, 500, 500]`
+  - `Actual:   [0, 0, 500]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan's payment is charged as a fixed-nominal Floor Line, not grown by inflation` — round 1
+  - perturbation: `[ 1450.0<usd>, 0.0<usdToday>; 1450.0<usd>, 0.0<usdToday> ],` → `[ 1450.0<usd>, 0.0<usdToday>; 1495.0<usd>, 0.0<usdToday> ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (1450, 0), Tuple (1495, 0)]`
+  - `Actual:   [Tuple (1450, 0), Tuple (1450, 0)]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan is charged in the month of the payment that brings its balance to zero and in no later month` — round 1
+  - perturbation: `List.zip months [ 300.0; 300.0; 300.0; 100.0; 0.0; 0.0 ],` → `List.zip months [ 300.0; 300.0; 300.0; 100.0; 100.0; 0.0 ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24348, 300), Tuple (Month 24349, 300), Tuple (Month 24350, 300), Tuple (Month 24351, 100), Tuple (Month 24352, 100), ···]`
+  - `Actual:   [Tuple (Month 24348, 300), Tuple (Month 24349, 300), Tuple (Month 24350, 300), Tuple (Month 24351, 100), Tuple (Month 24352, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan's final payment is the lesser of its monthly payment and its balance plus that month's interest` — round 1
+  - perturbation: `[ 300.0; 300.0; 300.0; 122.48371; 0.0 ]` → `[ 300.0; 300.0; 300.0; 300.0; 0.0 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24348, 300), Tuple (Month 24349, 300), Tuple (Month 24350, 300), Tuple (Month 24351, 300), Tuple (Month 24352, 0)]`
+  - `Actual:   [Tuple (Month 24348, 300), Tuple (Month 24349, 300), Tuple (Month 24350, 300), Tuple (Month 24351, 122.48371), Tuple (Month 24352, 0)]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan's balance at the Retirement Date is the schedule's balance after every payment before it` — round 1
+  - perturbation: `(3, 8643.23875, 43.21619375),` → `(3, 8643.23876, 43.21619375),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (3, 8643.2387600000002, 43.216193750000002)`
+  - `Actual:   Tuple (3, 8643.2387500000004, 43.216193750000002)`
+- **Schedules.fs** `REQ-MC-3.16 a Loan whose next payment month precedes the Retirement Date is first charged in the Retirement Date's month` — round 1
+  - perturbation: `(if month >= retirement then 1450.0 else 0.0)` → `(if month >= m 2027 12 then 1450.0 else 0.0)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), Tuple (Month 24328, 0), ···]`
+  - `Actual:   [Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), Tuple (Month 24328, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan paid off before the Retirement Date is never charged` — round 1
+  - perturbation: `[ m 2027 1; m 2027 2 ]` → `[ m 2027 1; m 2027 2; m 2027 3 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Month 24324, Month 24325, Month 24326]`
+  - `Actual:   [Month 24324, Month 24325]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan naming a rental Property is carried as financing that Property, and one naming none finances no Property` — round 1
+  - perturbation: `[ "Home mortgage", None; "Rental mortgage", Some "Example Rental Duplex" ],` → `[ "Home mortgage", Some "Example Rental Duplex"; "Rental mortgage", Some "Example Rental Duplex" ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Home mortgage", Some(Example Rental Duplex)), Tuple ("Rental mortgage", Some(Example Rental Duplex))]`
+  - `Actual:   [Tuple ("Home mortgage", null), Tuple ("Rental mortgage", Some(Example Rental Duplex))]`
+- **Schedules.fs** `REQ-MC-3.18 no rent is received in any month before the Retirement Date` — round 1
+  - perturbation: `(if month = retirement then 2250.0<usd> else 0.0<usd>)` → `(if month >= m 2029 1 then 2250.0<usd> else 0.0<usd>)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.18 no rental cost, neither a rental-tagged Floor Line nor the rental's Loan payment, is charged in any month before the Retirement Date` — round 1
+  - perturbation: `Assert.Equal(900.0<usd>, t.loanPaymentRental` → `Assert.Equal(0.0<usd>, t.loanPaymentRental`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 0`
+  - `Actual:   900`
+- **Schedules.fs** `REQ-MC-3.18 the rent received in a month from the Retirement Date is the amount of the latest schedule entry whose start month is on or before that month` — round 1
+  - perturbation: `[ 2100.0<usd>; 2100.0<usd>; 2250.0<usd>; 2250.0<usd>; 2400.0<usd>; 2400.0<usd> ]` → `[ 2100.0<usd>; 2100.0<usd>; 2250.0<usd>; 2250.0<usd>; 2400.0<usd>; 2250.0<usd> ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24329, 2100), Tuple (Month 24347, 2100), Tuple (Month 24348, 2250), Tuple (Month 24401, 2250), Tuple (Month 24402, 2400), ···]`
+  - `Actual:   [Tuple (Month 24329, 2100), Tuple (Month 24347, 2100), Tuple (Month 24348, 2250), Tuple (Month 24401, 2250), Tuple (Month 24402, 2400), ···]`
+- **Schedules.fs** `REQ-MC-3.18 when two schedule entries start before the Retirement Date, the later one's amount is received from the Retirement Date` — round 1
+  - perturbation: `[ m 2030 1, 2250.0<usd> ]` → `[ m 2030 1, 2100.0<usd> ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24360, 2100)]`
+  - `Actual:   [Tuple (Month 24360, 2250)]`
+- **Schedules.fs** `REQ-MC-3.18 a schedule entry starting after the Retirement Date is first received in its start month, the earlier entry's amount being received in the month before` — round 1
+  - perturbation: `[ m 2028 12, 2100.0<usd>; m 2029 1, 2250.0<usd> ]` → `[ m 2028 12, 2250.0<usd>; m 2029 1, 2250.0<usd> ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24347, 2250), Tuple (Month 24348, 2250)]`
+  - `Actual:   [Tuple (Month 24347, 2100), Tuple (Month 24348, 2250)]`
+- **Schedules.fs** `REQ-MC-3.18 rent is fixed nominal: an entry's amount is received unchanged however much inflation the Life has` — round 1
+  - perturbation: `[ m 2029 1, 2250.0<usd>; m 2069 1, 2250.0<usd> ]` → `[ m 2029 1, 2250.0<usd>; m 2069 1, 2400.0<usd> ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24348, 2250), Tuple (Month 24828, 2400)]`
+  - `Actual:   [Tuple (Month 24348, 2250), Tuple (Month 24828, 2250)]`
+- **Schedules.fs** `REQ-MC-3.18 no rent is received in a month after the Retirement Date that precedes the schedule's first start month` — round 1
+  - perturbation: `(if month = m 2030 1 then 2400.0<usd> else 0.0<usd>)` → `(if month >= m 2029 12 then 2400.0<usd> else 0.0<usd>)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24336, 0), Tuple (Month 24337, 0), Tuple (Month 24338, 0), Tuple (Month 24339, 0), Tuple (Month 24340, 0), ···]`
+  - `Actual:   [Tuple (Month 24336, 0), Tuple (Month 24337, 0), Tuple (Month 24338, 0), Tuple (Month 24339, 0), Tuple (Month 24340, 0), ···]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 the Start State holds every Person with their name and birthdate` — round 1
+  - perturbation: `PF.sam, PF.samBirthdate ],` → `PF.sam, PF.samBirthdate.PlusDays(1) ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Alex Example", Saturday, 12 April 1980), Tuple ("Jordan Example", Tuesday, 05 January 2010), Tuple ("Sam Example", Friday, 01 October 1982)]`
+  - `Actual:   [Tuple ("Alex Example", Saturday, 12 April 1980), Tuple ("Jordan Example", Tuesday, 05 January 2010), Tuple ("Sam Example", Thursday, 30 September 1982)]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 the Start State holds every Investment Account active on the as-of date and no account inactive on it` — round 1
+  - perturbation: `PF.sam401k; PF.samHsa ],` → `PF.sam401k; PF.samHsa; PF.oldBrokerage ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["Alex Brokerage", "Alex Roth IRA", "Joint Brokerage", "Jordan Custodial", "Sam 401k", ···]`
+  - `Actual:   ["Alex Brokerage", "Alex Roth IRA", "Joint Brokerage", "Jordan Custodial", "Sam 401k", ···]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each account's lines are those of its latest snapshot on or before the as-of date, not an earlier snapshot and not one dated after the as-of date` — round 1
+  - perturbation: `PF.jointBrokerage, Some positions.d2, [ PF.totalMarket, 50.0, 5500.0<usdToday> ]` → `PF.jointBrokerage, Some positions.d2, [ PF.totalMarket, 50.0, 5750.0<usdToday> ]`
+  - `Assert.Equal() Failure: Collections differ`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each account carries its tax treatment, its owners and its snapshot's contribution basis` — round 1
+  - perturbation: `PF.alexRoth, Roth, [ PF.alex ], Some 1200.0<usdToday>` → `PF.alexRoth, Roth, [ PF.alex ], Some 1201.0<usdToday>`
+  - `Assert.Equal() Failure: Collections differ`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each line carries its Security, its Security's Benchmark, its investment type, its market value and its reported cost basis` — round 1
+  - perturbation: `PF.bondFund, None, Some "Bond Fund", 1000.0<usdToday>, None` → `PF.bondFund, None, Some "Equity Fund", 1000.0<usdToday>, None`
+  - `Assert.Equal() Failure: Collections differ`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 a line whose snapshot carries lots carries each lot, and a line whose snapshot has none carries no lots` — round 1
+  - perturbation: `lastYear.PlusDays(60), 19.999998, Some 2000.0<usdToday> ] ],` → `lastYear.PlusDays(61), 19.999998, Some 2000.0<usdToday> ] ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Example Total Market Index Fund", [···])]`
+  - `Actual:   [Tuple ("Example Total Market Index Fund", [···])]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 an active Investment Account with no snapshot on or before the as-of date is counted at zero` — round 1
+  - perturbation: `Assert.Equal((None, 0.0<usdToday>), (custodial.snapshotDate` → `Assert.Equal((None, 1.0<usdToday>), (custodial.snapshotDate`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (null, 1)`
+  - `Actual:   Tuple (null, 0)`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each ledger cash account and each ledger liability carries its balance as of the as-of date, excluding entries dated after it` — round 1
+  - perturbation: `let everCash, everLiabilities = expectedLedger (fun _ -> true)` → `let everCash, everLiabilities = expectedLedger (fun d -> d <= asOf)`
+  - `Assert.NotEqual() Failure: Collections are equal`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 the Start State holds every Property with its use` — round 1
+  - perturbation: `PF.formerResidence, PrimaryResidence ],` → `PF.formerResidence, Rental ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("12 Example Street", PrimaryResidence), Tuple ("34 Example Avenue", Rental), Tuple ("7 Former Example Road", Rental)]`
+  - `Actual:   [Tuple ("12 Example Street", PrimaryResidence), Tuple ("34 Example Avenue", Rental), Tuple ("7 Former Example Road", PrimaryResidence)]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 no Balance Account's balance appears in the Start State` — round 1
+  - perturbation: `codes expectedCash @ codes expectedLiabilities,` → `codes expectedCash @ codes expectedLiabilities @ [ "F-9999" ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["F-1270", "F-1275", "F-1280", "F-1290", "F-2000", ···]`
+  - `Actual:   ["F-1270", "F-1275", "F-1280", "F-1290", "F-2000", ···]`
+- **HouseholdConfiguration.fs** `REQ-MC-3.1 for each required item of the household configuration, a configuration missing it fails the Run before any Life is simulated with an error naming that item` — round 2
+  - perturbation: `HouseholdItemMissing path     let wrong` → `HouseholdItemMissing (path + "!")     let wrong`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: []`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used` — round 2
+  - perturbation: `box 0.1, "0.05", box 0.05` → `box 0.1, "0.05", box 0.051`
+  - `Assert.Equal() Failure: Collections differ`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 the given inflation rate at the as-of date is the value used, and changing it in the configuration changes the value used` — round 2
+  - perturbation: `Assert.Equal((0.027, 0.041),` → `Assert.Equal((0.028, 0.041),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (0.028000000000000001, 0.041000000000000002)`
+  - `Actual:   Tuple (0.027, 0.041000000000000002)`
+- **StartState.fs** `REQ-MC-2.5 a ledger cash account the configuration explicitly excludes contributes nothing to household cash or the Portfolio` — round 2
+  - perturbation: `"Example Spouse Roth IRA"; "Example HSA" ],` → `"Example Spouse Roth IRA"; "Example HSA"; "X-1030" ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["Example Joint Brokerage", "Example Individual Brokerage", "Example 401k", "Example Roth 401k", "Example Rollover IRA", ···]`
+  - `Actual:   ["Example Joint Brokerage", "Example Individual Brokerage", "Example 401k", "Example Roth 401k", "Example Rollover IRA", ···]`
+- **StartState.fs** `REQ-MC-2.8 two taxable accounts both of kind brokerage are one brokerage holding every line of both` — round 2
+  - perturbation: `"Example Joint Brokerage", "Example Money Market Fund"` → `"Example Joint Brokerage", "Example Money Market Fund X"`
+  - `Assert.Equal() Failure: Collections differ`
+- **Schedules.fs** `REQ-MC-3.13 a Floor Line with no end is charged in every month from its start to the Life's last month` — round 2
+  - perturbation: `expectedToday (fun _ -> true) months` → `expectedToday (fun month -> month < m 2070 6) months`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24360, 1000), Tuple (Month 24361, 1000), Tuple (Month 24362, 1000), Tuple (Month 24363, 1000), Tuple (Month 24364, 1000), ···]`
+  - `Actual:   [Tuple (Month 24360, 1000), Tuple (Month 24361, 1000), Tuple (Month 24362, 1000), Tuple (Month 24363, 1000), Tuple (Month 24364, 1000), ···]`
+- **Schedules.fs** `REQ-MC-3.15 a Floor Line tagged as a rental Property's expense is that Property's expense, an untagged line is no Property's expense, and both are charged as Floor Lines` — round 2
+  - perturbation: `Assert.Equal((700.0<usdToday>, 300.0<usdToday>)` → `Assert.Equal((1000.0<usdToday>, 0.0<usdToday>)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (1000, 0)`
+  - `Actual:   Tuple (700, 300)`
+- **Schedules.fs** `REQ-MC-3.16 a Loan paid off before the Retirement Date is never charged` — round 2
+  - perturbation: `Assert.Equal<(Month.Month * float) list>(months |> List.map (fun month -> month, 0.0), chargedNominal` → `Assert.Equal<(Month.Month * float) list>(months |> List.map (fun month -> month, (if month = m 2028 1 then 500.0 else 0.0)), chargedNominal`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+  - `Actual:   [Tuple (Month 24323, 0), Tuple (Month 24324, 0), Tuple (Month 24325, 0), Tuple (Month 24326, 0), Tuple (Month 24327, 0), ···]`
+- **Schedules.fs** `REQ-MC-3.16 a Loan naming a rental Property is carried as financing that Property, and one naming none finances no Property` — round 2
+  - perturbation: `Assert.Equal((1450.0<usd>, 900.0<usd>)` → `Assert.Equal((2350.0<usd>, 0.0<usd>)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2350, 0)`
+  - `Actual:   Tuple (1450, 900)`
+- **Schedules.fs** `REQ-MC-3.18 no rental cost, neither a rental-tagged Floor Line nor the rental's Loan payment, is charged in any month before the Retirement Date` — round 2
+  - perturbation: `months |> List.map (fun month -> month, 0.0<usdToday>, 0.0<usd>),` → `months |> List.map (fun month -> month, 0.0<usdToday>, 180.0<usd>),`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (Month 24323, 0, 180), Tuple (Month 24324, 0, 180), Tuple (Month 24325, 0, 180), Tuple (Month 24326, 0, 180), Tuple (Month 24327, 0, 180), ···]`
+  - `Actual:   [Tuple (Month 24323, 0, 0), Tuple (Month 24324, 0, 0), Tuple (Month 24325, 0, 0), Tuple (Month 24326, 0, 0), Tuple (Month 24327, 0, 0), ···]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 a line whose snapshot carries lots carries each lot, and a line whose snapshot has none carries no lots` — round 2
+  - perturbation: `[ PF.international, []; PF.totalMarket, [] ],` → `[ PF.international, [] ],`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("Example International Index Fund", [···])]`
+  - `Actual:   [Tuple ("Example International Index Fund", [···]), Tuple ("Example Total Market Index Fund", [···])]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each ledger cash account and each ledger liability carries its balance as of the as-of date, excluding entries dated after it` — round 2
+  - perturbation: `(expectedCash, s |> MC.cashAccounts |> ledgerRows)` → `(expectedCash |> List.map (fun (c, n, b) -> c, n, b + 1.0<usdToday>), s |> MC.cashAccounts |> ledgerRows)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("F-1270", "Money Market", 1), Tuple ("F-1275", "Fixture Positions Cash", 4001), Tuple ("F-1280", "Fixture Operating Cash", 1), Tuple ("F-1290", "Closed Bank", 1)]`
+  - `Actual:   [Tuple ("F-1270", "Money Market", 0), Tuple ("F-1275", "Fixture Positions Cash", 4000), Tuple ("F-1280", "Fixture Operating Cash", 0), Tuple ("F-1290", "Closed Bank", 0)]`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 no Balance Account's balance appears in the Start State` — round 2
+  - perturbation: `[],                 s |> MC.investmentAccounts` → `[ PF.savings ],                 s |> MC.investmentAccounts`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["Fixture Savings"]`
+  - `Actual:   []`
+- **HouseholdConfiguration.fs** `REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used` — round 3
+  - perturbation: `Assert.Equal((m 2031 1, m 2031 1),` → `Assert.Equal((m 2031 2, m 2031 1),`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (Month 24373, Month 24372)`
+  - `Actual:   Tuple (Month 24372, Month 24372)`
+- **StartStateRead.fs (Integrated)** `REQ-MC-2.1 each ledger cash account and each ledger liability carries its balance as of the as-of date, excluding entries dated after it` — round 3
+  - perturbation: `(expectedLiabilities, s |> MC.liabilities |> ledgerRows)` → `(expectedLiabilities |> List.map (fun (c, n, b) -> c, n, b + 1.0<usdToday>), s |> MC.liabilities |> ledgerRows)`
+  - `Assert.Equal() Failure: Collections differ`
+
+## Fixer round (2026-12-18): tests added or changed after review
+
+Each perturbation below was made in the Src (or the exemplar), the Isolated project rebuilt, the MonteCarlo tests run,
+and the tree restored with `git checkout -- .`. Batch A and batch B were each one build; a test is listed under the
+perturbation that touched its code path alone in that batch. Every row of a Theory failed.
+
+Batch A:
+- `REQ-MC-2.5 a ledger liability the configuration names as settled at the start reduces household cash at the start by the liability's Start State balance`: `householdCashAtStart` returns `householdCash h` (no subtraction). Failed.
+- `REQ-MC-2.6 a taxable line with reported lots takes each lot's acquisition date as its holding period, so a lot acquired more than a year before the as-of date is long-term at the start`: `lotsForHoldingPeriod` ignores reported lots (one lot on the as-of date). Failed.
+- `REQ-MC-2.8 an Investment Account none of whose owners is the primary Person or the spouse is left out of the Portfolio and needs no kind`: `isHouseholds` returns `true`. Failed.
+- `REQ-MC-3.18 the rent a Life reads for a month is nothing before its Retirement Date and the schedule's amount from it`: `RunTables.rentFor` no longer masks before the Retirement Date. Failed.
+- `REQ-MC-3.1 for each of three whole-number items, a configuration giving it a fractional number fails the Run ...`: an `int` item accepts any JSON number. Failed, 3 of 3 rows.
+- `REQ-MC-2.1 the Start State holds the balance of each ledger cash account and liability active on the as-of date, and no other ledger account`: `ledgerActiveOn` ignores the end date. Failed.
+- `REQ-MC-2.1 a Property is owned on the as-of date when acquired on or before it and not disposed of on or before it`: `acquisitionDate < asOf` and `disposal >= asOf`. Failed, the two boundary rows (acquired on the as-of date; disposed on the as-of date). The other two rows (acquired the day after; disposed the day after) failed in a third run with ownership made `(acquired <= asOf || true) && disposal forall (d > asOf && false)`.
+- `REQ-MC-2.8 for each read giving an Investment Account's tax treatment, a tax treatment the simulator does not know fails the Run ...`: an unknown tax treatment reads as Taxable. Failed, 2 of 2 rows.
+- `REQ-MC-2.4 a line's Benchmark and investment type are its Security's Benchmark and investment type, and absent when the Security has none`: the Benchmark and InvestmentType dimensions swapped. Failed.
+
+Batch B:
+- `REQ-MC-2.5 a ledger liability the configuration explicitly excludes neither reduces household cash nor appears as a Loan`: `settledLiabilities` also sums the excluded liabilities. Failed.
+- `REQ-MC-2.6 a taxable line with reported lots has a lot acquired within the year before the as-of date short-term until one year after its acquisition date` and `REQ-MC-2.6 a taxable line without lots is short-term on the day before twelve months after the as-of date and long-term from twelve months after the as-of date`: `longTermFrom` one day later. Both failed.
+- `REQ-MC-2.6 a taxable line's cost basis is its reported cost basis, not its market value` (strengthened, CR-9): a classified line's basis is its market value. Failed.
+- `REQ-MC-3.1 a configuration giving an item twice fails the Run ...`: no repeated-item check on records. Failed, the two record rows (top level, nested). The earnings-record row failed in a third run with the check removed from maps only.
+- `REQ-MC-2.1 a ledger cash account or liability active on the as-of date whose balance the balance read omits fails the Run ...`: a missing balance reads as zero. Failed.
+- `REQ-MC-2.1 a Property whose use the read gives as neither a primary residence nor a rental fails the Run ...`: an unknown use reads as Rental. Failed.
+- `REQ-MC-2.1 an Investment Account active on the as-of date that the as-of read omits is in the Start State with no snapshot and no lines, and one ended before the as-of date is not`: the without-snapshot filter ignores the end date. Failed.
+- `REQ-MC-2.6 a line's reported cost basis and reported lots are the snapshot's`: a lot's reported cost basis dropped. Failed.
+- `REQ-MC-3.18 rent is fixed nominal: an entry's amount is received unchanged however much inflation the Life has` (strengthened, CR-8): the tables' rent grows 0.1% a month. Failed.
+- `REQ-MC-3.1 the exemplar household configuration is accepted, and every item the Run uses is the exemplar's value for it` (transcription changed, CR-6): the exemplar's 2025 earnings 165,000 → 165,001. Failed.

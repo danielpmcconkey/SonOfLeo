@@ -49,6 +49,9 @@
     <Compile Include="MonteCarlo\RandomNumbers.fs" />
     <Compile Include="MonteCarlo\Futures.fs" />
     <Compile Include="MonteCarlo\HistoricalReplay.fs" />
+    <Compile Include="MonteCarlo\HouseholdConfiguration.fs" />
+    <Compile Include="MonteCarlo\StartState.fs" />
+    <Compile Include="MonteCarlo\Schedules.fs" />
   </ItemGroup>
 
   <ItemGroup>

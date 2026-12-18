@@ -28,6 +28,14 @@
     <Compile Include="HistoricalReplayGenerator.fs" />
     <Compile Include="FutureTables.fs" />
     <Compile Include="Splice.fs" />
+    <Compile Include="StartState.fs" />
+    <Compile Include="AssetClassMapping.fs" />
+    <Compile Include="Ages.fs" />
+    <Compile Include="Loan.fs" />
+    <Compile Include="HouseholdConfig.fs" />
+    <Compile Include="Availability.fs" />
+    <Compile Include="Schedules.fs" />
+    <Compile Include="RunTables.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -68,7 +68,7 @@ the spec is in exactly one slice's **Requirements** or in the spec's Waived or U
 |---|---|
 | 1 | `MonteCarloError.fs`, `Units.fs`, `Month.fs`, `ModelVersion.fs`, `RulesData.fs`, `AssumptionSet.fs`, `MarketHistory.fs`, `SharedContracts.fs`, `EmbeddedData.fs`, `RulesProjection.fs` |
 | 2 | `DeterministicMath.fs`, `Rng.fs`, `Normal.fs`, `Gamma.fs`, `StudentT.fs`, `Cholesky.fs`, `ParameterConversion.fs`, `FutureGenerators.fs`, `HistoricalReplayGenerator.fs`, `FutureTables.fs`, `Splice.fs` |
-| 3 | `HouseholdConfig.fs`, `StartState.fs`, `AssetClassMapping.fs`, `Ages.fs`, `Availability.fs`, `Loan.fs`, `Schedules.fs`, `RunTables.fs` |
+| 3 | `StartState.fs`, `AssetClassMapping.fs`, `Ages.fs`, `Loan.fs`, `HouseholdConfig.fs`, `Availability.fs`, `Schedules.fs`, `RunTables.fs` (the configuration reads the Start State, the mapping, ages and amortisation, so it follows them; revised 2026-12-18, slice 3 review AR-1) |
 | 4 | `TaxYear.fs`, `FederalTax.fs`, `CapitalLoss.fs`, `NetInvestmentIncomeTax.fs`, `SocialSecurityTaxation.fs`, `AdditionalTax.fs`, `Depreciation.fs`, `PassiveLoss.fs`, `StateTax.fs`, `TaxForYear.fs`, `WagesAloneTax.fs` |
 | 5 | `SocialSecurity.fs`, `EarningsRecord.fs`, `Marketplace.fs`, `AcaCredit.fs`, `Medicare.fs`, `OutOfPocket.fs`, `Hsa.fs` |
 | 6 | `LifeState.fs`, `InitialState.fs`, `BrokerageSale.fs`, `Deferrals.fs`, `AnnualEmployerContribution.fs`, `Grants.fs`, `Proceeds.fs`, `WorkingLife.fs`, `ProjectionLife.fs` |
@@ -273,8 +273,9 @@ with their latest snapshot on or before the date, cash and liability balances, P
 PR-8): they are tested in slice 7 (REQ-MC-6.5, 9.13), slice 10 (REQ-MC-6.2) and slice 11
 (REQ-MC-12.9).
 
-**Shared files touched:** the core `.fsproj`; `Src/Ui.InterfaceBridge/Ui.InterfaceBridge.fsproj`
-(four compile entries); `Tests/Tests.Helpers/Tests.Helpers.fsproj` (reference to the core, the
+**Shared files touched:** the core `.fsproj`; `MonteCarloError.fs` (slice 1's; this slice adds its
+household and Start State error cases, revised 2026-12-18, slice 3 review AR-2);
+`Src/Ui.InterfaceBridge/Ui.InterfaceBridge.fsproj` (four compile entries); `Tests/Tests.Helpers/Tests.Helpers.fsproj` (reference to the core, the
 exemplar as an embedded resource, `MonteCarloExemplar.fs`); `Tests/Tests.Isolated/Tests.Isolated.fsproj`;
 `Tests/Tests.Integrated/Tests.Integrated.fsproj`. Creates the exemplar.
 

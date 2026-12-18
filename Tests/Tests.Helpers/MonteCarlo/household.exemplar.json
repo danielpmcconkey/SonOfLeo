@@ -1,0 +1,152 @@
+{
+  "formatVersion": 1,
+  "persons": { "primary": "Avery Example", "spouse": "Jordan Example" },
+  "horizonAge": 95,
+  "state": "NC",
+  "accounts": [
+    { "account": "Example Joint Brokerage", "kind": "Brokerage",
+      "targetMix": { "stocks": 0.9, "bonds": 0.1, "cash": 0 },
+      "monthlyContribution": { "amountToday": 500, "indexation": "ConsumerPrices" },
+      "lumpContributions": [ { "month": "2027-04", "amount": 10000 } ] },
+    { "account": "Example Individual Brokerage", "kind": "Brokerage",
+      "targetMix": { "stocks": 0.9, "bonds": 0.1, "cash": 0 } },
+    { "account": "Example 401k", "kind": "EmployerPlan",
+      "targetMix": { "stocks": 0.8, "bonds": 0.2, "cash": 0 } },
+    { "account": "Example Roth 401k", "kind": "RothEmployerPlan",
+      "targetMix": { "stocks": 1, "bonds": 0, "cash": 0 } },
+    { "account": "Example Rollover IRA", "kind": "Ira",
+      "targetMix": { "stocks": 0.7, "bonds": 0.3, "cash": 0 } },
+    { "account": "Example Spouse IRA", "kind": "Ira",
+      "targetMix": { "stocks": 0.6, "bonds": 0.4, "cash": 0 },
+      "monthlyContribution": { "amountToday": 250, "indexation": "FixedNominal" } },
+    { "account": "Example Roth IRA", "kind": "RothIra",
+      "targetMix": { "stocks": 1, "bonds": 0, "cash": 0 },
+      "lumpContributions": [ { "month": "2027-01", "amount": 7000 }, { "month": "2028-01", "amount": 7000 } ] },
+    { "account": "Example Spouse Roth IRA", "kind": "RothIra",
+      "targetMix": { "stocks": 1, "bonds": 0, "cash": 0 } },
+    { "account": "Example HSA", "kind": "Hsa",
+      "targetMix": { "stocks": 0.5, "bonds": 0, "cash": 0.5 },
+      "hsaContribution": { "mode": "LimitLessEmployer", "employerAnnualToday": 1000 } }
+  ],
+  "assetClassMapping": {
+    "byBenchmark": { "Example US Total Market": "Stocks", "Example US Aggregate Bond": "Bonds" },
+    "byInvestmentType": { "Money Market": "Cash", "International Equity Fund": "Stocks", "Stable Value": "Cash" }
+  },
+  "ledger": {
+    "householdCash": [ "X-1010", "X-1020" ],
+    "excludedCash": [ "X-1030" ],
+    "settledLiabilities": [ "X-2010" ],
+    "excludedLiabilities": [ "X-2900" ]
+  },
+  "employment": {
+    "baseSalary": { "annual": 180000, "effective": "2026-03-01", "annualRaise": 0.03 },
+    "serviceStart": "2012-08-01",
+    "takeHomeRate": 0.62,
+    "spendingAllowanceToday": 15000,
+    "employerPlan": {
+      "account": "Example 401k",
+      "rothAccount": "Example Roth 401k",
+      "permitsPartialWithdrawalsAfterSeparation": true,
+      "pretaxDeferralPercent": 0.08,
+      "rothDeferralPercent": 0.04,
+      "bonusDeferralPercent": 0.1,
+      "match": [
+        { "deferralAtLeast": 0.02, "employerPercent": 0.02 },
+        { "deferralAtLeast": 0.04, "employerPercent": 0.035 },
+        { "deferralAtLeast": 0.06, "employerPercent": 0.05 }
+      ],
+      "annualEmployerContribution": {
+        "payCap": 250000, "paidMonth": 3,
+        "bands": [
+          { "agePlusServiceAtLeast": 0, "percent": 0.03 },
+          { "agePlusServiceAtLeast": 60, "percent": 0.04 },
+          { "agePlusServiceAtLeast": 70, "percent": 0.05 }
+        ]
+      }
+    },
+    "bonus": { "percentOfPriorYearBase": 0.15, "paidMonth": 3 },
+    "grants": {
+      "outstanding": [
+        { "grantDate": "2024-03-15", "valueOnAsOf": 30000, "vestingDate": "2027-03-15" },
+        { "grantDate": "2025-03-15", "valueOnAsOf": 35000, "vestingDate": "2028-03-15" }
+      ],
+      "annual": { "valueNominal": 40000, "monthDay": "03-15", "vestYears": 3 }
+    }
+  },
+  "spouseIncome": { "monthlyToday": 3000, "indexation": "ConsumerPrices", "end": "2040-08" },
+  "floor": [
+    { "name": "Groceries and household", "monthlyToday": 1500, "indexation": "ConsumerPrices", "start": "RetirementDate", "end": "None" },
+    { "name": "Utilities", "monthlyToday": 450, "indexation": "ConsumerPrices", "start": "RetirementDate", "end": "None" },
+    { "name": "Home insurance and property tax", "monthlyToday": 700, "indexation": "ConsumerPrices", "start": "RetirementDate", "end": "None" },
+    { "name": "Phone contract", "monthlyToday": 90, "indexation": "FixedNominal", "start": "RetirementDate", "end": "2033-12" },
+    { "name": "Travel", "monthlyToday": 600, "indexation": "ConsumerPrices", "start": "2031-01", "end": "2050-12" },
+    { "name": "Retirement transition costs", "monthlyToday": 500, "indexation": "ConsumerPrices", "start": "RetirementDate", "end": "RetirementDate" },
+    { "name": "Rental property tax and insurance", "monthlyToday": 300, "indexation": "ConsumerPrices", "start": "RetirementDate", "end": "None", "rentalExpenseOf": "Example Rental Duplex" },
+    { "name": "Rental management fee", "monthlyToday": 180, "indexation": "FixedNominal", "start": "RetirementDate", "end": "None", "rentalExpenseOf": "Example Rental Duplex" }
+  ],
+  "lumpSums": [
+    { "name": "Roof replacement", "amountToday": 20000, "month": "2029-05", "funding": "Portfolio" },
+    { "name": "Replacement car", "amountToday": 35000, "month": "2034-04", "funding": "Portfolio" },
+    { "name": "Family wedding gift", "amountToday": 15000, "month": "2039-06", "funding": "Earnings" }
+  ],
+  "loans": [
+    { "name": "Home mortgage", "balance": 210000, "annualRate": 0.0325, "monthlyPayment": 1450,
+      "nextPaymentMonth": "2027-01", "ledgerLiability": "X-2100" },
+    { "name": "Rental mortgage", "balance": 95000, "annualRate": 0.045, "monthlyPayment": 900,
+      "nextPaymentMonth": "2027-01", "financesRental": "Example Rental Duplex" }
+  ],
+  "loanBalanceTolerance": 50,
+  "rental": {
+    "property": "Example Rental Duplex",
+    "rent": [ { "from": "2026-01", "monthly": 2100 }, { "from": "2029-01", "monthly": 2250 } ],
+    "depreciationAssets": [
+      { "name": "Original duplex building", "basis": 120000, "placedInService": "1999-04" },
+      { "name": "Duplex renovation", "basis": 40000, "placedInService": "2015-06" }
+    ]
+  },
+  "socialSecurity": {
+    "primary": {
+      "earningsRecord": {
+        "1997": 18000, "1998": 24000, "1999": 31000, "2000": 38000, "2001": 45000, "2002": 52000,
+        "2003": 58000, "2004": 64000, "2005": 71000, "2006": 79000, "2007": 86000, "2008": 93000,
+        "2009": 98000, "2010": 104000, "2011": 105000, "2012": 108000, "2013": 111000, "2014": 114000,
+        "2015": 116000, "2016": 117000, "2017": 120000, "2018": 124000, "2019": 128000, "2020": 132000,
+        "2021": 136000, "2022": 140000, "2023": 150000, "2024": 158000, "2025": 165000
+      },
+      "futureEarnings": { "level": "WageBase" },
+      "claimingAge": { "years": 70, "months": 0 }
+    },
+    "spouse": {
+      "earningsRecord": {
+        "2001": 21000, "2002": 26000, "2003": 30000, "2004": 33000, "2005": 36000,
+        "2006": 39000, "2007": 41000, "2008": 43000, "2009": 44000, "2010": 46000
+      },
+      "claimingAge": { "years": 67, "months": 0 }
+    }
+  },
+  "carriedFromWorkingLife": { "suspendedRentalLosses": 8000, "capitalLossCarryforward": 0, "hsaUnreimbursedExpenses": 4500 },
+  "healthcare": {
+    "benchmarkPremiumAge21Today": 420,
+    "hsaCoverage": "Family",
+    "outOfPocketPerPersonYearToday": 2500,
+    "supplementalPerPersonMonthlyToday": 220
+  },
+  "policy": {
+    "name": "baseline", "cashBucketYears": 1, "bondBucketYears": 4, "acaCapMargin": 1000,
+    "bracketFillTopRate": 0.12, "rothConversions": false, "rollRothEmployerPlanAtRetirement": true
+  },
+  "test": {
+    "maxFailureRate": 0.1, "minStressFreeShare": 0.75,
+    "correlations": [ -0.3, 0.3 ],
+    "decidingAssumptionSet": "Vanguard",
+    "assumptionSets": [ "Vanguard", "J.P. Morgan", "BlackRock", "Historical" ],
+    "searchEnd": "2037-06",
+    "gridStep": 25000, "gridCeiling": 5000000, "lives": 1000,
+    "replays": { "startMonths": [ "1966-01", "1973-01", "2000-01" ], "minimumWindowYears": 30 },
+    "realDiscountRate": 0.02, "withdrawalTaxRate": 0.15,
+    "drawdownDepth": 0.2, "fundedRatioMinimum": 1.0,
+    "fatTails": false, "degreesOfFreedom": 5,
+    "parameterUncertaintySd": { "stocks": 0.015, "bonds": 0.005 }
+  },
+  "economy": { "inflationAtAsOf": 0.027, "chainedCpiGap": 0.002, "medicalTrendOverCpi": null, "realWageDifferential": null }
+}

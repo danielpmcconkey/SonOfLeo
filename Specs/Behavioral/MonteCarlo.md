@@ -195,7 +195,9 @@ Used exactly as defined here throughout this spec.
   account whose SonOfLeo tax treatment is taxable is of kind brokerage, and all of them together
   are the **brokerage**: one account for the policy, the buckets and tax. An account with no kind,
   or a kind at odds with its tax treatment, fails the Run before any Life is simulated, naming the
-  account.
+  account. An Investment Account none of whose owners is the primary Person or the spouse is not
+  the household's money: it is left out of the Portfolio, needs no kind, and the Run's report names
+  it. (2026-12-18)
 - **REQ-MC-2.9** A brokerage sale's cost basis is the holding's average cost per share (cost basis
   over quantity). Its holding period is first in, first out: the shares sold are the oldest held.
   Among the brokerage's holdings of the asset class a sale reduces (§10), the holding with the
