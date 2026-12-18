@@ -32,7 +32,9 @@ has dividends.
   2026-12-13.
 
 The source files are not in the repository; these series are derived from them. The
-derivation script lives with the operator's planning records.
+derivation script lives with the operator's planning records. Both stay out by design: third-party
+files are not redistributed here (2026-12-17). A reader can check a copy against the sources with
+the column definitions above and the check values below.
 
 ## Caveats
 

@@ -21,13 +21,20 @@ stored with every Run (REQ-MC-4.4).
   - **Frozen** — the last value, for ever.
   - **Scheduled** — the value law sets per year; after the last scheduled year, the row says.
   - **Trend** — grown at a configured rate over the Life's consumer-price inflation.
-- A projected value is projected from its own last value (REQ-MC-4.3), applying its rounding
-  each year. The index for year *Y* is the ratio of the Life's index in the twelve months law
-  names (where the row names them) or in the prior calendar year (otherwise) to the same measure
-  for the last known year.
+- A projected value is projected from its own last known value and rounded once, as REQ-MC-4.3
+  says: the last known value times the growth of the rule's index over the years from the last
+  known year to the year projected, ending on January 1 of that year. Where a row names the
+  twelve months law measures only to describe law's practice (for example, to August 31), the
+  simulator uses REQ-MC-4.3's period. A row whose **Projection** states its own method or period
+  follows the row: the cost-of-living adjustment (§8.4), the bend points and wage base derived
+  from the wage index (§8.1, §8.3), and the IRMAA thresholds and surcharges (§10.2).
+- **Chained** uses the configured chained-CPI gap (REQ-MC-3.22; default 0.2 percentage points a
+  year, from the Bureau of Labor Statistics' C-CPI-U questions and answers, question 8: the
+  average difference in December-to-December changes, 2001–2023).
 - **Source** gives the primary document. Every value was read in that document by a researcher
   on 2026-12-17, except rows marked "Hobson's reading, not checked"; the values marked **✔**
-  Hobson re-read in the document himself.
+  Hobson re-read in the document himself. A row marked "not checked" is an **assumption**: the
+  simulator uses it as written and the report names it (REQ-MC-14.8).
   **Derived** values are arithmetic on sourced values, with the arithmetic stated. **Proposed**
   marks a proposed regulation, not final law.
 - Amounts are dollars; percentages are percent.
@@ -188,20 +195,25 @@ carried; the simulator uses this table for every account.
 | Item | Rule | Source |
 |---|---|---|
 | Roth IRA withdrawal order | Contributions, then conversions (oldest first; within one, the taxable part first), then earnings. All of a Person's Roth IRAs are one for this purpose | 26 USC 408A(d)(4)(A), (B) ✔ |
-| Qualified distribution | Five taxable years after the first Roth contribution, and age 59½ (or death, disability) | 408A(d)(2) — Hobson's reading, not checked |
-| Roth employer plan, non-qualified distribution | Basis and earnings in proportion | 26 USC 72(e)(8), 402A(d) — Hobson's reading, not checked |
+| Qualified distribution, Roth IRA | Age 59½ (or death, disability), and not within the five taxable years beginning with the first year for which the Person made a contribution to any Roth IRA | 408A(d)(2)(A), (B) |
+| Qualified distribution, Roth employer plan | The same, but the five years begin with the first year of a designated Roth contribution to that plan (or to an earlier plan rolled into it) | 402A(d)(2)(A), (B) |
+| Roth employer plan, non-qualified distribution | Basis and earnings in proportion to the account balance: the account is a separate contract, split under 72(e)(8) | 402A(d)(4); 26 CFR 1.402A-1, Q&A-3; 26 USC 72(e)(8)(B) |
+| Roth employer plan rolled to a Roth IRA | Permitted. The part that is basis (investment in the contract) becomes regular Roth IRA contributions for the ordering rule; the rest is earnings. The Roth IRA's five-year period is its own, determined independently of the plan's | 402A(c)(3)(A); 26 CFR 1.408A-10, Q&A-3(a), Q&A-4(a) |
 
-## 6. Passive activity losses (rental real estate)
+## 6. Rental real estate: depreciation and passive activity losses
 
 | Item | Value | Source |
 |---|---|---|
+| Depreciation, residential rental property | Straight line over 27.5 years, mid-month convention: property placed in service (or disposed of) in a month is treated as placed in service (or disposed of) at the month's mid-point | 26 USC 168(b)(3)(B), 168(c), 168(d)(2), 168(d)(4)(B); "residential rental property" as 168(e)(2)(A) defines it |
 | Active-participation allowance | 25,000 a year | 26 USC 469(i)(2) |
 | Phase-out | Reduced by 50% of MAGI over 100,000 (gone at 150,000); married filing separately and living together: none | 469(i)(3)(A), (i)(5) |
 | MAGI for the phase-out | AGI without taxable Social Security, without §§85(c), 135, 137 exclusions, without §§219, 221, 250 deductions, and without any passive loss | 469(i)(3)(E) |
-| Disallowed loss | Suspended and carried to the next year as a passive deduction | 469(b) — Hobson's reading, not checked |
+| Disallowed loss | Suspended and carried to the next year as a deduction allocable to the activity | 469(b) |
 | Full taxable disposition | Suspended losses become non-passive | 469(g)(1)(A) |
 
-**Projection:** Frozen (no indexing provision in §469).
+**Projection:** Frozen (no indexing provision in §469(i); its amounts are fixed in the text).
+
+The depreciation row was read in the statute by a researcher on 2026-12-18.
 
 ## 7. State income tax
 
@@ -450,7 +462,8 @@ OR, UT) are not carried; North Carolina uses the default. **Projection:** Frozen
 | Part D annual deductible | 615 | 700 | CY2027 Rate Announcement, Table V-2 |
 | Part D annual out-of-pocket cap | 2,100 | 2,400 | same |
 
-**Projection:** Trend. Default trend for Part B: 4.5 points over CPI — **derived** from the 2026
+**Projection:** Trend, by the configured medical trend, which applies to every Medicare amount
+(REQ-MC-8.4). Its default is Part B's: 4.5 points over CPI — **derived** from the 2026
 Medicare Trustees Report, Table V.E2 (intermediate): Part B premium 209.50 (2027 projected)
 → 360.60 (2035), 7.0% a year nominal, against the Social Security Trustees' 2.4% CPI;
 1.070 / 1.024 − 1 = 4.5%. The same table projects the Part D base premium jumping from 46.44

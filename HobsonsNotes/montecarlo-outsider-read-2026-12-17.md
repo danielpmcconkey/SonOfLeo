@@ -59,3 +59,119 @@ than that and I've been very public about seeking an early retirement"
 - **40** The spec quotes Dan on qualitative household facts: account types held, employer stock
   grants, a rental, an HSA, retirement intentions; REQ-MC-3.6 mirrors one employer's plan
   design. No figures.
+
+## Applied 2026-12-17 (session c)
+
+All 38 rulings and the minor items applied to `Specs/Behavioral/MonteCarlo.md`, with
+`Specs/Data/MonteCarloRules.md` and `MarketHistory.md`. Committed 2026-12-18.
+
+Sources found (researcher subagents, Cornell LII and BLS; not re-read by Hobson):
+- **#2** chained-CPI gap default 0.2 pt/yr: BLS C-CPI-U FAQ Q8 (Dec–Dec average 2001–2023,
+  "approximately 0.2 percentage points"). CBO blocks automated fetches; no projection figure.
+- **#38** Roth employer plan non-qualified distribution: 402A(d)(4) + 26 CFR 1.402A-1 Q&A-3
+  (separate contract, split under 72(e)(8)) — confirmed. 469(b) carryforward — confirmed.
+  408A(d)(2) and 402A(d)(2) five-year rules — confirmed, rows rewritten. Also verified M42's
+  "Hobson from memory" rollover rule: 1.408A-10 Q&A-3(a) (basis becomes regular Roth IRA
+  contributions), Q&A-4(a) (Roth IRA five-year clock independent of the plan's).
+- Still "not checked", now printed as assumptions (REQ-MC-14.8): deferral/catch-up rounding,
+  1.36B-3(g) linear interpolation.
+
+Hobson's calls beyond the rulings (Dan may overrule):
+- **#3 refined:** the projection period is the Y − L years ending Jan 1 of Y, with any part before
+  the as-of date grown at the configured start inflation. The ruling as written (as-of → Y)
+  understated every projected threshold by up to a year's inflation when the as-of date falls
+  late in a year law has already set.
+- **#31:** the Lives floor is 1,000 (SE of a 10% share ≈ 0.95 pt).
+- **#29:** zero locked funds → the locked amount enters the primary Person's employer plan.
+- **#36:** privacy rule is REQ-MC-3.23 (new "Privacy" subsection); added to Waived (code review).
+- Percentile Life defined in §1 (nearest rank ⌈pN/100⌉); median Life = 50th.
+- New REQ-MC-2.8 (account kinds), 2.9 (average cost, FIFO holding period), 9.13 (tax-deferred
+  order).
+
+Waiting on Dan: Approved column for Waived (2.3, 13.1, 3.23) and Unenforceable (13.3, 13.5).
+
+## Second outsider read, 2026-12-17 (session c) — 24 findings, Hobson's rulings, applied 2026-12-18
+
+Fresh reader, repo only, working tree after the 38 rulings. Rulings below to apply in one pass.
+
+| # | Finding | Ruling |
+|---|---|---|
+| 1 | 5.3 variance formula needs arithmetic A; three sets are geometric | For a geometric G, solve (1+A) = (1+G)·e^{s²/2} and s² = ln(1+σ²/(1+A)²) jointly by iteration to 1e-12; state it, golden-value test |
+| 2 | 12.13 "judged by 12.2" meaningless for one Life | Each percentile Life is retired on its own Future only; report bankrupt (Years Short) and Stress-free for it, beside whether it meets the Requirement. Drop "judged by 12.2" |
+| 3 | Annual plan uncomputable (bracket fill beyond outflows, spreading, estimate, circularity, cap tracking) | Plan = deterministic projection of the year at the set's expected returns, yields, inflation from January balances; SS, rent, Floor known. Bracket fill (65+) withdraws the planned amount even beyond outflows; excess to brokerage (as RMD). Planned withdrawal in equal monthly parts over the plan's months. Tax estimate and withdrawal solved by iteration to $1. Unplanned withdrawals in a month respect cap room = cap − (year-to-date actual income + remaining planned income) |
+| 4 | No Assumption Set named for Projection Lives / Projected Split / replay Life / path; replay Funded Ratio's inflation | Every Assumption Set has its own Futures, Projection Lives, Projected Split and replay starting Life. The path (12.8) and the charts are the deciding set's. In a replay the Funded Ratio uses the set under test's expected inflation |
+| 5 | December order: refill after tax settled | December step 6: RMD top-up, then refill, then tax settlement (which includes both) |
+| 6 | "after their tax" under instalments | An unplanned withdrawal's tax is left to the December true-up; not grossed up in the month |
+| 7 | ACA credit timing | Monthly outflow = premium net of the credit the plan estimated; difference reconciled in the December true-up |
+| 8 | Earnings-funded Lump Sum after Retirement Date | From the Retirement Date every Lump Sum is Portfolio-funded. Lump Sums are out of Net Need (buckets) and in the Funded Ratio's PV |
+| 9 | 3.20 contradicts rules §8.5 (throughout vs attained at/after FRA) | Rules data wins; 3.20 and 7.2 point at §8.5 |
+| 10 | Rules rows (COLA window, wage base/bend points from AWI, IRMAA MFJ = 2× single, surcharges as premium multiples) contradict 4.3 | Amend 4.3: a row whose projection states its own method follows the row; the general rule covers the rest. "Never derived" becomes "derived only where law derives it and the row says so". Fix the Conventions bullet I wrote |
+| 11 | Funded Ratio "same for every Future" unclear | Starting levels come from the Life's state in the month (current Floor lines; SS PIA, projected for a Person not yet entitled at expected inflation + real-wage differential); only the growth path is deterministic |
+| 12 | Deferral limit cut order; match; Roth catch-up | Contributions count against the limit in date order; within a pay period pre-tax before Roth; bonus deferral counts when paid. Match on deferrals actually made. Catch-ups are Roth when prior-year wages exceed the rules data threshold |
+| 13 | Brokerage sale choice outside ACA years; brokerage's starting bonds/cash at arrangement | Least-gain-first everywhere (9.7's rule always). Brokerage's own bonds and cash are kept at the arrangement and count toward the buckets |
+| 14 | Mirroring exchange impossible | Exchange as far as tax-deferred holdings allow; the rest is not mirrored and the mix moves as actually sold |
+| 15 | 9.13 priority | Kind first (employer plans, then IRAs), then older owner; tie on kind and owner: larger balance first |
+| 16 | 12.9 available funds judged when | With the candidate as Retirement Date, ages at the candidate, Start State holdings, no growth |
+| 17 | Null reported cost basis | Fails the Run, naming the line (loud, no spec'd fallback) |
+| 18 | 12.6/14.5 correlation for the test set | Test set measured under both correlations; a test share fails if either does. 14.5: test set, deciding set, first correlation |
+| 19 | Retirement Date month order | Growth, then the Roth plan rollover, then the bucket arrangement, then the first plan, then 7.1 steps 2 on |
+| 20 | Config items missing from 3.22 | Add all listed: drawdown depth, K, bucket years, ACA margin, ordinary bracket, HSA tier, service start date, benchmark premium (in today's dollars), real-wage differential override |
+| 21 | Depreciation method | Straight-line, mid-month convention, as law sets for residential rental (rules data row; verify 168(b)(3)(B), 168(c), 168(d)(2) in source before writing) |
+| 22 | SS earnings in partial years | As-of year at the configured level; Retirement Date's year = that year's modelled wages (REQ-MC-7.10), capped at the wage base |
+| 23 | 4.3 pre-as-of rule for wage/chained | The configured inflation rate replaces the consumer-price component only; gap and differential still apply |
+| 24 | Untestable items missing from tables | Waive 5.7 (single interface) and 4.1 (no hard-coded constants): code review. 8.6 stays testable (a policy run with healthcare zeroed takes the same withdrawals) |
+
+## Applied 2026-12-18 (session a) — all 24 second-read rulings
+
+Applied to `Specs/Behavioral/MonteCarlo.md` and `Specs/Data/MonteCarloRules.md`. Committed with
+the third read's rulings.
+
+Source for #21 (researcher subagent, Cornell LII, 26 USC 168; not re-read by Hobson):
+168(b)(3)(B) straight line for residential rental property; 168(c) 27.5 years; 168(d)(2)
+mid-month convention; 168(d)(4)(B) defines it. Added as the first row of rules data §6 (renamed
+"Rental real estate: depreciation and passive activity losses"). REQ-MC-7.8: configuration now
+gives only basis and placed-in-service month per asset.
+
+Where each went: #1 5.3 · #2 12.13 · #3 9.2, 9.5 · #4 12.2, 12.3, 12.7, 12.8 · #5 7.1 · #6 §1
+Bankrupt, 9.2 · #7 8.3 · #8 3.14, §1 Net Need, §1 Funded Ratio · #9 3.20, 7.2 · #10 4.3, rules
+Conventions · #11 §1 Funded Ratio · #12 3.6 · #13 2.9 (moved out of 9.7), 10.2 · #14 10.4 · #15
+9.13 · #16 12.9 · #17 2.6 · #18 12.6, 14.5 · #19 7.1 · #20 3.22 · #21 7.8, 4.1, rules §6 · #22
+3.19 · #23 4.3 · #24 Waived table (5.7, 4.1); 8.6 unchanged.
+
+Hobson's calls beyond the rulings (Dan may overrule):
+- **#13:** "least gain" is unrealised gain as a fraction of the holding's value (gain per dollar
+  sold), within the asset class the bucket rule reduces.
+- **#2, #4:** the percentile-Life check (12.13) and the 14.5 chart are the deciding set's, first
+  correlation value, like the path.
+- **#3:** the bracket-fill planned withdrawal beyond outflows goes to the brokerage; the
+  unplanned-withdrawal cap room applies to both the ACA cap and the bracket fill.
+- **#7:** the estimated credit is spread equally over the plan's months, netted from each month's
+  premium.
+- **#12:** "catch-up" means the age-based part of the limit; the whole of it goes Roth when the
+  wage test is met.
+- **#22:** the Retirement Date year's Social Security earnings use REQ-MC-7.10's wages, which
+  exclude pre-tax deferrals; FICA wages would include them. That understates the year slightly,
+  in one year of 35. Left as ruled.
+
+Still waiting on Dan: the Approved column for Waived (2.3, 13.1, 3.23, 5.7, 4.1) and
+Unenforceable (13.3, 13.5).
+
+## Third outsider read (narrow: §9, §12), 2026-12-18 (session a) — 13 findings, Hobson's rulings, applied 2026-12-18
+
+Fresh reader, repo only, working tree after the 24. Verdict: §12 buildable; §9 not yet (1, 3, 6).
+
+| # | Finding | Ruling |
+|---|---|---|
+| 1 | Retirement month: bucket arrangement needs the plan's tax estimate and ACA room; the plan needs the arrangement's gains (circular) | Bucket targets stop using the plan: target = bucket years × the next twelve months' Net Need × (1 + the configured tax rate on withdrawal). Arrangement stays before the plan; its brokerage sales are limited to the ACA cap less year-to-date income; the plan then counts them as year-to-date income |
+| 2 | "Current year's Net Need" in a part year, and at the December refill | Net Need for sizing = the twelve months beginning with the arrangement's month, or the January after a December refill, at the Life's current levels with no further inflation; Social Security and rent as scheduled in those months; healthcare at full premium, no credit |
+| 3 | From 65, tax-deferred capped but not empty; 9.8 never fires; Life bankrupt with an IRA intact | 9.8 fires when every source the band permits is empty or at its cap. Caps (bracket fill, ACA) yield to outflows; only additional tax is never permitted. 9.6 governs the planned withdrawal only |
+| 4 | Age band changes mid-year | Bands are by the primary Person's age. The plan projects each month under that month's band; the planned withdrawal is spread equally over the months whose band draws tax-deferred first |
+| 5 | Plan's projection inputs underspecified | Set under test (also in replays); geometric expected returns, monthly (1+G)^(1/12)−1 (G from 5.3 when the set gives A); the set's values, not a Future's drawn ones; the projection runs the Life's own rules (§7–§10) on that deterministic path; January's plan is made after step (1) |
+| 6 | December true-up funding and its own tax (circular) | Funded like any outflow, by the band's order (caps yielding, per #3). Tax and credit changes arising from withdrawals made to fund it carry to January as a required outflow in the next year's plan; unpaid at the Horizon, ignored |
+| 7 | Household cash first vs HSA pays from 65 | 9.12 governs: from 65, qualified medical costs are paid by the HSA, while it holds money, before household cash |
+| 8 | Expected credit not in the iteration; no non-convergence rule | Tax estimate, planned withdrawal and expected credit are solved together; no convergence in 100 iterations fails the Run, naming the Life and year |
+| 9 | Bankrupt Life Stress-free vacuously | A bankrupt Life is never Stress-free |
+| 10 | 12.10 replays and sets unstated | 12.10 runs under every Assumption Set and both correlations; its replays start from the median Life's own state at the candidate, not rescaled |
+| 11 | Parameter-uncertainty sensitivity's Projected Split | Its own Projection Lives and Projected Split, the full 12.2–12.7 search, both correlations |
+| 12 | 14.5: bankrupt Lives, unreachable last candidate, Portfolio vs countable wealth | Bankrupt Lives count as zero thereafter; fallback is the latest reachable candidate (none: no chart, said so); 11.1 also records countable wealth at each year end |
+| 13 | 14.1 validation shares under two correlations; which Requirement | Report both correlations' shares, at both the Available and the Total Requirement |
