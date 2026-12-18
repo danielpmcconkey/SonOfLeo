@@ -238,3 +238,15 @@ shared too:
 - **Median Years Short.** REQ-MC-14.1's median Years Short among bankrupt Lives is computed in slice
   10's measurement step, but only slice 12's report tests see it, on invented stored values.
   Consider a slice 10 test (citing 14.1 or 14.6) on the measurement's median.
+
+## Build lead's rulings (2026-12-18)
+
+- **PR-1 — accept.** Restructure so REQ-MC-7.1 (the month's order) is built and tested in the slice where every step it orders exists (the arrangement, refill, plan and settlement), and say which slice makes the January plan. Splitting or merging slices 7–9 is fine.
+- **PR-2 — accept.** Move each REQ to the first slice that can observe it (a Run for 2.2, 4.4, 13.2 and 11.1's stored part; a Life for 5.5 and 5.9's lived part).
+- **PR-3 — accept.** A REQ's checks are built in the slice that owns the REQ. Slice 10's stub tests use N ≥ 1,000 (stub Lives are cheap) or a seam below the Run's N check that the 12.6 test does not contradict.
+- **PR-4 — accept.** Every Life's outcome record carries its policy name, version and parameters (or a reference to them), as REQ-MC-9.1 says.
+- **PR-5 — accept.** The replay Life's behaviour and the not-rescaled starts are tested where they are built, against the real Life, not only a stub.
+- **PR-6 — settled by a spec edit.** The spousal-benefit flag (E-4) is a point where the spec seems wrong in law and the build takes the least favourable reading. The spec is the authority the tests are written from, so REQ-MC-7.2 is edited to say what the build does (the smaller of the rules data's larger-of-own-and-spousal and law's own-plus-reduced-excess), logged in spec-edits.md and flagged in flags.md. Likewise E-3 (Roth earnings never qualified) is written into REQ-MC-9.11. Business descriptions then follow the edited spec.
+- **PR-7 — accept** the proposed splits.
+- **PR-8 — accept.** Available funds' classification is tested under the REQs that use it (REQ-MC-6.2, 12.5 or 12.9) or under REQ-MC-9.13 / 9.3 where it decides a source.
+- **PR-9 — accept.** **PR-10 — accept**: strip mechanism and uncovered behaviour from business descriptions. **PR-11 — accept**: parallel slices serialise their edits to shared project files by merging in dependency order; each slice adds its own files and only appends to shared lists, and the merger resolves. **PR-12 — accept** as suggested.
