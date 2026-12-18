@@ -1,0 +1,412 @@
+{
+ "version": "2026-09-30.1",
+ "derivedFrom": {
+  "file": "Specs/Data/MonteCarloAssumptionSets.md",
+  "sha256": "2ceb534e808d1db76e30c636546bcf112105ab7e4ba61101b65e3c38ddb95bda"
+ },
+ "sets": [
+  {
+   "name": "Vanguard",
+   "source": "Vanguard Capital Markets Model, 10-year annualised return forecasts, \"as of September 30, 2026\"",
+   "asOf": "2026-09-30",
+   "period": null,
+   "stocks": {
+    "return": {
+     "value": 0.057,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.148,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0111,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "bonds": {
+    "return": {
+     "value": 0.056,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.063,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0505,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "cash": {
+    "return": {
+     "value": 0.037,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "inflation": {
+    "rate": {
+     "value": 0.02,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.017,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "persistence": {
+     "value": 0.549,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    }
+   },
+   "realCashSpread": {
+    "value": 0.017,
+    "convention": null,
+    "filledFrom": null,
+    "note": null
+   },
+   "correlations": {
+    "stockBond": {
+     "value": 0.03,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    },
+    "stockInflation": {
+     "value": -0.2,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    },
+    "bondInflation": {
+     "value": -0.12,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    }
+   }
+  },
+  {
+   "name": "J.P. Morgan",
+   "source": "J.P. Morgan Asset Management, 2027 Long-Term Capital Market Assumptions (released 2026-10-19; data as of 2026-09-30), report p. 67",
+   "asOf": "2026-09-30",
+   "period": null,
+   "stocks": {
+    "return": {
+     "value": 0.075,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.1796,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0111,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "bonds": {
+    "return": {
+     "value": 0.056,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.0468,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0505,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "cash": {
+    "return": {
+     "value": 0.032,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "inflation": {
+    "rate": {
+     "value": 0.024,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.0187,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "persistence": {
+     "value": 0.549,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    }
+   },
+   "realCashSpread": {
+    "value": 0.008,
+    "convention": null,
+    "filledFrom": null,
+    "note": null
+   },
+   "correlations": {
+    "stockBond": {
+     "value": 0.3,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "stockInflation": {
+     "value": -0.01,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "bondInflation": {
+     "value": -0.24,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   }
+  },
+  {
+   "name": "BlackRock",
+   "source": "BlackRock Investment Institute, Capital Market Assumptions, \"November 2026, data as of 30 September 2026\"",
+   "asOf": "2026-09-30",
+   "period": null,
+   "stocks": {
+    "return": {
+     "value": 0.0878,
+     "convention": "Arithmetic",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.1939,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0111,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "bonds": {
+    "return": {
+     "value": 0.0505,
+     "convention": "Arithmetic",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.0474,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0505,
+     "convention": null,
+     "filledFrom": "current",
+     "note": null
+    }
+   },
+   "cash": {
+    "return": {
+     "value": 0.0381,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "inflation": {
+    "rate": {
+     "value": 0.02,
+     "convention": null,
+     "filledFrom": "Vanguard",
+     "note": null
+    },
+    "volatility": {
+     "value": 0.017,
+     "convention": null,
+     "filledFrom": "Vanguard",
+     "note": null
+    },
+    "persistence": {
+     "value": 0.549,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    }
+   },
+   "realCashSpread": {
+    "value": 0.0181,
+    "convention": null,
+    "filledFrom": null,
+    "note": null
+   },
+   "correlations": {
+    "stockBond": {
+     "value": -0.06,
+     "convention": null,
+     "filledFrom": null,
+     "note": "approximate"
+    },
+    "stockInflation": {
+     "value": -0.2,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    },
+    "bondInflation": {
+     "value": -0.12,
+     "convention": null,
+     "filledFrom": "Historical",
+     "note": null
+    }
+   }
+  },
+  {
+   "name": "Historical",
+   "source": "MarketHistory.csv (this folder), months 1954-01 to 2023-06 (834 months)",
+   "asOf": null,
+   "period": {
+    "from": "1954-01",
+    "to": "2023-06"
+   },
+   "stocks": {
+    "return": {
+     "value": 0.1094,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.1702,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0295,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "bonds": {
+    "return": {
+     "value": 0.0549,
+     "convention": "Geometric",
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.0933,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "incomeYield": {
+     "value": 0.0561,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "cash": {
+    "return": {
+     "value": 0.0425,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "inflation": {
+    "rate": {
+     "value": 0.0356,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "volatility": {
+     "value": 0.0285,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "persistence": {
+     "value": 0.549,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   },
+   "realCashSpread": {
+    "value": 0.0069,
+    "convention": null,
+    "filledFrom": null,
+    "note": null
+   },
+   "correlations": {
+    "stockBond": {
+     "value": 0.03,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "stockInflation": {
+     "value": -0.2,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    },
+    "bondInflation": {
+     "value": -0.12,
+     "convention": null,
+     "filledFrom": null,
+     "note": null
+    }
+   }
+  }
+ ]
+}

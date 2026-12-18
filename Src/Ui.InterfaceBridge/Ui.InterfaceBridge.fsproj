@@ -16,6 +16,7 @@
     <Compile Include="InterfaceContracts\CashFlowContracts.fs" />
     <Compile Include="InterfaceContracts\PositionsContracts.fs" />
     <Compile Include="InterfaceContracts\ClassificationContracts.fs" />
+    <Compile Include="InterfaceContracts\MonteCarloDataContracts.fs" />
     <Compile Include="InterfaceContracts\ReportsContracts.fs" />
     <Compile Include="BoundaryConverters\SharedContractConverters.fs" />
     <Compile Include="BoundaryConverters\MoneyFieldConverters.fs" />
@@ -28,6 +29,7 @@
     <Compile Include="BoundaryConverters\CashFlowFieldConverters.fs" />
     <Compile Include="BoundaryConverters\PositionsFieldConverters.fs" />
     <Compile Include="BoundaryConverters\ClassificationFieldConverters.fs" />
+    <Compile Include="BoundaryConverters\MonteCarloDataConverters.fs" />
     <Compile Include="BoundaryConverters\ReportConverters.fs" />
     <Compile Include="ReportVisualizationAssets\HtmlComponents.fs" />
     <Compile Include="ReportVisualizationAssets\BaseCssDeclarations.fs" />
@@ -58,6 +60,7 @@
     <ProjectReference Include="..\App.Utility\App.Utility.fsproj" />
     <ProjectReference Include="..\App.DataAccessLayer\App.DataAccessLayer.fsproj" />
     <ProjectReference Include="..\App.Session\App.Session.fsproj" />
+    <ProjectReference Include="..\Business.FinancialServices.MonteCarlo\Business.FinancialServices.MonteCarlo.fsproj" />
     <ProjectReference Include="..\Business.CrossDomainOrchestration\Business.CrossDomainOrchestration.fsproj" />
   </ItemGroup>
 
