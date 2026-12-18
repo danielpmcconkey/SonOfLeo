@@ -76,8 +76,22 @@ module RowReader =
             Some(r.reader.GetGuid(ordinal))
     let getBool (col: string) (r: RowReader) =
         r.reader.GetBoolean(r.reader.GetOrdinal(col))
+    let getIntArray (col: string) (r: RowReader) : int[] =
+        r.reader.GetFieldValue<int[]>(r.reader.GetOrdinal(col))
+    let getDouble (col: string) (r: RowReader) =
+        r.reader.GetDouble(r.reader.GetOrdinal(col))
+    let getDoubleOption (col: string) (r: RowReader) : double option =
+        let ordinal = r.reader.GetOrdinal(col)
+        if r.reader.IsDBNull(ordinal) then
+            None
+        else
+            Some(r.reader.GetDouble(ordinal))
+    let getDoubleArray (col: string) (r: RowReader) : double[] =
+        r.reader.GetFieldValue<double[]>(r.reader.GetOrdinal(col))
+    let getDoubleOptionArray (col: string) (r: RowReader) : double option[] =
+        r.reader.GetFieldValue<Nullable<double>[]>(r.reader.GetOrdinal(col)) |> Array.map Option.ofNullable
 
-let rec private readRawRows
+let rec internal readRawRows
     (reader: Common.DbDataReader)
     (mapRawFunc: RowReader -> 'T)
     (acc: 'T list) // the list that gets pre-pended with every recursion, the "accumulator"
