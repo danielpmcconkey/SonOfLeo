@@ -18,6 +18,16 @@ let m (year: int) (month: int) : Month.Month = Month.create year month
 let household =
     lazy (householdConfig () |> Result.defaultWith (fun e -> failwith (e.ToMessage())))
 
+/// The embedded rules data's rule-of-55 age (its last set value), as the CLI reads it.
+let ruleOf55Age: int =
+    let rules =
+        Ui.InterfaceBridge.BoundaryConverters.MonteCarloDataConverters.embeddedRulesData ()
+        |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    rules
+    |> RulesProjection.lastSetValue TaxForYear.TaxRowIds.ruleOf55Age
+    |> Result.map (fun v -> int (System.Math.Round v))
+    |> Result.defaultWith (fun e -> failwith $"{e}")
+
 /// An invented, flat market history from 1926-01, `months` long (1,200 months end in 2025-12).
 let inventedHistory (months: int) : MarketHistory =
     { version = None
@@ -129,7 +139,7 @@ let inputs (candidates: Month.Month list) : FiTestInputs =
       replayStartMonths = []
       replayMinimumWindowYears = 30
       fundedRatioMinimum = 1.0
-      ruleOf55Age = 55 }
+      ruleOf55Age = ruleOf55Age }
 
 let candidate = m 2030 7
 

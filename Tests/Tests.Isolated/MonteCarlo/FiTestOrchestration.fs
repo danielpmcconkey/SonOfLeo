@@ -134,7 +134,7 @@ let ``REQ-MC-12.10 an as-of date on the first of a month makes the first of the 
     // As of 2026-12-01: the first of the month after it is 2027-01-01, not 2026-12-01 itself.
     let startState = StartState.create (LocalDate(2026, 12, 1)) persons investmentAccounts cashAccounts liabilities properties |> mustStartState
     let h = exemplarJson |> readOn startState |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
-    let fromConfig = FiTest.inputsFrom h "current" [] 55 (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
+    let fromConfig = FiTest.inputsFrom h "current" [] ruleOf55Age (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
     let inputs =
         { oneCandidate with
             household = h

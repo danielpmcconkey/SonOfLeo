@@ -24,7 +24,7 @@ let private orFail (r: Result<'T, App.Utility.IAppError.IAppError>) : 'T = r |> 
 
 let private candidatesOf (startState: StartState) (json: string) : Month.Month list =
     let h = json |> readOn startState |> orFail
-    let inputs = FiTest.inputsFrom h "current" [] 55 (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
+    let inputs = FiTest.inputsFrom h "current" [] ruleOf55Age (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
     inputs.candidates
 
 let private withBirthdates (primary: LocalDate) (spouse: LocalDate) : StartState =

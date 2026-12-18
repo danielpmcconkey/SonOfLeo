@@ -564,7 +564,7 @@ let ``REQ-MC-3.22 the configured number of Lives is the number of Lives in each 
     // four-point grid so stand-in Lives (slice 11) run quickly. Each Future set's Projection Lives are n = 1 to 1,200.
     result {
         let! h = edited [ put "test.lives" "1200" ] |> read
-        let! fromConfig = FiTest.inputsFrom h "current" [] 55 (Stubs.inventedHistory 1200) |> Result.mapError toAppError
+        let! fromConfig = FiTest.inputsFrom h "current" [] Stubs.ruleOf55Age (Stubs.inventedHistory 1200) |> Result.mapError toAppError
         let inputs =
             { Stubs.oneCandidate with
                 household = h
