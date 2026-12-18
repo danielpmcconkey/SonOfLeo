@@ -19,6 +19,10 @@ let ``REQ-MC-7.8 in the Retirement Date's year the net result counts rent, tagge
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-7.8 no rental net result, depreciation or suspended loss arises for any month before the Retirement Date`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-7.8 an asset in service for a whole year depreciates by its basis divided by 27.5 that year`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -55,11 +59,11 @@ let ``REQ-MC-7.8 with MAGI of 150,000 or more no rental loss is deductible and a
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.8 MAGI for the allowance leaves out taxable Social Security`` () =
+let ``REQ-MC-7.8 two households in the phase-out range differing only in taxable Social Security deduct the same rental loss`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.8 MAGI for the allowance leaves out the rental loss itself`` () =
+let ``REQ-MC-7.8 the allowance is computed on MAGI before the rental loss is subtracted, so a loss that would carry MAGI below 100,000 still faces the phase-out`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
