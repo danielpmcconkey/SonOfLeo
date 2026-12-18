@@ -30,6 +30,7 @@ type MonteCarloError =
     | RulesRowYearsNotContiguous of string * int * int
     | RulesTableBandInvalid of string * string
     | RulesTableYearMissing of string * int
+    | TaxStateNotCarried of string * string
 
     interface IAppError with
         member this.DomainName = nameof MonteCarloError
@@ -63,5 +64,6 @@ type MonteCarloError =
             | RulesRowYearsNotContiguous(row, first, last) -> $"Rules row {row}: its years from {first} to {last} are not contiguous."
             | RulesTableBandInvalid(table, detail) -> $"Rules table {table}: {detail}."
             | RulesTableYearMissing(table, year) -> $"Rules table {table} has no entry for {year} or any year before it."
+            | TaxStateNotCarried(state, carried) -> $"The household configuration names state {state}, which the rules data does not carry; it carries {carried}."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError
