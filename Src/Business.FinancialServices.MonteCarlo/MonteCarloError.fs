@@ -10,6 +10,37 @@ type MonteCarloError =
     | AssumptionSetCorrelationOutOfRange of string * string * float
     | AssumptionSetVolatilityNegative of string * string * float
     | EmbeddedResourceMissing of string
+    | HouseholdAccountConfiguredTwice of string
+    | HouseholdAccountKindAtOddsWithTaxTreatment of string * string * string
+    | HouseholdAccountKindMissing of string
+    | HouseholdAccountNotInStartState of string
+    | HouseholdAccountOwnerNotPrimaryOrSpouse of string * string
+    | HouseholdBrokerageTargetMixesDiffer of string
+    | HouseholdCashAccountUnclassified of string * string
+    | HouseholdConfigurationInvalid of MonteCarloError list
+    | HouseholdCorrelationsInvalid of string
+    | HouseholdDecidingSetNotTested of string
+    | HouseholdDegreesOfFreedomNotAboveTwo of float
+    | HouseholdFloorLineEndsBeforeStart of string
+    | HouseholdFormatVersionUnsupported of int
+    | HouseholdHsaContributionOnNonHsaAccount of string
+    | HouseholdItemInvalid of string * string * string
+    | HouseholdItemMissing of string
+    | HouseholdItemUnrecognised of string
+    | HouseholdLedgerAccountClassifiedTwice of string
+    | HouseholdLedgerCodeNotInStartState of string * string
+    | HouseholdLiabilityUnclassified of string * string
+    | HouseholdLineUnmapped of string * string
+    | HouseholdLoanBalanceOutsideTolerance of string * float * float
+    | HouseholdLoanNeverPaidOff of string
+    | HouseholdNamedAccountInvalid of string * string * string
+    | HouseholdPersonNotInStartState of string * string
+    | HouseholdPersonsAreTheSame of string
+    | HouseholdRentalPropertyInvalid of string * string
+    | HouseholdSearchRangeInvalid of string * string
+    | HouseholdTargetMixInvalid of string
+    | HouseholdTaxableLineWithoutCostBasis of string * string
+    | HouseholdValueOutOfRange of string * string * string
     | InflationPathTooShort of string * int * string * string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
@@ -30,6 +61,11 @@ type MonteCarloError =
     | RulesRowYearsNotContiguous of string * int * int
     | RulesTableBandInvalid of string * string
     | RulesTableYearMissing of string * int
+    | StartStateBalanceMissing of string
+    | StartStateInvalid of MonteCarloError list
+    | StartStateNameRepeated of string * string
+    | StartStateRouteMissing of string * string
+    | StartStateRouteValueInvalid of string * string * string
 
     interface IAppError with
         member this.DomainName = nameof MonteCarloError
@@ -43,6 +79,40 @@ type MonteCarloError =
             | AssumptionSetCorrelationOutOfRange(set, pair, value) -> $"Assumption Set {set}: the {pair} correlation {value} is outside [−1, 1]."
             | AssumptionSetVolatilityNegative(set, item, value) -> $"Assumption Set {set}: {item} volatility {value} is negative."
             | EmbeddedResourceMissing name -> $"The simulator's embedded resource {name} is missing from its assembly."
+            | HouseholdAccountConfiguredTwice account -> $"The household configuration lists Investment Account {account} more than once."
+            | HouseholdAccountKindAtOddsWithTaxTreatment(account, kind, treatment) -> $"Investment Account {account} is configured as kind {kind}, which does not fit its tax treatment {treatment}."
+            | HouseholdAccountKindMissing account -> $"Investment Account {account} has no kind in the household configuration."
+            | HouseholdAccountNotInStartState account -> $"The household configuration names Investment Account {account}, which is not an active Investment Account in the Start State."
+            | HouseholdAccountOwnerNotPrimaryOrSpouse(account, owners) -> $"Investment Account {account} is owned by \"{owners}\"; it must have one owner, the primary Person or the spouse."
+            | HouseholdBrokerageTargetMixesDiffer account -> $"Brokerage account {account} has a target mix different from the other taxable accounts'; the brokerage has one mix."
+            | HouseholdCashAccountUnclassified(code, name) -> $"Ledger cash account {code} ({name}) is neither household cash nor excluded in the household configuration."
+            | HouseholdConfigurationInvalid problems ->
+                let lines = problems |> List.map (fun p -> "  " + (p :> IAppError).ToMessage())
+                let joined = System.String.Join("\n", lines)
+                $"The household configuration cannot be used:\n{joined}"
+            | HouseholdCorrelationsInvalid values -> $"test.correlations is [{values}]; it must hold two stock–bond correlations in [−1, 1], one negative and one positive."
+            | HouseholdDecidingSetNotTested set -> $"The deciding Assumption Set {set} is not among test.assumptionSets."
+            | HouseholdDegreesOfFreedomNotAboveTwo value -> $"test.degreesOfFreedom is {value}; the fat-tail degrees of freedom must exceed 2."
+            | HouseholdFloorLineEndsBeforeStart line -> $"Floor Line {line} ends before it starts."
+            | HouseholdFormatVersionUnsupported version -> $"The household configuration's formatVersion is {version}; this simulator reads format 1."
+            | HouseholdHsaContributionOnNonHsaAccount account -> $"Investment Account {account} gives an HSA contribution but is not of kind Hsa."
+            | HouseholdItemInvalid(item, value, expected) -> $"Household configuration item {item} is \"{value}\"; it must be {expected}."
+            | HouseholdItemMissing item -> $"The household configuration is missing the required item {item}."
+            | HouseholdItemUnrecognised item -> $"The household configuration carries the item {item}, which the simulator does not recognise."
+            | HouseholdLedgerAccountClassifiedTwice code -> $"Ledger account {code} is classified more than once in the household configuration."
+            | HouseholdLedgerCodeNotInStartState(item, code) -> $"Household configuration item {item} names ledger account {code}, which is not an active ledger account of that type in the Start State."
+            | HouseholdLiabilityUnclassified(code, name) -> $"Ledger liability {code} ({name}) is neither settled, named by a Loan, nor excluded in the household configuration."
+            | HouseholdLineUnmapped(account, security) -> $"Investment Account {account}: the line for {security} maps to no asset class."
+            | HouseholdLoanBalanceOutsideTolerance(loan, loanBalance, ledgerBalance) -> $"Loan {loan} has balance {loanBalance}, but its ledger liability's Start State balance is {ledgerBalance}, outside the configured tolerance."
+            | HouseholdLoanNeverPaidOff loan -> $"Loan {loan}'s payment never pays it off."
+            | HouseholdNamedAccountInvalid(item, account, kind) -> $"Household configuration item {item} names {account}, which must be an account of kind {kind} owned by the primary Person."
+            | HouseholdPersonNotInStartState(role, name) -> $"The household configuration's {role} Person {name} is not a Person in the Start State."
+            | HouseholdPersonsAreTheSame name -> $"The household configuration names {name} as both the primary Person and the spouse."
+            | HouseholdRentalPropertyInvalid(item, name) -> $"Household configuration item {item} names {name}, which is not the configured rental Property owned with use Rental on the as-of date."
+            | HouseholdSearchRangeInvalid(start, finish) -> $"The search range from {start} to {finish} is empty."
+            | HouseholdTargetMixInvalid account -> $"Investment Account {account}'s target mix must be shares of zero or more that add to 1."
+            | HouseholdTaxableLineWithoutCostBasis(account, security) -> $"Investment Account {account}: the taxable line for {security} has no reported cost basis."
+            | HouseholdValueOutOfRange(item, value, expected) -> $"Household configuration item {item} is {value}; it must be {expected}."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."
@@ -63,5 +133,13 @@ type MonteCarloError =
             | RulesRowYearsNotContiguous(row, first, last) -> $"Rules row {row}: its years from {first} to {last} are not contiguous."
             | RulesTableBandInvalid(table, detail) -> $"Rules table {table}: {detail}."
             | RulesTableYearMissing(table, year) -> $"Rules table {table} has no entry for {year} or any year before it."
+            | StartStateBalanceMissing code -> $"The Account FetchBalances read returned no balance for ledger account {code}."
+            | StartStateInvalid problems ->
+                let lines = problems |> List.map (fun p -> "  " + (p :> IAppError).ToMessage())
+                let joined = System.String.Join("\n", lines)
+                $"The Start State cannot be used:\n{joined}"
+            | StartStateNameRepeated(kind, name) -> $"The Start State has more than one {kind} named {name}."
+            | StartStateRouteMissing(domain, verb) -> $"The read route {domain} {verb} does not exist."
+            | StartStateRouteValueInvalid(route, item, value) -> $"The {route} read returned {item} \"{value}\", which the simulator cannot read."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError
