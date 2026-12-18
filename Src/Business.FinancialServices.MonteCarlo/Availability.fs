@@ -18,8 +18,14 @@ type AccountFacts =
       isPrimarysLastEmployerPlan: bool
       permitsPartialWithdrawalsAfterSeparation: bool }
 
+/// The rule of 55 reaches only the plan the configuration names as the primary Person's last, not its Roth part.
+let ruleOf55 (primaryBirthdate: LocalDate) (retirementDate: Month.Month) (facts: AccountFacts) : bool =
+    facts.kind = EmployerPlan
+    && facts.isPrimarysLastEmployerPlan
+    && facts.permitsPartialWithdrawalsAfterSeparation
+    && Month.year retirementDate >= Ages.yearTurning primaryBirthdate 55
+
 // Each account is judged by its own owner's age; a jointly held account is a brokerage, which is always available.
-// The rule of 55 reaches only the plan the configuration names as the primary Person's last, not its Roth part.
 let classify
     (primaryBirthdate: LocalDate)
     (retirementDate: Month.Month)
@@ -27,11 +33,7 @@ let classify
     (facts: AccountFacts)
     : Availability =
     let ownerIsFiftyNineAndAHalf = Ages.hasReached facts.ownerBirthdate 59 6 month
-    let ruleOf55 =
-        facts.kind = EmployerPlan
-        && facts.isPrimarysLastEmployerPlan
-        && facts.permitsPartialWithdrawalsAfterSeparation
-        && Month.year retirementDate >= Ages.yearTurning primaryBirthdate 55
+    let ruleOf55 = ruleOf55 primaryBirthdate retirementDate facts
     match facts.kind with
     | Hsa -> NotCountable
     | Brokerage -> Available
