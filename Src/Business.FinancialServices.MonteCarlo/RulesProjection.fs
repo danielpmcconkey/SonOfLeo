@@ -176,13 +176,24 @@ let rec valueFor
 let valueOf (settings: ProjectionSettings) (rules: RulesData) (path: IndexPath) (year: int) (rowId: string) =
     rules |> RulesData.row rowId |> Result.bind (valueFor settings rules path year)
 
-/// Every row's value for the year, in RulesData.rows order.
+/// Whether the row applies in the year: law sets a row's values from the year it first applies, so a row with no
+/// value before its first set year (one not derived from the wage index) is not yet in force.
+let inForce (year: int) (row: RulesRow) : bool =
+    match RulesRow.rule row with
+    | BendPointsFromAwi _ -> true
+    | _ -> year >= RulesRow.firstYear row
+
+/// Every row's value for the year, in RulesData.rows order. A row not yet in force in the year has no value: its
+/// entry is NaN, and asking for it by `valueOf` still fails.
 let projectYear (settings: ProjectionSettings) (rules: RulesData) (path: IndexPath) (year: int) : Result<RulesYear, MonteCarloError> =
     let rows = RulesData.rows rules
     let values = Array.zeroCreate rows.Length
     let rec fill i =
         if i = rows.Length then
             Ok { year = year; values = values }
+        elif not (inForce year rows[i]) then
+            values[i] <- nan
+            fill (i + 1)
         else
             match valueFor settings rules path year rows[i] with
             | Ok v ->

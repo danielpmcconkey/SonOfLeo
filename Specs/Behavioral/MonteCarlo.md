@@ -578,9 +578,10 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   conversions, taxable Social Security, interest, the rental's net result, and any penalties'
   bases — the additional tax on an early withdrawal is computed on income already counted, never
   added to it), qualified dividends and long-term gains stacked above ordinary income, short-term gains
-  as ordinary income, the net investment income tax, the capital loss limit and carryforward, and
-  additional taxes on early withdrawals. State tax follows the rules data for the state the
-  household configuration names; a state the rules data does not carry fails the Run, naming it.
+  as ordinary income, the net investment income tax (on net investment income as law defines it),
+  the capital loss limit and carryforward, and additional taxes on early withdrawals. State tax
+  follows the rules data for the state the household configuration names; a state the rules data
+  does not carry fails the Run, naming it. (2026-12-18)
 - **REQ-MC-7.8** From the Retirement Date, the rental Property's net result each year is rent less its
   tagged Floor Lines (REQ-MC-3.15) other than loan principal, less its Loan's interest, less the
   year's depreciation. Depreciation is per asset: the configuration gives each asset's basis and

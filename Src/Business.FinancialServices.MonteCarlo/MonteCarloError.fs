@@ -87,6 +87,7 @@ type MonteCarloError =
     | StartStateNameRepeated of string * string
     | StartStateRouteMissing of string * string
     | StartStateRouteValueInvalid of string * string * string
+    | TaxStateNotCarried of string * string
 
     interface IAppError with
         member this.DomainName = nameof MonteCarloError
@@ -173,5 +174,6 @@ type MonteCarloError =
             | StartStateNameRepeated(kind, name) -> $"The Start State has more than one {kind} named {name}."
             | StartStateRouteMissing(domain, verb) -> $"The read route {domain} {verb} does not exist."
             | StartStateRouteValueInvalid(route, item, value) -> $"The {route} read returned {item} \"{value}\", which the simulator cannot read."
+            | TaxStateNotCarried(state, carried) -> $"The household configuration names state {state}, which the rules data does not carry; it carries {carried}."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError

@@ -63,3 +63,16 @@ Written into `Specs/Data/MonteCarloRules.md` per the build lead's rulings R1–R
 | 23 | Rules data §8.4 | "Months of those twelve before the as-of date grow at the configured as-of inflation rate, as for every row (REQ-MC-4.3)." | The COLA states its own period (twelve months to September), so REQ-MC-4.3's general stand-in for months before the as-of date did not plainly reach it. | R2 |
 | 24 | Rules data Conventions | "**Rounding** where a row states none: a projected value is kept to the cent, except every Medicare premium (the Part B standard premium and the Part D base beneficiary premium), which goes to the nearest $0.10. The poverty guidelines go to the nearest $10 and the wage index to the cent, as their rows say. Rounding to the nearest step takes a half step up, as every tie a row here states does." | Several rows (the Medicare amounts, the IRMAA surcharges) state no rounding; the Part D base premium was rounded to the cent while the Part B premium went to $0.10 (REQ-MC-8.4 treats both as premiums). Ties: the rules data's stated ties (bend points, wage base) round up, so one half-up mode serves every nearest rounding (review CR-6). | R3 |
 | S3-1 | REQ-MC-2.8 | "An Investment Account none of whose owners is the primary Person or the spouse is not the household's money: it is left out of the Portfolio, needs no kind, and the Run's report names it. (2026-12-18)" | Slice 3 review AR-5: a taxable account owned by a third person (a child's custodial account) was folded into the brokerage, and nothing could exclude it. Leaving it out is the less favourable reading (less Portfolio); flagged in `flags.md`. The report line is slice 13's. | Slice 3 fixer rulings, AR-5 |
+
+## Slice 4 fixer rulings (2026-12-18)
+
+Computability clarifications of REQ-MC-7.7 from the slice 4 fixer rulings (`/tmp/mc/s4-fix.md`):
+the build follows law where the requirement says only "the net investment income tax" and "the
+capital loss limit and carryforward". Each is the more favourable side to retiring early only because
+law is; none is a least-favourable reading, so none goes in `flags.md`.
+
+| # | Where | The change (text added) | Reason | Ruling |
+|---|---|---|---|---|
+| S4-1 | REQ-MC-7.7 | "(on net investment income as law defines it)" after "the net investment income tax", and the date. | An allowed net capital loss (up to 3,000) reduces net investment income (Treas. Reg. 1.1411-4(d)); the build had floored the net gain term at zero (`s4-failures.md`). | s4 failures |
+| S4-2 | REQ-MC-7.7 (same words as S4-1) | none beyond S4-1 | An allowed rental loss nets into net investment income (Treas. Reg. 1.1411-4(f); Form 8960 line 4a); the design and business description had said "when positive" (review CR-2). | CR-2 |
+| S4-3 | REQ-MC-7.7, "the capital loss limit and carryforward" | none | The carryforward is used up only by the lesser of the year's 3,000 deduction and adjusted taxable income (26 USC 1212(b)(2)); the build had always used up the full deduction (review CR-3). | CR-3 |
