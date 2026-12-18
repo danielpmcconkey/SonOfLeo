@@ -5,6 +5,7 @@ open NodaTime
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarloResults.ResultsContext
@@ -100,21 +101,21 @@ let private reconstitute raw : Result<RequirementMeasure, IAppError> =
               testFailing = testFailing }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "kind"),
-    (row |> ResultsRowReader.getString "rules_version"),
-    (row |> ResultsRowReader.getString "assumption_set"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getString "search"),
-    (row |> ResultsRowReader.getDouble "correlation"),
-    (row |> ResultsRowReader.getString "future_set"),
-    (row |> ResultsRowReader.getDouble "bankrupt_share"),
-    (row |> ResultsRowReader.getDouble "bankrupt_se"),
-    (row |> ResultsRowReader.getDouble "stress_free_share"),
-    (row |> ResultsRowReader.getDouble "stress_free_se"),
-    (row |> ResultsRowReader.getDouble "median_years_short"),
-    (row |> ResultsRowReader.getBool "test_failing")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "kind"),
+    (row |> RowReader.getString "rules_version"),
+    (row |> RowReader.getString "assumption_set"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getString "search"),
+    (row |> RowReader.getDouble "correlation"),
+    (row |> RowReader.getString "future_set"),
+    (row |> RowReader.getDouble "bankrupt_share"),
+    (row |> RowReader.getDouble "bankrupt_se"),
+    (row |> RowReader.getDouble "stress_free_share"),
+    (row |> RowReader.getDouble "stress_free_se"),
+    (row |> RowReader.getDouble "median_years_short"),
+    (row |> RowReader.getBool "test_failing")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<RequirementMeasure list, IAppError> =
     let select =

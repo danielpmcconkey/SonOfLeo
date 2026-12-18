@@ -179,28 +179,28 @@ let private reconstitute raw : Result<Run, IAppError> =
               rerunOf = rerunOf }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getInstant "started_at"),
-    (row |> ResultsRowReader.getInstantOption "completed_at"),
-    (row |> ResultsRowReader.getString "status"),
-    (row |> ResultsRowReader.getStringOption "failure_message"),
-    (row |> ResultsRowReader.getDate "as_of_date"),
-    (row |> ResultsRowReader.getString "start_state"),
-    (row |> ResultsRowReader.getString "household_config"),
-    (row |> ResultsRowReader.getString "rules_data_version"),
-    (row |> ResultsRowReader.getString "rules_data"),
-    (row |> ResultsRowReader.getString "alternate_rules"),
-    (row |> ResultsRowReader.getString "assumption_sets"),
-    (row |> ResultsRowReader.getString "market_history_version"),
-    (row |> ResultsRowReader.getString "market_history_sha256"),
-    (row |> ResultsRowReader.getString "market_history_csv"),
-    (row |> ResultsRowReader.getString "future_sets"),
-    (row |> ResultsRowReader.getString "policy"),
-    (row |> ResultsRowReader.getString "code_version"),
-    (row |> ResultsRowReader.getInt "model_major"),
-    (row |> ResultsRowReader.getInt "model_minor"),
-    (row |> ResultsRowReader.getUuidOption "rerun_of")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getInstant "started_at"),
+    (row |> RowReader.getInstantOption "completed_at"),
+    (row |> RowReader.getString "status"),
+    (row |> RowReader.getStringOption "failure_message"),
+    (row |> RowReader.getDate "as_of_date"),
+    (row |> RowReader.getString "start_state"),
+    (row |> RowReader.getString "household_config"),
+    (row |> RowReader.getString "rules_data_version"),
+    (row |> RowReader.getString "rules_data"),
+    (row |> RowReader.getString "alternate_rules"),
+    (row |> RowReader.getString "assumption_sets"),
+    (row |> RowReader.getString "market_history_version"),
+    (row |> RowReader.getString "market_history_sha256"),
+    (row |> RowReader.getString "market_history_csv"),
+    (row |> RowReader.getString "future_sets"),
+    (row |> RowReader.getString "policy"),
+    (row |> RowReader.getString "code_version"),
+    (row |> RowReader.getInt "model_major"),
+    (row |> RowReader.getInt "model_minor"),
+    (row |> RowReader.getUuidOption "rerun_of")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<Run, IAppError> =
     let select =

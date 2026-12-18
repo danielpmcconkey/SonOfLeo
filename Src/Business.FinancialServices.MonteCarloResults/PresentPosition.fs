@@ -4,6 +4,7 @@ open System
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarloResults.ResultsContext
@@ -69,15 +70,15 @@ let private reconstitute raw : Result<PresentPosition, IAppError> =
               passed = passed }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "assumption_set"),
-    (row |> ResultsRowReader.getDouble "correlation"),
-    (row |> ResultsRowReader.getString "future_set"),
-    (row |> ResultsRowReader.getDouble "bankrupt_share"),
-    (row |> ResultsRowReader.getDouble "stress_free_share"),
-    (row |> ResultsRowReader.getBool "replays_passed"),
-    (row |> ResultsRowReader.getBool "passed")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "assumption_set"),
+    (row |> RowReader.getDouble "correlation"),
+    (row |> RowReader.getString "future_set"),
+    (row |> RowReader.getDouble "bankrupt_share"),
+    (row |> RowReader.getDouble "stress_free_share"),
+    (row |> RowReader.getBool "replays_passed"),
+    (row |> RowReader.getBool "passed")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<PresentPosition list, IAppError> =
     let select =

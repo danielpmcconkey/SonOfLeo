@@ -6,6 +6,7 @@ open App.Utility.IAppError
 open App.Utility.Result
 open App.Utility.Json
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -178,31 +179,31 @@ let private reconstitute raw : Result<RetirementLife, IAppError> =
               yearEnds = yearEnds }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "retirement_life_id"),
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "purpose"),
-    (row |> ResultsRowReader.getUuid "scope_id"),
-    (row |> ResultsRowReader.getString "future_set"),
-    (row |> ResultsRowReader.getInt "n"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getDouble "available_today"),
-    (row |> ResultsRowReader.getDouble "locked_today"),
-    (row |> ResultsRowReader.getBool "bankrupt"),
-    (row |> ResultsRowReader.getDateOption "bankrupt_month"),
-    (row |> ResultsRowReader.getDoubleOption "years_short"),
-    (row |> ResultsRowReader.getDoubleOption "lowest_funded_ratio"),
-    (row |> ResultsRowReader.getBool "fully_funded"),
-    (row |> ResultsRowReader.getDate "lowest_funded_ratio_month"),
-    (row |> ResultsRowReader.getBool "stress_free"),
-    (row |> ResultsRowReader.getString "forced_equity_sales"),
-    (row |> ResultsRowReader.getIntArray "year_end_year"),
-    (row |> ResultsRowReader.getDoubleArray "year_end_portfolio"),
-    (row |> ResultsRowReader.getDoubleArray "year_end_countable"),
-    (row |> ResultsRowReader.getDoubleArray "year_end_cumulative_inflation"),
-    (row |> ResultsRowReader.getDoubleArray "year_taxes"),
-    (row |> ResultsRowReader.getDoubleArray "year_healthcare"),
-    (row |> ResultsRowReader.getDoubleArray "year_credit")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "retirement_life_id"),
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "purpose"),
+    (row |> RowReader.getUuid "scope_id"),
+    (row |> RowReader.getString "future_set"),
+    (row |> RowReader.getInt "n"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getDouble "available_today"),
+    (row |> RowReader.getDouble "locked_today"),
+    (row |> RowReader.getBool "bankrupt"),
+    (row |> RowReader.getDateOption "bankrupt_month"),
+    (row |> RowReader.getDoubleOption "years_short"),
+    (row |> RowReader.getDoubleOption "lowest_funded_ratio"),
+    (row |> RowReader.getBool "fully_funded"),
+    (row |> RowReader.getDate "lowest_funded_ratio_month"),
+    (row |> RowReader.getBool "stress_free"),
+    (row |> RowReader.getString "forced_equity_sales"),
+    (row |> RowReader.getIntArray "year_end_year"),
+    (row |> RowReader.getDoubleArray "year_end_portfolio"),
+    (row |> RowReader.getDoubleArray "year_end_countable"),
+    (row |> RowReader.getDoubleArray "year_end_cumulative_inflation"),
+    (row |> RowReader.getDoubleArray "year_taxes"),
+    (row |> RowReader.getDoubleArray "year_healthcare"),
+    (row |> RowReader.getDoubleArray "year_credit")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<RetirementLife list, IAppError> =
     let select =

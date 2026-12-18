@@ -5,6 +5,7 @@ open NodaTime
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -77,16 +78,16 @@ let private reconstitute raw : Result<GridPoint, IAppError> =
               stressFreeCount = stressFreeCount }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "scope_id"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getString "search"),
-    (row |> ResultsRowReader.getDouble "amount_today"),
-    (row |> ResultsRowReader.getBool "passed"),
-    (row |> ResultsRowReader.getString "decided_by"),
-    (row |> ResultsRowReader.getInt "lives_evaluated"),
-    (row |> ResultsRowReader.getInt "bankrupt_count"),
-    (row |> ResultsRowReader.getInt "stress_free_count")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "scope_id"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getString "search"),
+    (row |> RowReader.getDouble "amount_today"),
+    (row |> RowReader.getBool "passed"),
+    (row |> RowReader.getString "decided_by"),
+    (row |> RowReader.getInt "lives_evaluated"),
+    (row |> RowReader.getInt "bankrupt_count"),
+    (row |> RowReader.getInt "stress_free_count")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<GridPoint list, IAppError> =
     let select =

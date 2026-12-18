@@ -5,6 +5,7 @@ open NodaTime
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -70,15 +71,15 @@ let private reconstitute raw : Result<ProjectedSplit, IAppError> =
               medianN = medianN }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "kind"),
-    (row |> ResultsRowReader.getString "rules_version"),
-    (row |> ResultsRowReader.getString "assumption_set"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getDouble "available_today"),
-    (row |> ResultsRowReader.getDouble "locked_today"),
-    (row |> ResultsRowReader.getInt "median_n")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "kind"),
+    (row |> RowReader.getString "rules_version"),
+    (row |> RowReader.getString "assumption_set"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getDouble "available_today"),
+    (row |> RowReader.getDouble "locked_today"),
+    (row |> RowReader.getInt "median_n")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<ProjectedSplit list, IAppError> =
     let select =

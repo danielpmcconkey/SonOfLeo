@@ -1067,18 +1067,24 @@ results can be truncated and regenerated (REQ-MC-13.5).
 
 | Table (alias) | Key | Columns |
 |---|---|---|
-| `run` (`mcr`) | `run_id` uuid | `started_at` timestamptz, `completed_at`, `status` (`Running`, `Completed`, `Failed`), `failure_message`, `as_of_date` date, `start_state` jsonb (the routes' JSON as read), `household_config` jsonb (as read, verbatim), `rules_data_version` text, `rules_data` jsonb (the file as used), `alternate_rules` jsonb (array of the files as used, each with its version), `assumption_sets` jsonb (the file as used), `market_history_version` text, `market_history_sha256` text, `market_history_csv` text (as used), `future_sets` jsonb (names and N), `policy` jsonb (name, version, parameters), `code_version` text, `model_major` int, `model_minor` int, `rerun_of` uuid null |
+| `run` (`mcr`) | `run_id` uuid | `started_at` timestamptz, `completed_at`, `status` (`Running`, `Completed`, `Failed`), `failure_message`, `as_of_date` date, `start_state` json (the routes' JSON as read), `household_config` json (as read, verbatim), `rules_data_version` text, `rules_data` json (the file as used), `alternate_rules` json (array of the files as used, each with its version), `assumption_sets` json (the file as used), `market_history_version` text, `market_history_sha256` text, `market_history_csv` text (as used), `future_sets` jsonb (names and N), `policy` jsonb (name, version, parameters), `code_version` text, `model_major` int, `model_minor` int, `rerun_of` uuid null |
 | `run_scope` (`mcs`) | `scope_id` | `run_id`, `kind` (`Main`, `ScheduledSocialSecurity`, `SpouseIncome`, `AlternateRules`, `ParameterUncertainty`), `rules_version`, `assumption_set`, `correlation`, `correlation_ordinal` |
-| `projection_life` (`mcpl`) | (`scope_id`, `future_set`, `n`) | `available_today` float8[], `countable_today` float8[], `cumulative_inflation` float8[] — one element per candidate (REQ-MC-11.1); kept for scopes with their own Projection Lives |
+| `projection_life` (`mcpl`) | (`scope_id`, `future_set`, `n`) | `first_candidate` date (the month of each array's first element), `available_today` float8[], `countable_today` float8[], `cumulative_inflation` float8[] — one element per candidate (REQ-MC-11.1); kept for scopes with their own Projection Lives |
 | `projected_split` (`mcps`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`) | `available_today`, `locked_today`, `median_n` |
 | `grid_point` (`mcgp`) | (`scope_id`, `candidate`, `search`, `amount_today`) | `passed`, `decided_by` (`Replay`, `Counts`, `Full`), `lives_evaluated`, `bankrupt_count`, `stress_free_count` |
 | `requirement` (`mcrq`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`) | `amount_today` (null when unreachable), `least_passing_by_correlation` float8[2] |
 | `requirement_measure` (`mcrm`) | (`requirement` key, `correlation`, `future_set`) | `bankrupt_share`, `bankrupt_se`, `stress_free_share`, `stress_free_se`, `median_years_short`, `test_failing` |
 | `replay_result` (`mcrr`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`, `amount_today`, `start_month`) | `passed`, `bankrupt_month`, `years_short`, `window_months`, `funded_ratio_at_window_end` (null with `fully_funded_at_window_end`), stored for the Requirement amounts and the present-position test |
-| `retirement_life` (`mcrl`) | `retirement_life_id` | `run_id`, `purpose` (`TotalRequirementChart`, `ApproximationCheck`), `scope_id`, `future_set`, `n`, `candidate`, `available_today`, `locked_today`, `bankrupt`, `bankrupt_month`, `years_short`, `lowest_funded_ratio` (null when `fully_funded`), `fully_funded` bool, `lowest_funded_ratio_month`, `stress_free`, `forced_equity_sales` jsonb, `year_end_portfolio`, `year_end_countable`, `year_end_cumulative_inflation`, `year_taxes`, `year_healthcare`, `year_credit` (float8[]) |
+| `retirement_life` (`mcrl`) | `retirement_life_id` | `run_id`, `purpose` (`TotalRequirementChart`, `ApproximationCheck`), `scope_id`, `future_set`, `n`, `candidate`, `available_today`, `locked_today`, `bankrupt`, `bankrupt_month`, `years_short`, `lowest_funded_ratio` (null when `fully_funded`), `fully_funded` bool, `lowest_funded_ratio_month`, `stress_free`, `forced_equity_sales` jsonb, `year_end_year` int[] (the year of each year-end element), `year_end_portfolio`, `year_end_countable`, `year_end_cumulative_inflation`, `year_taxes`, `year_healthcare`, `year_credit` (float8[]) |
 | `present_position` (`mcpp`) | (`run_id`, `assumption_set`, `correlation`, `future_set`) | `bankrupt_share`, `stress_free_share`, `replays_passed`, `passed` |
 | `position_check` (`mcpc`) | (`run_id`, `candidate`) | `available_today`, `countable_today`, `meets` |
 | `household_path` (`mchp`) | (`run_id`, `candidate`) | `share_crossed` |
+
+The stored inputs (`start_state`, `household_config`, `rules_data`, `alternate_rules`, `assumption_sets`) are
+`json`, not `jsonb` (2026-12-18, slice 12): `json` keeps the text exactly as read, character for character,
+where `jsonb` would reorder keys, drop whitespace and renormalise numbers, so the stored Start State and inputs
+would no longer be the ones the Run read (REQ-MC-2.2, 13.2). `future_sets`, `policy` and `forced_equity_sales`
+are the application's own serialisation and stay `jsonb`.
 
 Aliases are new and unique across the codebase (SrcDeveloper table). Amounts are `double precision`,
 nominal where named so and `_today` where deflated. A rules set is identified by its version

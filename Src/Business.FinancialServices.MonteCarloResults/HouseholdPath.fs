@@ -4,6 +4,7 @@ open System
 open NodaTime
 open App.Utility.IAppError
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarloResults.ResultsContext
@@ -31,10 +32,10 @@ let private reconstitute raw : Result<HouseholdPath, IAppError> =
     let runId, candidate, shareCrossed = raw
     Ok { runId = runId; candidate = dateToMonth candidate; shareCrossed = shareCrossed }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getDouble "share_crossed")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getDouble "share_crossed")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<HouseholdPath list, IAppError> =
     let parameters = [ { name = "@run_id"; value = UniqueId runId } ]

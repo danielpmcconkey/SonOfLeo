@@ -64,3 +64,27 @@ Each round failed exactly the perturbed tests plus the step-9 placeholder. The f
 | REQ-MC-11.1 a Run's aggregates read back with every value written, from a store apart from its Life records, and reading the Life records returns no aggregate | Life records expected to hold one more record | `Assert.Equal() Failure: Collections differ / Expected: [3596de8e-1eaa-4c1f-9e4b-4581bb5dad84, 00000000-0000-0000-0000-000000000000]` |
 
 Not written (step 9 concern, left failing): `REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`.
+
+## Fixer pass (review CR-1): added round trips
+
+Each perturbation applied alone to its own test (the not-running one to the Src), run, then restored.
+
+| Test | Perturbation | Failure seen |
+|---|---|---|
+| REQ-MC-11.1 a stored fully funded Retirement Life reads back fully funded, not as a ratio | expected FullyFunded -> Ratio 1.0 | `Assert.Equal() Failure: Values differ / Expected: Ratio 1.0 / Actual: FullyFunded` |
+| REQ-MC-11.1 a Run's replay results read back each with its own start month, outcome, window and Funded Ratio at the window's end | the fully funded replay expected at Ratio 1.0 | `Assert.Equal() Failure: Collections differ / Expected: [{ requirement = { runId = ...` |
+| REQ-MC-13.2 a Run marked completed reads back completed at its completion instant | completion instant 12:00 -> 12:01 | `Assert.Equal() Failure: Values differ / Expected: Ended (RunCompleted, 2051-12-18T12:01:00Z)` |
+| REQ-MC-13.2 a Run marked failed reads back failed with its failure message and completion instant | failure message +"X" | `Assert.Equal() Failure: Values differ / Expected: Ended` |
+| REQ-MC-13.2 marking complete a Run that is not running is refused, and the Run keeps the ending it had | Src: `markCompleted` without `and status = 'Running'` | `Assert.Equal() Failure: Strings differ / Expected: "ResultsRunNotRunning" / Actual: "Ok"` |
+| REQ-MC-13.2 a Run's alternate rules files read back each with its own version and contents | second file's contents version .2 -> .1 | `Assert.Equal() Failure: Collections differ / Expected: [..., Tuple ("rules-2027-06-15.2", "{\"version\":\"rules-2027-06-15.1\"...` |
+| REQ-MC-13.2 a re-run reads back naming the Run it re-ran, and the first Run reads back naming none | expected Some firstId -> Some rerunId | `Assert.Equal() Failure: Values differ / Expected: Some(bcdb8c7e-...)` |
+| REQ-MC-11.1 a Run's present position results read back each with its own shares and outcomes | every replaysPassed flipped | `Assert.Equal() Failure: Collections differ / Expected: [{ runId = ...` |
+| REQ-MC-11.1 a Run's position checks read back each against its own candidate month | every countable amount +0.01 | `Assert.Equal() Failure: Collections differ / Expected: [{ runId = ...` |
+| REQ-MC-11.1 a Run's household path reads back each candidate month's share crossed | third month dropped from expected | `Assert.Equal() Failure: Collections differ / Expected: [{ runId = ...` |
+| REQ-MC-11.1 a Run's projected splits read back each under its own scope and candidate with its amounts and median Life | every median Life +1 | `Assert.Equal() Failure: Collections differ / Expected: [{ runId = ...` |
+
+## Fixer pass (review AR-5): `Checks/check-results-isolation.sh`
+
+Seeded `// seeded: let x (t: DbTransaction) = executeNonQuery t` at the end of
+`Src/Business.FinancialServices.MonteCarloResults/HouseholdPath.fs`: the check printed the line and exited 1.
+Removed: it exits 0.

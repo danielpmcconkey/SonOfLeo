@@ -75,42 +75,6 @@ let commit (resultsTransaction: ResultsTransaction) : Result<unit, IAppError> =
 let rollback (resultsTransaction: ResultsTransaction) : Result<unit, IAppError> =
     resultsTransaction |> completeAndDispose (fun t -> t.Rollback()) DalErrorDuringTransactionRollback
 
-type ResultsRowReader = private { reader: Common.DbDataReader }
-
-module ResultsRowReader =
-    let private ordinal (col: string) (r: ResultsRowReader) = r.reader.GetOrdinal(col)
-
-    let private optional (read: int -> 'T) (col: string) (r: ResultsRowReader) : 'T option =
-        let i = r |> ordinal col
-        if r.reader.IsDBNull(i) then None else Some(read i)
-
-    let getInt (col: string) (r: ResultsRowReader) = r.reader.GetInt32(r |> ordinal col)
-    let getIntOption (col: string) (r: ResultsRowReader) = r |> optional r.reader.GetInt32 col
-    let getIntArray (col: string) (r: ResultsRowReader) = r.reader.GetFieldValue<int[]>(r |> ordinal col)
-    let getDouble (col: string) (r: ResultsRowReader) = r.reader.GetDouble(r |> ordinal col)
-    let getDoubleOption (col: string) (r: ResultsRowReader) = r |> optional r.reader.GetDouble col
-    let getDoubleArray (col: string) (r: ResultsRowReader) =
-        r.reader.GetFieldValue<double[]>(r |> ordinal col)
-    let getDoubleOptionArray (col: string) (r: ResultsRowReader) =
-        r.reader.GetFieldValue<Nullable<double>[]>(r |> ordinal col) |> Array.map Option.ofNullable
-    let getString (col: string) (r: ResultsRowReader) = r.reader.GetString(r |> ordinal col)
-    let getStringOption (col: string) (r: ResultsRowReader) = r |> optional r.reader.GetString col
-    let getInstant (col: string) (r: ResultsRowReader) = r.reader.GetFieldValue<Instant>(r |> ordinal col)
-    let getInstantOption (col: string) (r: ResultsRowReader) =
-        r |> optional r.reader.GetFieldValue<Instant> col
-    let getDate (col: string) (r: ResultsRowReader) = r.reader.GetFieldValue<LocalDate>(r |> ordinal col)
-    let getDateOption (col: string) (r: ResultsRowReader) = r |> optional r.reader.GetFieldValue<LocalDate> col
-    let getUuid (col: string) (r: ResultsRowReader) = r.reader.GetGuid(r |> ordinal col)
-    let getUuidOption (col: string) (r: ResultsRowReader) = r |> optional r.reader.GetGuid col
-    let getBool (col: string) (r: ResultsRowReader) = r.reader.GetBoolean(r |> ordinal col)
-
-let rec private readRawRows (reader: Common.DbDataReader) (mapRaw: ResultsRowReader -> 'T) (acc: 'T list) : 'T list =
-    if reader.Read() then
-        let mappedRow = mapRaw { reader = reader }
-        readRawRows reader mapRaw (mappedRow :: acc)
-    else
-        List.rev acc
-
 let private createCommand (resultsTransaction: ResultsTransaction) (queryStatement: string) parameters =
     let command = new NpgsqlCommand(queryStatement, resultsTransaction.connection)
     command.Transaction <- resultsTransaction.transaction
@@ -137,7 +101,7 @@ let executeResultsReader
     (resultsTransaction: ResultsTransaction)
     (queryStatement: string)
     (parameters: QueryParameter list)
-    (mapRaw: ResultsRowReader -> 'Tuple)
+    (mapRaw: RowReader -> 'Tuple)
     (constructFromRaw: 'Tuple -> Result<'T, IAppError>)
     (expectedRows: AcceptableExpectedRows)
     : Result<'T list, IAppError> =

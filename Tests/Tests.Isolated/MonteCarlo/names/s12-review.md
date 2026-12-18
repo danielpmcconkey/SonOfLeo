@@ -99,3 +99,31 @@ under `Src/Business.FinancialServices.MonteCarloResults/`.
 ## Verdict
 CONDITIONAL. No blocker. CR-1 and CR-2 can be fixed in a revision pass. AR-1 is a deployment rule to record,
 not a code change.
+
+## Disposition (fixer, 2026-12-18)
+
+- **CR-1: fixed.** Eleven round trips added to `Tests/Tests.Integrated/MonteCarlo/ResultsStore.fs`: a fully
+  funded Retirement Life (the `null` ratio and `fully_funded` path); replay results (bankrupt with a ratio, passing
+  fully funded, and a second scope kind and search); `Run.markCompleted` Completed, Failed with its message, and
+  marking a Run that is not running (already ended, and absent) refused with `ResultsRunNotRunning` while the
+  first ending stays; non-empty `alternateRules`; `rerunOf = Some`; `PresentPosition`, `PositionCheck`,
+  `HouseholdPath` and `ProjectedSplit`. Cited REQ-MC-11.1 (stored results) or 13.2 (the header). Each seen to
+  fail (`s12-seen-to-fail.md`).
+- **CR-2: fixed.** `getIntArray`, `getDouble`, `getDoubleOption`, `getDoubleArray` and `getDoubleOptionArray`
+  added to `ExecuteReader.RowReader` (additive). `readRawRows` is now `internal` so `executeResultsReader`
+  shares it. `ResultsRowReader` and its `readRawRows` copy deleted; `executeResultsReader` takes
+  `RowReader -> 'Tuple`.
+- **AR-1: fixed (recorded).** `DbMigration/MonteCarloScripts/README.md` states the rule: do not run
+  `--target results` against the real migration database until this Migrator is on `main`.
+- **AR-2: fixed (recorded).** The same README lists the manual steps: create the database, grant CREATE to
+  `sonofleo_migrator`, add environment rows 4–6 if an environment table exists, register and mark
+  CreateDatabase applied, then apply.
+- **AR-3: fixed.** Design §9.2: the five stored inputs are `json`, with the reason; `projection_life.first_candidate`
+  and `retirement_life.year_end_year` added.
+- **AR-4: fixed.** `Src/README.md` inventory has an `App.DataAccessLayer.SimulationResults` row naming
+  `ResultsTransaction`, the results execute functions, and `persist`/`persistBatch`.
+- **AR-5: fixed.** `Checks/check-results-isolation.sh` fails on SonOfLeo's transaction type or execute functions
+  under `Src/Business.FinancialServices.MonteCarloResults/`; `run-all.sh` runs every `check-*.sh`, so it is wired
+  in. Seen to fail on a seeded line.
+- **The REQ-MC-2.2 "explained after SonOfLeo's data changed" placeholder:** skipped as carried to slice 14
+  (`s12-carried.md`).

@@ -35,7 +35,7 @@ let readRows
     (predicate: string)
     (orderBy: string)
     (parameters: QueryParameter list)
-    (mapRawForDbRead: ResultsRowReader -> 'Tuple)
+    (mapRawForDbRead: RowReader -> 'Tuple)
     (reconstitute: 'Tuple -> Result<'T, IAppError>)
     : Result<'T list, IAppError> =
     let queryStatement = buildReadQuery None select from joinList (Some predicate) None None (Some orderBy)

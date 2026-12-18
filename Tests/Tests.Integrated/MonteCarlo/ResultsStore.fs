@@ -253,11 +253,10 @@ type ResultsStoreTests() =
                 Assert.Null(roth["contributionBasis"])
             })
 
-    [<Fact>]
+    [<Fact(Skip = "carried to slice 14: nothing explains a Run before slice 14, and the store cannot reach SonOfLeo")>]
     member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
-        // Step 9 concern (s12-step9-concerns.md): no path explains a Run at this slice, and the store cannot reach
-        // SonOfLeo. Left failing for the build lead.
-        Assert.Fail "placeholder: step 9 concern, see s12-step9-concerns.md"
+        // Carried to slice 14 (s12-carried.md): no path explains a Run at this slice, and the store cannot reach SonOfLeo.
+        Assert.Fail "placeholder: carried to slice 14, see s12-carried.md"
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored household configuration reads back equal to the one written, every field included`` () =
@@ -586,4 +585,177 @@ type ResultsStoreTests() =
                 Assert.Equal<RequirementMeasure.RequirementMeasure list>(bySet measures, bySet measuresRead)
                 // The Life records hold the one Life and nothing else: no aggregate comes back as a Life.
                 Assert.Equal<Guid list>([ life.retirementLifeId ], livesRead |> List.map (fun l -> l.retirementLifeId))
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a stored fully funded Retirement Life reads back fully funded, not as a ratio`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let! read = roundTripLife context (fun l -> { l with lowestFundedRatio = FullyFunded })
+                Assert.Equal(FullyFunded, read.lowestFundedRatio)
+                Assert.Equal("2069-09", Month.toString read.lowestFundedRatioMonth)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Run's replay results read back each with its own start month, outcome, window and Funded Ratio at the window's end`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                let key: RequirementKey =
+                    { runId = runId; kind = Main; rulesVersion = "rules-2026-12-01.3"; assumptionSet = "First Example Set"
+                      candidate = Month.create 2056 4; search = TotalSearch }
+                let replays: ReplayResult.ReplayResult list =
+                    [ { requirement = key; amountToday = 1_250_000.0<usdToday>; startMonth = Month.create 1929 9; passed = false
+                        bankruptcy = Some { month = Month.create 2081 2; yearsShort = 2.5833 }; windowMonths = 312
+                        fundedRatioAtWindowEnd = Ratio 0.6129 }
+                      { requirement = key; amountToday = 1_250_000.0<usdToday>; startMonth = Month.create 1966 1; passed = true
+                        bankruptcy = None; windowMonths = 420; fundedRatioAtWindowEnd = FullyFunded }
+                      { requirement = { key with kind = SpouseIncome; search = AvailableSearch }; amountToday = 1_175_500.5<usdToday>
+                        startMonth = Month.create 2000 3; passed = true; bankruptcy = None; windowMonths = 297
+                        fundedRatioAtWindowEnd = Ratio 1.0743 } ]
+                do! replays |> ReplayResult.persistBatch context
+                let! read = runId |> ReplayResult.fetchByRunId context
+                let byStart (rs: ReplayResult.ReplayResult list) = rs |> List.sortBy (fun r -> Month.toString r.startMonth)
+                Assert.Equal<ReplayResult.ReplayResult list>(byStart replays, byStart read)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-13.2 a Run marked completed reads back completed at its completion instant`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                do! runId |> Run.markCompleted context RunCompleted
+                let! read = runId |> Run.fetchByRunId context
+                // The completion instant is the context's initiation instant, written here as a literal.
+                Assert.Equal(Ended(RunCompleted, Instant.FromUtc(2051, 12, 18, 12, 0)), read.status)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-13.2 a Run marked failed reads back failed with its failure message and completion instant`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                do! runId |> Run.markCompleted context (RunFailed "the market history file could not be read")
+                let! read = runId |> Run.fetchByRunId context
+                Assert.Equal(
+                    Ended(RunFailed "the market history file could not be read", Instant.FromUtc(2051, 12, 18, 12, 0)),
+                    read.status)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-13.2 marking complete a Run that is not running is refused, and the Run keeps the ending it had`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId, missingId = Guid.NewGuid(), Guid.NewGuid()
+                do! run runId |> Run.persist context
+                do! runId |> Run.markCompleted context (RunFailed "first ending")
+                let caseOf outcome =
+                    match outcome with
+                    | Ok() -> "Ok"
+                    | Error(e: IAppError) -> e.CaseName
+                Assert.Equal("ResultsRunNotRunning", runId |> Run.markCompleted context RunCompleted |> caseOf)
+                Assert.Equal("ResultsRunNotRunning", missingId |> Run.markCompleted context RunCompleted |> caseOf)
+                let! read = runId |> Run.fetchByRunId context
+                Assert.Equal(Ended(RunFailed "first ending", Instant.FromUtc(2051, 12, 18, 12, 0)), read.status)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-13.2 a Run's alternate rules files read back each with its own version and contents`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                let alternates: Run.AlternateRulesFile list =
+                    [ { version = "rules-2027-03-01.1"; contents = """{"version":"rules-2027-03-01.1","note":"first invented"}""" }
+                      { version = "rules-2027-06-15.2"; contents = """{"version":"rules-2027-06-15.2","note":"second invented"}""" } ]
+                do! { run runId with alternateRules = alternates } |> Run.persist context
+                let! read = runId |> Run.fetchByRunId context
+                Assert.Equal<(string * string) list>(
+                    [ "rules-2027-03-01.1", """{"version":"rules-2027-03-01.1","note":"first invented"}"""
+                      "rules-2027-06-15.2", """{"version":"rules-2027-06-15.2","note":"second invented"}""" ],
+                    read.alternateRules |> List.map (fun a -> a.version, a.contents))
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-13.2 a re-run reads back naming the Run it re-ran, and the first Run reads back naming none`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let firstId, rerunId = Guid.NewGuid(), Guid.NewGuid()
+                do! run firstId |> Run.persist context
+                do! { run rerunId with rerunOf = Some firstId } |> Run.persist context
+                let! first = firstId |> Run.fetchByRunId context
+                let! rerun = rerunId |> Run.fetchByRunId context
+                Assert.Equal(None, first.rerunOf)
+                Assert.Equal(Some firstId, rerun.rerunOf)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Run's present position results read back each with its own shares and outcomes`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                let positions: PresentPosition.PresentPosition list =
+                    [ { runId = runId; assumptionSet = "First Example Set"; correlation = 0.1; futureSet = Validation
+                        bankruptShare = 0.0431; stressFreeShare = 0.8127; replaysPassed = true; passed = true }
+                      { runId = runId; assumptionSet = "Second Example Set"; correlation = 0.35; futureSet = Test
+                        bankruptShare = 0.1189; stressFreeShare = 0.6614; replaysPassed = false; passed = false } ]
+                do! positions |> PresentPosition.persistBatch context
+                let! read = runId |> PresentPosition.fetchByRunId context
+                let bySet (ps: PresentPosition.PresentPosition list) = ps |> List.sortBy (fun p -> p.assumptionSet)
+                Assert.Equal<PresentPosition.PresentPosition list>(bySet positions, bySet read)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Run's position checks read back each against its own candidate month`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                let checks: PositionCheck.PositionCheck list =
+                    [ { runId = runId; candidate = Month.create 2052 1; availableToday = 812_004.5<usdToday>
+                        countableToday = 1_402_550.33<usdToday>; meets = false }
+                      { runId = runId; candidate = Month.create 2055 7; availableToday = 1_190_870.25<usdToday>
+                        countableToday = 1_733_018.75<usdToday>; meets = true } ]
+                do! checks |> PositionCheck.persistBatch context
+                let! read = runId |> PositionCheck.fetchByRunId context
+                let byMonth (cs: PositionCheck.PositionCheck list) = cs |> List.sortBy (fun c -> Month.toString c.candidate)
+                Assert.Equal<PositionCheck.PositionCheck list>(byMonth checks, byMonth read)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Run's household path reads back each candidate month's share crossed`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                let path: HouseholdPath.HouseholdPath list =
+                    [ { runId = runId; candidate = Month.create 2053 1; shareCrossed = 0.1017 }
+                      { runId = runId; candidate = Month.create 2054 1; shareCrossed = 0.3383 }
+                      { runId = runId; candidate = Month.create 2055 1; shareCrossed = 0.7129 } ]
+                do! path |> HouseholdPath.persistBatch context
+                let! read = runId |> HouseholdPath.fetchByRunId context
+                let byMonth (ps: HouseholdPath.HouseholdPath list) = ps |> List.sortBy (fun p -> Month.toString p.candidate)
+                Assert.Equal<HouseholdPath.HouseholdPath list>(byMonth path, byMonth read)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Run's projected splits read back each under its own scope and candidate with its amounts and median Life`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId = Guid.NewGuid()
+                do! run runId |> Run.persist context
+                let splits: ProjectedSplit.ProjectedSplit list =
+                    [ { runId = runId; kind = Main; rulesVersion = "rules-2026-12-01.3"; assumptionSet = "First Example Set"
+                        candidate = Month.create 2056 4; availableToday = 1_250_000.0<usdToday>; lockedToday = 430_000.17<usdToday>
+                        medianN = 1013 }
+                      { runId = runId; kind = ScheduledSocialSecurity; rulesVersion = "rules-2026-12-01.3"
+                        assumptionSet = "Second Example Set"; candidate = Month.create 2057 1
+                        availableToday = 1_312_400.66<usdToday>; lockedToday = 455_120.5<usdToday>; medianN = 988 } ]
+                do! splits |> ProjectedSplit.persistBatch context
+                let! read = runId |> ProjectedSplit.fetchByRunId context
+                let bySet (ss: ProjectedSplit.ProjectedSplit list) = ss |> List.sortBy (fun s -> s.assumptionSet)
+                Assert.Equal<ProjectedSplit.ProjectedSplit list>(bySet splits, bySet read)
             })

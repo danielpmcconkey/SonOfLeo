@@ -4,6 +4,7 @@ open System
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarloResults.ResultsContext
 open Business.FinancialServices.MonteCarloResults.ResultsComponent
@@ -62,14 +63,14 @@ let private reconstitute raw : Result<RunScope, IAppError> =
               correlationOrdinal = correlationOrdinal }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "scope_id"),
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "kind"),
-    (row |> ResultsRowReader.getString "rules_version"),
-    (row |> ResultsRowReader.getString "assumption_set"),
-    (row |> ResultsRowReader.getDouble "correlation"),
-    (row |> ResultsRowReader.getInt "correlation_ordinal")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "scope_id"),
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "kind"),
+    (row |> RowReader.getString "rules_version"),
+    (row |> RowReader.getString "assumption_set"),
+    (row |> RowReader.getDouble "correlation"),
+    (row |> RowReader.getInt "correlation_ordinal")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<RunScope list, IAppError> =
     let select =

@@ -4,6 +4,7 @@ open System
 open NodaTime
 open App.Utility.IAppError
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -52,12 +53,12 @@ let private reconstitute raw : Result<PositionCheck, IAppError> =
           countableToday = LanguagePrimitives.FloatWithMeasure<usdToday> countableToday
           meets = meets }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getDouble "available_today"),
-    (row |> ResultsRowReader.getDouble "countable_today"),
-    (row |> ResultsRowReader.getBool "meets")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getDouble "available_today"),
+    (row |> RowReader.getDouble "countable_today"),
+    (row |> RowReader.getBool "meets")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<PositionCheck list, IAppError> =
     let select = "mcpc.run_id, mcpc.candidate, mcpc.available_today, mcpc.countable_today, mcpc.meets"

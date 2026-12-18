@@ -5,6 +5,7 @@ open NodaTime
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -98,21 +99,21 @@ let private reconstitute raw : Result<ReplayResult, IAppError> =
               fundedRatioAtWindowEnd = fundedRatioAtWindowEnd }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "run_id"),
-    (row |> ResultsRowReader.getString "kind"),
-    (row |> ResultsRowReader.getString "rules_version"),
-    (row |> ResultsRowReader.getString "assumption_set"),
-    (row |> ResultsRowReader.getDate "candidate"),
-    (row |> ResultsRowReader.getString "search"),
-    (row |> ResultsRowReader.getDouble "amount_today"),
-    (row |> ResultsRowReader.getDate "start_month"),
-    (row |> ResultsRowReader.getBool "passed"),
-    (row |> ResultsRowReader.getDateOption "bankrupt_month"),
-    (row |> ResultsRowReader.getDoubleOption "years_short"),
-    (row |> ResultsRowReader.getInt "window_months"),
-    (row |> ResultsRowReader.getDoubleOption "funded_ratio_at_window_end"),
-    (row |> ResultsRowReader.getBool "fully_funded_at_window_end")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "run_id"),
+    (row |> RowReader.getString "kind"),
+    (row |> RowReader.getString "rules_version"),
+    (row |> RowReader.getString "assumption_set"),
+    (row |> RowReader.getDate "candidate"),
+    (row |> RowReader.getString "search"),
+    (row |> RowReader.getDouble "amount_today"),
+    (row |> RowReader.getDate "start_month"),
+    (row |> RowReader.getBool "passed"),
+    (row |> RowReader.getDateOption "bankrupt_month"),
+    (row |> RowReader.getDoubleOption "years_short"),
+    (row |> RowReader.getInt "window_months"),
+    (row |> RowReader.getDoubleOption "funded_ratio_at_window_end"),
+    (row |> RowReader.getBool "fully_funded_at_window_end")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<ReplayResult list, IAppError> =
     let select =

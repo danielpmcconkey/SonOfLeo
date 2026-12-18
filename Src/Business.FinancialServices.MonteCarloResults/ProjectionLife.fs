@@ -5,6 +5,7 @@ open NodaTime
 open App.Utility.IAppError
 open App.Utility.Result
 open App.DataAccessLayer.QueryParameter
+open App.DataAccessLayer.ExecuteReader
 open App.DataAccessLayer.SimulationResults
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
@@ -68,14 +69,14 @@ let private reconstitute raw : Result<ProjectionLife, IAppError> =
               cumulativeInflation = cumulativeInflation }
     }
 
-let private mapRawForDbRead (row: ResultsRowReader) =
-    (row |> ResultsRowReader.getUuid "scope_id"),
-    (row |> ResultsRowReader.getString "future_set"),
-    (row |> ResultsRowReader.getInt "n"),
-    (row |> ResultsRowReader.getDate "first_candidate"),
-    (row |> ResultsRowReader.getDoubleArray "available_today"),
-    (row |> ResultsRowReader.getDoubleArray "countable_today"),
-    (row |> ResultsRowReader.getDoubleArray "cumulative_inflation")
+let private mapRawForDbRead (row: RowReader) =
+    (row |> RowReader.getUuid "scope_id"),
+    (row |> RowReader.getString "future_set"),
+    (row |> RowReader.getInt "n"),
+    (row |> RowReader.getDate "first_candidate"),
+    (row |> RowReader.getDoubleArray "available_today"),
+    (row |> RowReader.getDoubleArray "countable_today"),
+    (row |> RowReader.getDoubleArray "cumulative_inflation")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<ProjectionLife list, IAppError> =
     let select =
