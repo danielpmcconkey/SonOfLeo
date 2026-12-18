@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Src\Business.CrossDomainOrchestration\Business.CrossDomainOrchestration.fsproj" />
     <ProjectReference Include="..\..\Src\Business.FinancialServices.MonteCarlo\Business.FinancialServices.MonteCarlo.fsproj" />
+    <ProjectReference Include="..\..\Src\Ui.InterfaceBridge\Ui.InterfaceBridge.fsproj" />
     <ProjectReference Include="..\Tests.Helpers\Tests.Helpers.fsproj" />
   </ItemGroup>
 

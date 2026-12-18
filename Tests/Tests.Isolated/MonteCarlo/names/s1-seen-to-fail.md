@@ -1,0 +1,299 @@
+# Slice 1 — every assertion seen to fail (constraint 3)
+
+Each perturbation was applied, the Monte Carlo tests rebuilt and run, the failure read, and the
+perturbation reverted (`/tmp`-held script, three rounds so a test with several assertions had each
+one perturbed alone). Failure text is xUnit's, abridged to the lines that show the perturbed value.
+
+- **RulesProjection.fs** `REQ-MC-4.2 a CPI-indexed value grows by exactly the factor F by which the Life's consumer prices grow over the span`
+  - perturbation: `Assert.Equal(1430.768783591580 -> Assert.Equal(1430.769783591580`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1430.7697840000001 (rounded from 1430.7697835915801)`
+  - `Actual:   1430.7687840000001 (rounded from 1430.7687835915813)`
+- **RulesProjection.fs** `REQ-MC-4.2 a Chained value grows by F ÷ (1 + gap)^t over t years at the configured chained-CPI gap`
+  - perturbation: `Assert.Equal(1409.520092014451 -> Assert.Equal(1409.521092014451`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1409.521092 (rounded from 1409.5210920144509)`
+  - `Actual:   1409.520092 (rounded from 1409.5200920144523)`
+- **RulesProjection.fs** `REQ-MC-4.2 REQ-MC-3.22 a Chained value with no configured gap grows by F ÷ 1.002^t`
+  - perturbation: `Assert.Equal(1422.218395221760 -> Assert.Equal(1422.219395221760`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1422.2193950000001 (rounded from 1422.2193952217599)`
+  - `Actual:   1422.2183950000001 (rounded from 1422.2183952217611)`
+- **RulesProjection.fs** `REQ-MC-4.2 a Wage value grows by F × (1 + differential)^t over t years at the rules data's real-wage differential`
+  - perturbation: `Assert.Equal(1563.439680587677 -> Assert.Equal(1563.440680587677`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1563.440681 (rounded from 1563.440680587677)`
+  - `Actual:   1563.4396810000001 (rounded from 1563.4396805876777)`
+- **RulesProjection.fs** `REQ-MC-4.2 REQ-MC-3.22 a Wage value grows at the configured real-wage differential, not the rules data's, when the configuration states one`
+  - perturbation: `Assert.Equal(1474.122508503189 -> Assert.Equal(1474.123508503189`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1474.123509 (rounded from 1474.123508503189)`
+  - `Actual:   1474.122509 (rounded from 1474.1225085031895)`
+- **RulesProjection.fs** `REQ-MC-4.2 a Trend value grows by F × (1 + trend)^t over t years at the configured trend`
+  - perturbation: `Assert.Equal(1632.744868542167 -> Assert.Equal(1632.745868542167`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1632.7458690000001 (rounded from 1632.745868542167)`
+  - `Actual:   1632.7448690000001 (rounded from 1632.744868542168)`
+- **RulesProjection.fs** `REQ-MC-4.2 a Frozen value equals its last law-set value in every later year whatever the Life's inflation`
+  - perturbation: `fun _ -> show (Ok 500.0) -> fun _ -> show (Ok 501.0)`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: ["501", "501", "501", "501", "501", ···]`
+  - `Actual:   ["500", "500", "500", "500", "500", ···]`
+- **RulesProjection.fs** `REQ-MC-4.2 a Scheduled value is the value law sets for each scheduled year whatever the Life's inflation`
+  - perturbation: `2027, "40"; 2028 -> 2027, "41"; 2028`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "10"), Tuple (2027, "41"), Tuple (2028, "20"), Tuple (2029, "30")]`
+  - `Actual:   [Tuple (2026, "10"), Tuple (2027, "40"), Tuple (2028, "20"), Tuple (2029, "30")]`
+- **RulesProjection.fs** `REQ-MC-4.2 two rows with the same last value and rule but different rounding rules (down to $50, nearest $50) project to differently rounded values, each by its own rule`
+  - perturbation: `Assert.Equal(1000.0, d) -> Assert.Equal(1050.0, d)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1050`
+  - `Actual:   1000`
+- **RulesProjection.fs** `REQ-MC-4.3 a value for a year law has set is used as it stands, ungrown and unrounded, even when that year is after the as-of date`
+  - perturbation: `Assert.Equal(1037.37, v) -> Assert.Equal(1037.38, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1037.3800000000001`
+  - `Actual:   1037.3699999999999`
+- **RulesProjection.fs** `REQ-MC-4.3 the value for year Y after the last law-set year L is the year-L value times the rule's index growth over the Y − L years ending January 1 of Y`
+  - perturbation: `Assert.Equal(1196.325132344658, v, 6) -> Assert.Equal(1196.326132344658, v, 6)`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1196.3261319999999 (rounded from 1196.3261323446579)`
+  - `Actual:   1196.3251319999999 (rounded from 1196.325132344657)`
+- **RulesProjection.fs** `REQ-MC-4.3 the year-Y projected value is the same under two Lives that differ only in inflation during year Y`
+  - perturbation: `Assert.Equal(1196.325132344658, rising -> Assert.Equal(1196.326132344658, rising`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1196.3261319999999 (rounded from 1196.3261323446579)`
+  - `Actual:   1196.3251319999999 (rounded from 1196.325132344657)`
+- **RulesProjection.fs** `REQ-MC-4.3 a value projected past L equals the year-L value times the whole span's index growth, rounded once, in a case where rounding each year's value would give a different result`
+  - perturbation: `Assert.Equal(1050.0, v) -> Assert.Equal(1000.0, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1000`
+  - `Actual:   1050`
+- **RulesProjection.fs** `REQ-MC-4.3 a Wage value over a span wholly before the as-of date grows by (1 + as-of rate)^t × (1 + differential)^t`
+  - perturbation: `Assert.Equal(1102.5, a, 6) -> Assert.Equal(1102.6, a, 6)`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1169.6432500000001 (rounded from 1169.6432500000001)`
+  - `Actual:   1169.6422500000001 (rounded from 1169.6422499999999)`
+- **RulesProjection.fs** `REQ-MC-4.3 a span straddling the as-of date grows at the as-of inflation rate before the as-of date and by the Life's consumer prices after it`
+  - perturbation: `Assert.Equal(1286.970750679752 -> Assert.Equal(1286.971750679752`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1286.971751 (rounded from 1286.9717506797519)`
+  - `Actual:   1286.9707510000001 (rounded from 1286.9707506797524)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Chained value over a span wholly before the as-of date grows by (1 + as-of rate)^t ÷ (1 + gap)^t`
+  - perturbation: `Assert.Equal(1091.557139674761 -> Assert.Equal(1091.558139674761`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1091.5581400000001 (rounded from 1091.5581396747609)`
+  - `Actual:   1091.5571399999999 (rounded from 1091.5571396747607)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Chained value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, ÷ (1 + gap)^t over the whole span`
+  - perturbation: `Assert.Equal(1267.857638300172 -> Assert.Equal(1267.858638300172`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1267.8586379999999 (rounded from 1267.8586383001721)`
+  - `Actual:   1267.857638 (rounded from 1267.8576383001732)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Wage value over a span wholly before the as-of date grows by (1 + as-of rate)^t × (1 + differential)^t`
+  - perturbation: `Assert.Equal(1169.64225 -> Assert.Equal(1169.64325`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1169.6432500000001 (rounded from 1169.6432500000001)`
+  - `Actual:   1169.6422500000001 (rounded from 1169.6422499999999)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Wage value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, × (1 + differential)^t over the whole span`
+  - perturbation: `Assert.Equal(1406.307687478033 -> Assert.Equal(1406.308687478033`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1406.308687 (rounded from 1406.3086874780331)`
+  - `Actual:   1406.307687 (rounded from 1406.307687478034)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Trend value over a span wholly before the as-of date grows by (1 + as-of rate)^t × (1 + trend)^t`
+  - perturbation: `Assert.Equal(1203.9575625 -> Assert.Equal(1203.9585625`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1203.958562 (rounded from 1203.9585625)`
+  - `Actual:   1203.9575620000001 (rounded from 1203.9575624999998)`
+- **RulesProjection.fs** `REQ-MC-4.3 a Trend value over a span straddling the as-of date grows by the as-of rate before it and the Life's consumer prices after, × (1 + trend)^t over the whole span`
+  - perturbation: `Assert.Equal(1468.647424541553 -> Assert.Equal(1468.648424541553`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1468.6484250000001 (rounded from 1468.6484245415529)`
+  - `Actual:   1468.6474250000001 (rounded from 1468.6474245415541)`
+- **RulesData.fs** `REQ-MC-4.2 each federal bracket edge, standard and 65+ deduction and gains breakpoint projects from its 2027 value by Chained growth, rounded down to its row's multiple`
+  - perturbation: `"federal.ordinaryBracket.mfj.22", 113150.0 -> "federal.ordinaryBracket.mfj.22", 113200.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("federal.ordinaryBracket.mfj.10", "0"), Tuple ("federal.ordinaryBracket.mfj.12", "27800"), Tuple ("federal.ordinaryBracket.mfj.22", "113200"), Tuple ("federal.ordinaryBracket.mfj.24", "237300"), Tuple ("federal.ordinaryBracket.mfj.32", "45310`
+  - `Actual:   [Tuple ("federal.ordinaryBracket.mfj.10", "0"), Tuple ("federal.ordinaryBracket.mfj.12", "27800"), Tuple ("federal.ordinaryBracket.mfj.22", "113150"), Tuple ("federal.ordinaryBracket.mfj.24", "237300"), Tuple ("federal.ordinaryBracket.mfj.32", "45310`
+- **RulesData.fs** `REQ-MC-4.2 the elective deferral, both catch-ups and the Roth catch-up wage threshold project by CPI growth, rounded down to $500, $500, $500 and $5,000`
+  - perturbation: `"limits.electiveDeferral", 27500.0 -> "limits.electiveDeferral", 28000.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("limits.electiveDeferral", "28000"), Tuple ("limits.catchUp50", "9000"), Tuple ("limits.catchUp60to63", "12500"), Tuple ("limits.rothCatchUpWageThreshold", "165000")]`
+  - `Actual:   [Tuple ("limits.electiveDeferral", "27500"), Tuple ("limits.catchUp50", "9000"), Tuple ("limits.catchUp60to63", "12500"), Tuple ("limits.rothCatchUpWageThreshold", "165000")]`
+- **RulesData.fs** `REQ-MC-4.2 REQ-MC-4.3 the HSA self-only and family limits project by Chained growth over the span ending January 1, not March 31, rounded to the nearest $50`
+  - perturbation: `"limits.hsa.selfOnly", 4900.0 -> "limits.hsa.selfOnly", 5150.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("limits.hsa.selfOnly", "5150"), Tuple ("limits.hsa.family", "9800")]`
+  - `Actual:   [Tuple ("limits.hsa.selfOnly", "4900"), Tuple ("limits.hsa.family", "9800")]`
+- **RulesData.fs** `REQ-MC-4.2 the investment income tax, Social Security taxation and passive-loss thresholds, the capital-loss limit and the HSA catch-up keep their law values in every simulated year whatever the Life's inflation`
+  - perturbation: `"federal.niit.threshold.mfj", 250000.0 -> "federal.niit.threshold.mfj", 250001.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2028, [···])`
+  - `Actual:   Tuple (2028, [···])`
+- **RulesData.fs** `REQ-MC-4.2 the senior deduction is 6,000 per person through 2028 and zero from 2029 whatever the Life's inflation`
+  - perturbation: `(if y <= 2028 then 6000.0 else 0.0) -> (if y <= 2029 then 6000.0 else 0.0)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2029, [···])`
+  - `Actual:   Tuple (2029, [···])`
+- **RulesData.fs** `REQ-MC-4.2 the North Carolina rate is its law-scheduled rate in each year through 2033 and 2.99% in every later year, whatever the Life's inflation`
+  - perturbation: `elif y <= 2032 then 0.0324 ->         elif y <= 2033 then 0.0324`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2033, [···])`
+  - `Actual:   Tuple (2033, [···])`
+- **RulesData.fs** `REQ-MC-4.2 the North Carolina standard deduction keeps its law value in every simulated year whatever the Life's inflation`
+  - perturbation: `"state.nc.standardDeduction.single", 12750.0 -> "state.nc.standardDeduction.single", 12751.0`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2026, [···])`
+  - `Actual:   Tuple (2026, [···])`
+- **RulesData.fs** `REQ-MC-4.2 the ACA applicable-percentage table for every year after 2027 is the 2027 table whatever the Life's inflation`
+  - perturbation: `initial = 0.0866; final = 0.1022 } -> initial = 0.0866; final = 0.1023 }`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: Tuple (2028, "Ok\n  [{ fromRatioToPoverty = None\n     toRatioTo"···)`
+  - `Actual:   Tuple (2028, "Ok\n  [{ fromRatioToPoverty = None\n     toRatioTo"···)`
+- **RulesData.fs** `REQ-MC-4.2 each household size's poverty guideline projects from its own 2026 value by CPI growth, rounded to the nearest $10`
+  - perturbation: `"aca.povertyGuideline.size2", 24400.0 -> "aca.povertyGuideline.size2", 24390.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("aca.povertyGuideline.size1", "17990"), Tuple ("aca.povertyGuideline.size2", "24390"), Tuple ("aca.povertyGuideline.size3", "30800"), Tuple ("aca.povertyGuideline.size4", "37200"), Tuple ("aca.povertyGuideline.size5", "43610"), ···]`
+  - `Actual:   [Tuple ("aca.povertyGuideline.size1", "17990"), Tuple ("aca.povertyGuideline.size2", "24400"), Tuple ("aca.povertyGuideline.size3", "30800"), Tuple ("aca.povertyGuideline.size4", "37200"), Tuple ("aca.povertyGuideline.size5", "43610"), ···]`
+- **RulesData.fs** `REQ-MC-4.2 each Medicare premium, deductible and the Part D cap projects from its 2027 value by F × (1 + medical trend)^t, premiums rounded to $0.10 and the rest to the cent`
+  - perturbation: `"medicare.partB.deductible", 338.56 -> "medicare.partB.deductible", 338.6`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.partB.premium", "242.8"), Tuple ("medicare.partD.basePremium", "47.9"), Tuple ("medicare.partB.deductible", "338.6"), Tuple ("medicare.partA.inpatientDeductible", "2059.21"), Tuple ("medicare.partD.deductible", "811.63"), ···]`
+  - `Actual:   [Tuple ("medicare.partB.premium", "242.8"), Tuple ("medicare.partD.basePremium", "47.92"), Tuple ("medicare.partB.deductible", "338.56"), Tuple ("medicare.partA.inpatientDeductible", "2059.21"), Tuple ("medicare.partD.deductible", "811.63"), ···]`
+- **RulesData.fs** `REQ-MC-4.2 the payable-benefit fraction is 100% through 2033, 83% in 2034, linear between listed years and 65% after 2100, whatever the Life's inflation`
+  - perturbation: `2037, 0.8264; -> 2037, 0.8265;`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, 1), Tuple (2033, 1), Tuple (2034, 0.82999999999999996), Tuple (2035, 0.83399999999999996), Tuple (2037, 0.82650000000000001), ···]`
+  - `Actual:   [Tuple (2026, 1), Tuple (2033, 1), Tuple (2034, 0.82999999999999996), Tuple (2035, 0.83399999999999996), Tuple (2037, 0.82640000000000002), ···]`
+- **RulesData.fs** `REQ-MC-4.2 the average wage index for a year after 2025 is the 2025 value grown by the Life's wage index, to the cent`
+  - perturbation: `2028, 82369.15 // -> 2028, 82369.16 //`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "75839.16"), Tuple (2027, "79036.75"), Tuple (2028, "82369.16"), Tuple (2030, "89461.39")]`
+  - `Actual:   [Tuple (2026, "75839.16"), Tuple (2027, "79036.75"), Tuple (2028, "82369.15"), Tuple (2030, "89461.39")]`
+- **RulesData.fs** `REQ-MC-4.3 a projected MFJ bracket edge is its own 2027 value grown and rounded down to $50, not twice the projected single edge`
+  - perturbation: `Assert.Equal(863100.0, v) -> Assert.Equal(1438500.0, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1438500`
+  - `Actual:   863100`
+- **RulesData.fs** `REQ-MC-4.3 the 2026 and 2027 bend points and wage base are the published values, not the formula's`
+  - perturbation: `2027, "socialSecurity.bendPoint.first", 1340.0 -> 2027, "socialSecurity.bendPoint.first", 1341.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "socialSecurity.bendPoint.first", "1286"), Tuple (2026, "socialSecurity.bendPoint.second", "7749"), Tuple (2027, "socialSecurity.bendPoint.first", "1341"), Tuple (2027, "socialSecurity.bendPoint.second", "8077"), Tuple (2026, "socialSec`
+  - `Actual:   [Tuple (2026, "socialSecurity.bendPoint.first", "1286"), Tuple (2026, "socialSecurity.bendPoint.second", "7749"), Tuple (2027, "socialSecurity.bendPoint.first", "1340"), Tuple (2027, "socialSecurity.bendPoint.second", "8077"), Tuple (2026, "socialSec`
+- **RulesData.fs** `REQ-MC-4.3 the first and second bend points for an eligibility year after 2027 are 180 and 1,085, each × projected AWI two years before ÷ 9,779.44, to the nearest dollar with $0.50 rounding up`
+  - perturbation: `"socialSecurity.bendPoint.second", 9139.0 -> "socialSecurity.bendPoint.second", 9138.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("socialSecurity.bendPoint.first", "1516"), Tuple ("socialSecurity.bendPoint.second", "9138")]`
+  - `Actual:   [Tuple ("socialSecurity.bendPoint.first", "1516"), Tuple ("socialSecurity.bendPoint.second", "9139")]`
+- **RulesData.fs** `REQ-MC-4.3 the wage base for a year after 2027 is 60,600 × projected AWI two years before ÷ AWI(1992), to the nearest $300 with $150 rounding up`
+  - perturbation: `2030, 217500.0 ] -> 2030, 217800.0 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2028, "200400"), Tuple (2029, "208800"), Tuple (2030, "217800")]`
+  - `Actual:   [Tuple (2028, "200400"), Tuple (2029, "208800"), Tuple (2030, "217500")]`
+- **RulesData.fs** `REQ-MC-4.3 the wage base stays at the prior year's base when the formula gives less`
+  - perturbation: `2029, 192300.0 ] -> 2029, 154500.0 ]`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2028, "192300"), Tuple (2029, "154500")]`
+  - `Actual:   [Tuple (2028, "192300"), Tuple (2029, "192300")]`
+- **RulesData.fs** `REQ-MC-4.3 each projected single IRMAA threshold below the top is its 2027 value by CPI growth to the nearest $1,000`
+  - perturbation: `"medicare.irmaa.threshold.single.1", 123000.0 -> "medicare.irmaa.threshold.single.1", 122000.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.irmaa.threshold.single.1", "122000"), Tuple ("medicare.irmaa.threshold.single.2", "154000"), Tuple ("medicare.irmaa.threshold.single.3", "194000"), Tuple ("medicare.irmaa.threshold.single.4", "232000")]`
+  - `Actual:   [Tuple ("medicare.irmaa.threshold.single.1", "123000"), Tuple ("medicare.irmaa.threshold.single.2", "154000"), Tuple ("medicare.irmaa.threshold.single.3", "194000"), Tuple ("medicare.irmaa.threshold.single.4", "232000")]`
+- **RulesData.fs** `REQ-MC-4.3 each MFJ IRMAA threshold below the top is exactly twice the projected single threshold`
+  - perturbation: `"medicare.irmaa.threshold.mfj.2", 308000.0 -> "medicare.irmaa.threshold.mfj.2", 309000.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.irmaa.threshold.mfj.1", "246000"), Tuple ("medicare.irmaa.threshold.mfj.2", "309000"), Tuple ("medicare.irmaa.threshold.mfj.3", "388000"), Tuple ("medicare.irmaa.threshold.mfj.4", "464000")]`
+  - `Actual:   [Tuple ("medicare.irmaa.threshold.mfj.1", "246000"), Tuple ("medicare.irmaa.threshold.mfj.2", "308000"), Tuple ("medicare.irmaa.threshold.mfj.3", "388000"), Tuple ("medicare.irmaa.threshold.mfj.4", "464000")]`
+- **RulesData.fs** `REQ-MC-4.3 the 2027 MFJ IRMAA thresholds are the published values, not twice the single`
+  - perturbation: `"medicare.irmaa.threshold.mfj.3", 354000.0 -> "medicare.irmaa.threshold.mfj.3", 354001.0`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.irmaa.threshold.mfj.1", "224000"), Tuple ("medicare.irmaa.threshold.mfj.2", "282000"), Tuple ("medicare.irmaa.threshold.mfj.3", "354001"), Tuple ("medicare.irmaa.threshold.mfj.4", "424000")]`
+  - `Actual:   [Tuple ("medicare.irmaa.threshold.mfj.1", "224000"), Tuple ("medicare.irmaa.threshold.mfj.2", "282000"), Tuple ("medicare.irmaa.threshold.mfj.3", "354000"), Tuple ("medicare.irmaa.threshold.mfj.4", "424000")]`
+- **RulesData.fs** `REQ-MC-4.3 the single top IRMAA threshold is 500,000 through 2027 and from 2028 is its 2027 value by CPI growth to the nearest $1,000`
+  - perturbation: `2028, 515000.0; -> 2028, 500000.0;`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "500000"), Tuple (2027, "500000"), Tuple (2028, "500000"), Tuple (2030, "547000")]`
+  - `Actual:   [Tuple (2026, "500000"), Tuple (2027, "500000"), Tuple (2028, "515000"), Tuple (2030, "547000")]`
+- **RulesData.fs** `REQ-MC-4.3 the MFJ top IRMAA threshold is 750,000 through 2027 and from 2028 is 750,000 grown by CPI from 2027 to the nearest $1,000, not twice the single top`
+  - perturbation: `2028, 773000.0; -> 2028, 1030000.0;`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple (2026, "750000"), Tuple (2027, "750000"), Tuple (2028, "1030000"), Tuple (2030, "821000")]`
+  - `Actual:   [Tuple (2026, "750000"), Tuple (2027, "750000"), Tuple (2028, "773000"), Tuple (2030, "821000")]`
+- **RulesData.fs** `REQ-MC-4.3 each Part B IRMAA surcharge after 2027 is 0.4, 1.0, 1.6, 2.2 and 2.4 × that year's projected Part B premium`
+  - perturbation: `"medicare.irmaa.partB.surcharge.1", 97.12 -> "medicare.irmaa.partB.surcharge.1", 97.13`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.irmaa.partB.surcharge.1", "97.13"), Tuple ("medicare.irmaa.partB.surcharge.2", "242.8"), Tuple ("medicare.irmaa.partB.surcharge.3", "388.48"), Tuple ("medicare.irmaa.partB.surcharge.4", "534.16"), Tuple ("medicare.irmaa.partB.surcha`
+  - `Actual:   [Tuple ("medicare.irmaa.partB.surcharge.1", "97.12"), Tuple ("medicare.irmaa.partB.surcharge.2", "242.8"), Tuple ("medicare.irmaa.partB.surcharge.3", "388.48"), Tuple ("medicare.irmaa.partB.surcharge.4", "534.16"), Tuple ("medicare.irmaa.partB.surcha`
+- **RulesData.fs** `REQ-MC-4.3 the 2027 IRMAA surcharges are the published amounts, not the multiples of the premium`
+  - perturbation: `"medicare.irmaa.partB.surcharge.1", 83.70 -> "medicare.irmaa.partB.surcharge.1", 83.76`
+  - `Assert.Equal() Failure: Collections differ`
+  - `Expected: [Tuple ("medicare.irmaa.partB.surcharge.1", "83.76"), Tuple ("medicare.irmaa.partB.surcharge.2", "209.4"), Tuple ("medicare.irmaa.partB.surcharge.3", "335"), Tuple ("medicare.irmaa.partB.surcharge.4", "460.6"), Tuple ("medicare.irmaa.partB.surcharge.`
+  - `Actual:   [Tuple ("medicare.irmaa.partB.surcharge.1", "83.7"), Tuple ("medicare.irmaa.partB.surcharge.2", "209.4"), Tuple ("medicare.irmaa.partB.surcharge.3", "335"), Tuple ("medicare.irmaa.partB.surcharge.4", "460.6"), Tuple ("medicare.irmaa.partB.surcharge.5`
+- **RulesData.fs** `REQ-MC-4.3 the cost-of-living adjustment is the Life's inflation over the twelve months to September, rounded to 0.1%`
+  - perturbation: `Assert.Equal(0.043, v) ->         Assert.Equal(0.058, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 0.058000000000000003`
+  - `Actual:   0.042999999999999997`
+- **RulesData.fs** `REQ-MC-4.3 the cost-of-living adjustment is zero when the Life's prices fell over the twelve months to September`
+  - perturbation: `Assert.Equal(0.0, v) -> Assert.Equal(-0.035, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: -0.035000000000000003`
+  - `Actual:   0`
+- **RulesData.fs** `REQ-MC-4.3 the months of the cost-of-living adjustment's twelve months to September that fall before the as-of date grow at the configured as-of inflation rate`
+  - perturbation: `Assert.Equal(0.036, v) -> Assert.Equal(0.06, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 0.059999999999999998`
+  - `Actual:   0.035999999999999997`
+- **RulesData.fs** `REQ-MC-4.3 a row stating its own period is grown over that period, not the span ending January 1 of Y`
+  - perturbation: `Assert.Equal(0.043, v) ->         Assert.Equal(0.059, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 0.058999999999999997`
+  - `Actual:   0.042999999999999997`
+- **RulesData.fs** `REQ-MC-4.3 a row the rules data marks with no derivation is projected from its own last value even where another row's projection would give it`
+  - perturbation: `Assert.Equal(116000.0, va) -> Assert.Equal(115000.0, va)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 115000`
+  - `Actual:   116000`
+- **RulesProjection.fs** `REQ-MC-4.2 two rows with the same last value and rule but different rounding rules (down to $50, nearest $50) project to differently rounded values, each by its own rule`
+  - perturbation: `Assert.Equal(1050.0, n) -> Assert.Equal(1000.0, n)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 1000`
+  - `Actual:   1050`
+- **RulesProjection.fs** `REQ-MC-4.3 the year-Y projected value is the same under two Lives that differ only in inflation during year Y`
+  - perturbation: `Assert.Equal(1196.325132344658, falling -> Assert.Equal(1196.326132344658, falling`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1196.3261319999999 (rounded from 1196.3261323446579)`
+  - `Actual:   1196.3251319999999 (rounded from 1196.325132344657)`
+- **RulesProjection.fs** `REQ-MC-4.3 a span wholly before the as-of date grows at the configured as-of inflation rate, whatever the Life's inflation`
+  - perturbation: `Assert.Equal(1102.5, b, 6) -> Assert.Equal(1102.6, b, 6)`
+  - `Assert.Equal() Failure: Values are not within 6 decimal places`
+  - `Expected: 1102.5999999999999 (rounded from 1102.5999999999999)`
+  - `Actual:   1102.5 (rounded from 1102.5)`
+- **RulesData.fs** `REQ-MC-4.3 the 2026 and 2027 bend points and wage base are the published values, not the formula's`
+  - perturbation: `Assert.Equal(999.0, b) -> Assert.Equal(216.0, b)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 216`
+  - `Actual:   999`
+- **RulesData.fs** `REQ-MC-4.3 the 2027 MFJ IRMAA thresholds are the published values, not twice the single`
+  - perturbation: `Assert.Equal(150000.0, v) -> Assert.Equal(200000.0, v)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 200000`
+  - `Actual:   150000`
+- **RulesData.fs** `REQ-MC-4.3 a row the rules data marks with no derivation is projected from its own last value even where another row's projection would give it`
+  - perturbation: `Assert.Equal(231000.0, vb) -> Assert.Equal(232000.0, vb)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 232000`
+  - `Actual:   231000`
+- **RulesData.fs** `REQ-MC-4.3 the 2026 and 2027 bend points and wage base are the published values, not the formula's`
+  - perturbation: `Assert.Equal(100500.0, w) -> Assert.Equal(100000.0, w)`
+  - `Assert.Equal() Failure: Values differ`
+  - `Expected: 100000`
+  - `Actual:   100500`
+
+## Failing against the Src without perturbation (see s1-failures.md)
+
+- **RulesData.fs** `REQ-MC-4.2 each Medicare premium, deductible and the Part D cap projects from its 2027 value by F × (1 + medical trend)^t, premiums rounded to $0.10 and the rest to the cent`
+  - `Assert.Equal() Failure: Collections differ` — Expected `("medicare.partD.basePremium", "47.9")`, Actual `("medicare.partD.basePremium", "47.92")`
+- **RulesData.fs** `REQ-MC-4.3 each Part D IRMAA surcharge after 2027 is 9.5, 24.5, 39.5, 54.5 and 59.5 ÷ 25.5 × that year's projected Part D base premium`
+  - `Assert.Equal() Failure: Collections differ` — Expected 17.85 / 46.02 / 74.2 / 102.37 / 111.77, Actual 17.85 / 46.04 / 74.23 / 102.42 / 111.81
+
