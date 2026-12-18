@@ -11,7 +11,7 @@ let ``REQ-MC-9.11 a Roth IRA withdrawal within contribution basis before 59½ ad
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.11 a Roth IRA withdrawal within contribution basis from 59½ adds nothing to ordinary income`` () =
+let ``REQ-MC-9.11 a Roth IRA withdrawal within contribution basis from 59½ adds nothing to ordinary income and carries no additional tax`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -48,6 +48,10 @@ let ``REQ-MC-9.11 rolled Roth employer plan basis is withdrawn from the Roth IRA
 
 [<Fact>]
 let ``REQ-MC-9.11 without the rollover, a Roth employer plan withdrawal before 59½ is basis and earnings in the proportion of the plan's basis to its balance, the earnings part ordinary income`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.11 without the rollover, from 59½, the earnings part of a Roth employer plan withdrawal is ordinary income with no additional tax`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

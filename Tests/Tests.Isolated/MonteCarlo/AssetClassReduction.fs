@@ -3,11 +3,11 @@ module Tests.Isolated.MonteCarlo.AssetClassReduction
 open Xunit
 
 [<Fact>]
-let ``REQ-MC-10.4 below the Equity Peak, a month's outflows reduce the household's cash bucket first`` () =
+let ``REQ-MC-10.4 below the Equity Peak, while the cash bucket holds enough, a month's outflows reduce cash alone, leaving bonds and stocks unchanged`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.4 below the Equity Peak, with the cash bucket empty, outflows reduce bonds`` () =
+let ``REQ-MC-10.4 below the Equity Peak, with the cash bucket empty, outflows reduce bonds and leave stocks unchanged`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -27,7 +27,7 @@ let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends b
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, an equal value of cash is exchanged for stocks inside a tax-deferred account, leaving the household's stocks unchanged`` () =
+let ``REQ-MC-10.4 when the brokerage sells stocks while the bucket rule spends cash, no exchange is made inside a tax-deferred account`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
