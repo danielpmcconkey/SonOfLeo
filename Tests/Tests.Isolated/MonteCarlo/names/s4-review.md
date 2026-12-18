@@ -96,3 +96,40 @@ belongs once in the core, not as a private copy per file.
 Layering, domain ownership, compile order and visibility: no findings. The code is pure core with no
 I/O and no SonOfLeo reads or writes. Household facts: none found. Every figure is invented, and the
 one birth year (1971) is a rule-of-55 fixture.
+
+## Disposition (fixer, 2026-12-18, per the build lead's slice 4 rulings)
+
+- **s4-failures (net capital loss and NII) — fixed in Src.** `NetInvestmentIncomeTax.netInvestmentIncome`
+  no longer floors the gains or rental terms; it floors the total at zero. `TaxForYear.compute` passes
+  the net gains less the loss deducted under the 3,000 limit. The committed test now passes. Logged in
+  `spec-edits.md` (S4-1), with "as law defines it" added to REQ-MC-7.7.
+- **CR-1 — fixed.** New test `REQ-MC-7.7 federal tax with qualified dividends and long-term gains never
+  exceeds the ordinary bracket tax on the whole of taxable income` (the reviewer's case, 11,504); seen
+  to fail with the cap removed.
+- **CR-2 — fixed.** The allowed rental loss now nets into NII (`passive.incomeCounted` unfloored). The
+  test at `Taxes.fs:402` was renamed as ruled (`s4-step9-concerns.md`) and checks a wholly allowed and a
+  partly allowed loss. Logged in `spec-edits.md` (S4-2).
+- **CR-3 — fixed.** `CapitalLoss.carryforwardAfterIncomeLimit` uses up the carryforward only by the
+  lesser of the deduction and adjusted taxable income (taxable income before the floor plus the
+  deduction, never below zero), 26 USC 1212(b)(2). New test with two cases (800 used, none used).
+  Logged in `spec-edits.md` (S4-3).
+- **CR-4 — fixed.** `TaxYearIncome` has a `rothConversions` field counted as ordinary income; the
+  conversion test uses it, so it is distinct from the withdrawal test. The NIIT test whose name
+  covers conversions also checks a conversion. The five-year test now checks the 59½ gate
+  (`earlyDistributionApplies` at 59y5m true, 59y6m false).
+- **CR-5 — fixed in Src; the placeholder is carried.** `FederalTax.attainsAgeByYearEnd` applies the
+  rules data's "attaining an age is the day before the birthday" (REQ-MC-6.5's exception), so a Person
+  born on 1 January is 65 by the end of the previous year; a new test covers it. The age-for-a-year
+  helper the ruling names is slice 3's `Ages` (`Ages.yearTurning`), which is not on this branch and is
+  being fixed concurrently; it is left to slice 3 / the merger to use the same convention there.
+  The standard-deduction placeholder is carried to slice 8 (`s4-carried.md`).
+- **AR-1 — fixed (documented).** `yearRules`' doc says it prepares on every call and that a Life calls
+  `prepare` once per Run and then `rulesFor`.
+- **AR-2 — fixed.** The type contracts in `TaxYear.fs` and `TaxForYear.fs` are `///`; the `allOk`
+  rationale is `(* *)`.
+- **AR-3 — not fixed (as the review says).** Hoist `allOk` into the core on its second use.
+- **Slice-1 bug (RulesProjection) — fixed.** `RulesProjection.projectYear` no longer fails for a row
+  not yet in force (no value before its first set year and not derived from the wage index, e.g.
+  `state.nc.constitutionalCeiling` in 2026): its entry is NaN, and `valueOf` for it still fails.
+  New test `REQ-MC-4.3 projecting every row of the rules data for the as-of year 2026 succeeds …`.
+- **The 8 step-9 placeholders — carried** (7 to slice 8, 1 to slice 7), listed in `s4-carried.md`.

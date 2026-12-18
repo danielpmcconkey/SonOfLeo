@@ -612,3 +612,174 @@ as Expected. Failure text is xUnit's, abridged to the lines that show the values
     - `Assert.Equal() Failure: Values are not within 6 decimal places`
     - `Expected: 22176 (rounded from 22176)`
     - `Actual:   22175 (rounded from 22175)`
+
+## Fixer (2026-12-18): tests changed or added for the slice 4 rulings
+
+Each perturbation was applied, the test run alone, and the Src restored.
+
+- **Taxes.fs** `REQ-MC-7.7 a Roth conversion adds its amount to ordinary income, so federal tax rises by the bracket tax on that amount stacked on the other ordinary income`
+  - perturbation: Src: drop `+ income.rothConversions` from ordinary income in `TaxForYear.compute`
+    - `Assert.Equal() Failure: Values are not within 6 decimal places`
+    - `Expected: 80000`
+    - `Actual:   0`
+- **Taxes.fs** `REQ-MC-7.7 tax-deferred withdrawals and conversions raise MAGI for the net investment income tax but are never net investment income`
+  - perturbation: Src: drop `+ income.rothConversions` from ordinary income (the new conversion case)
+    - `Expected: 1900`
+    - `Actual:   0`
+- **Taxes.fs** `REQ-MC-7.7 the deductible part of a rental loss reduces net investment income by that part`
+  - perturbation: Src: floor the rental term at zero in `netInvestmentIncome` (the old reading)
+    - `Expected: 2000`
+    - `Actual:   10000`
+- **Taxes.fs** `REQ-MC-7.7 a net capital loss reduces net investment income by exactly the part of it allowed under the 3,000 limit`
+  - perturbation: Src: pass the net gains without `- capital.lossDeducted` (the old code)
+    - `Expected: 48000`
+    - `Actual:   50000`
+- **Taxes.fs** `REQ-MC-7.7 REQ-MC-6.5 a conversion withdrawn before 59 and a half within five taxable years of the conversion year adds 10 percent of the conversion's taxable amount to federal tax and nothing to that year's ordinary income`
+  - perturbation: Src: `earlyDistributionApplies` with `<=` (59½ itself counted early)
+    - `Assert.Equal() Failure: Values differ`
+    - `Expected: False`
+    - `Actual:   True`
+- **Taxes.fs** `REQ-MC-7.7 federal tax with qualified dividends and long-term gains never exceeds the ordinary bracket tax on the whole of taxable income`
+  - perturbation: Src: `incomeTax` returns `stacked` without the 1(h)(1) cap
+    - `Expected: 11504`
+    - `Actual:   11534`
+- **Taxes.fs** `REQ-MC-7.7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on`
+  - perturbation: Src: carry out `capital.carryforwardOut` (the full 3,000 always used up)
+    - `Expected: 9200`
+    - `Actual:   7000`
+- **Taxes.fs** `REQ-MC-7.7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it`
+  - perturbation: Src: `attainsAgeByYearEnd` attains the age on the birthday itself (no `PlusDays(-1)`)
+    - `Assert.Equal() Failure: Values differ`
+    - `Expected: True`
+    - `Actual:   False`
+- **RulesProjection.fs** `REQ-MC-4.3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026`
+  - perturbation: Src: remove the not-in-force branch of `projectYear` (the old code)
+    - `Rules row state.nc.constitutionalCeiling has no value for 2026; its first year is 2027.`
+
+### Each new assertion perturbed alone within its test (five rounds; round k perturbs the k-th new assertion of every changed or added test)
+
+Every round failed exactly the perturbed tests, each showing the perturbed value as Expected:
+
+```
+## round 1: 7 perturbations
+PERTURB eq 2000.0 whole.adjustedGrossIncome -> eq 2001.0 whole.adjustedGrossIncome
+PERTURB eq 100000.0 converted.netInvestmentIncome -> eq 100001.0 converted.netInvestmentIncome
+PERTURB eqBool true -> eqBool false
+PERTURB eq 100000.0 result.taxableIncome -> eq 100001.0 result.taxableIncome
+PERTURB eq 30000.0 partly.adjustedGrossIncome -> eq 30001.0 partly.adjustedGrossIncome
+PERTURB eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2025) -> eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2025)
+PERTURB Assert.Equal(2026, year.year) -> Assert.Equal(2027, year.year)
+FAILED 7 federal tax with qualified dividends and long-term gains never exceeds the ordinary bracket tax on the whole of taxable income
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 100001 (rounded from 100001)
+    Actual:   100000 (rounded from 100000)
+FAILED 3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026
+    Assert.Equal() Failure: Values differ
+    Expected: 2027
+    Actual:   2026
+FAILED 7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it
+    Assert.Equal() Failure: Values differ
+    Expected: False
+    Actual:   True
+FAILED 7 the deductible part of a rental loss reduces net investment income by that part
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 2001 (rounded from 2001)
+    Actual:   2000 (rounded from 2000)
+FAILED 7 tax-deferred withdrawals and conversions raise MAGI for the net investment income tax but are never net investment income
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 100001 (rounded from 100001)
+    Actual:   100000 (rounded from 100000)
+FAILED 7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 30001 (rounded from 30001)
+    Actual:   30000 (rounded from 30000)
+FAILED 7 REQ-MC-6.5 a conversion withdrawn before 59 and a half within five taxable years of the conversion year adds 10 percent of the conversion's taxable amount to federal tax and nothing to that year's ordinary income
+    Assert.Equal() Failure: Values differ
+    Expected: False
+    Actual:   True
+## round 2: 7 perturbations
+PERTURB eq 2000.0 whole.netInvestmentIncome -> eq 2001.0 whole.netInvestmentIncome
+PERTURB eq 1900.0 converted.netInvestmentIncomeTax -> eq 1901.0 converted.netInvestmentIncomeTax
+PERTURB // Interest 60,000; 20,000 of a conversion -> // Interest 60,000; 20,000 of a conversion
+PERTURB eq 11504.0 result.federalIncomeTax -> eq 11505.0 result.federalIncomeTax
+PERTURB eq 9200.0 partly -> eq 9201.0 partly
+PERTURB eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2024) -> eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2024)
+PERTURB Assert.Equal((RulesData.rows rules).Length, year.values.Length) -> Assert.Equal((RulesData.rows rules).Length + 1, year.values.Length)
+FAILED 7 federal tax with qualified dividends and long-term gains never exceeds the ordinary bracket tax on the whole of taxable income
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 11505 (rounded from 11505)
+    Actual:   11504 (rounded from 11504)
+FAILED 7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it
+    Assert.Equal() Failure: Values differ
+    Expected: True
+    Actual:   False
+FAILED 7 the deductible part of a rental loss reduces net investment income by that part
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 2001 (rounded from 2001)
+    Actual:   2000 (rounded from 2000)
+FAILED 7 tax-deferred withdrawals and conversions raise MAGI for the net investment income tax but are never net investment income
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 1901 (rounded from 1901)
+    Actual:   1900 (rounded from 1900)
+FAILED 7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 9201 (rounded from 9201)
+    Actual:   9200 (rounded from 9200)
+FAILED 7 REQ-MC-6.5 a conversion withdrawn before 59 and a half within five taxable years of the conversion year adds 10 percent of the conversion's taxable amount to federal tax and nothing to that year's ordinary income
+    Assert.Equal() Failure: Values differ
+    Expected: True
+    Actual:   False
+FAILED 3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026
+    Assert.Equal() Failure: Values differ
+    Expected: 132
+    Actual:   131
+## round 3: 4 perturbations
+PERTURB eq 105000.0 part.adjustedGrossIncome -> eq 105001.0 part.adjustedGrossIncome
+PERTURB eq 17000.0 none.adjustedGrossIncome -> eq 17001.0 none.adjustedGrossIncome
+PERTURB eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2025) -> eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2025)
+PERTURB Assert.True(Double.IsNaN year.values[ceilingAt] -> Assert.True(not (Double.IsNaN year.values[ceilingAt])
+FAILED 3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026
+    state.nc.constitutionalCeiling has NaN in 2026
+FAILED 7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it
+    Assert.Equal() Failure: Values differ
+    Expected: True
+    Actual:   False
+FAILED 7 the deductible part of a rental loss reduces net investment income by that part
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 105001 (rounded from 105001)
+    Actual:   105000 (rounded from 105000)
+FAILED 7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 17001 (rounded from 17001)
+    Actual:   17000 (rounded from 17000)
+## round 4: 4 perturbations
+PERTURB eq 35000.0 part.netInvestmentIncome -> eq 35001.0 part.netInvestmentIncome
+PERTURB eq 10000.0 none.carriedOut -> eq 10001.0 none.carriedOut
+PERTURB eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2026) -> eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2026)
+PERTURB Assert.Empty withoutValue -> Assert.NotEmpty withoutValue
+FAILED 3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026
+    Assert.NotEmpty() Failure: Collection was empty
+FAILED 7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it
+    Assert.Equal() Failure: Values differ
+    Expected: False
+    Actual:   True
+FAILED 7 the deductible part of a rental loss reduces net investment income by that part
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 35001 (rounded from 35001)
+    Actual:   35000 (rounded from 35000)
+FAILED 7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on
+    Assert.Equal() Failure: Values are not within 6 decimal places
+    Expected: 10001 (rounded from 10001)
+    Actual:   10000 (rounded from 10000)
+## round 5: 2 perturbations
+PERTURB eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 12, 31)) 65 2026) -> eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 12, 31)) 65 2026)
+PERTURB Assert.Equal(0.035, in2027 -> Assert.Equal(0.036, in2027
+FAILED 7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it
+    Assert.Equal() Failure: Values differ
+    Expected: False
+    Actual:   True
+FAILED 3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026
+    Assert.Equal() Failure: Values are not within 9 decimal places
+    Expected: 0.035999999999999997 (rounded from 0.035999999999999997)
+    Actual:   0.035000000000000003 (rounded from 0.035000000000000003)
+```

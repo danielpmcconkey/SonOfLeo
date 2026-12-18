@@ -2,7 +2,7 @@ module Business.FinancialServices.MonteCarlo.TaxYear
 
 open Business.FinancialServices.MonteCarlo.Units
 
-// The rate that applies to income from `start` up to the next bracket's start.
+/// The rate that applies to income from `start` up to the next bracket's start.
 type Bracket = { start: float<usd>; rate: float }
 
 type StateYearRules =
@@ -11,7 +11,7 @@ type StateYearRules =
       standardDeduction: float<usd>
       socialSecurityDeductedInFull: bool }
 
-// One year's tax parameters, filing jointly, as the rules data projects them for that year.
+/// One year's tax parameters, filing jointly, as the rules data projects them for that year.
 type TaxYearRules =
     { year: int
       ordinaryBrackets: Bracket[]
@@ -40,11 +40,13 @@ type TaxYearRules =
       depreciationRecoveryYears: float
       stateRules: StateYearRules }
 
-// The year's income, nominal. Gains are net realised gains of each term, negative for a net loss. The two
-// additional-tax bases are parts of income already counted above, never more income.
+/// The year's income, nominal. Gains are net realised gains of each term, negative for a net loss. The two
+/// additional-tax bases are parts of income already counted above, never more income. A Roth conversion is ordinary
+/// income, recorded apart from withdrawals.
 type TaxYearIncome =
     { wages: float<usd>
       taxDeferredDistributions: float<usd>
+      rothConversions: float<usd>
       rothEarningsWithdrawn: float<usd>
       hsaNonQualifiedWithdrawals: float<usd>
       interest: float<usd>
@@ -60,7 +62,7 @@ type TaxYearIncome =
       hsaNonQualifiedBase: float<usd>
       personsAge65ByYearEnd: int }
 
-// Both are amounts of loss, not below zero.
+/// Both are amounts of loss, not below zero.
 type CarriedTaxState =
     { capitalLossCarryforward: float<usd>
       suspendedPassiveLoss: float<usd> }
@@ -88,6 +90,7 @@ type TaxYearResult =
 let noIncome: TaxYearIncome =
     { wages = 0.0<usd>
       taxDeferredDistributions = 0.0<usd>
+      rothConversions = 0.0<usd>
       rothEarningsWithdrawn = 0.0<usd>
       hsaNonQualifiedWithdrawals = 0.0<usd>
       interest = 0.0<usd>

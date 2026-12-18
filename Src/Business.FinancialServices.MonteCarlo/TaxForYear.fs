@@ -33,7 +33,7 @@ module TaxRowIds =
     let passiveLossPhaseOutStart = "rental.passiveLoss.phaseOutStart"
     let depreciationRecoveryYears = "rental.depreciation.recoveryYears"
 
-// The core's errors are not IAppError until the boundary, so Result.convertListOfResultsToResultsList does not apply.
+(* The core's errors are not IAppError until the boundary, so Result.convertListOfResultsToResultsList does not apply. *)
 let private allOk (results: Result<'T, MonteCarloError> list) : Result<'T list, MonteCarloError> =
     List.foldBack
         (fun r acc ->
@@ -44,7 +44,7 @@ let private allOk (results: Result<'T, MonteCarloError> list) : Result<'T list, 
         results
         (Ok [])
 
-// Each tax row's position in a RulesYear's values, resolved once per Run.
+/// Each tax row's position in a RulesYear's values, resolved once per Run.
 type TaxRuleIndex =
     private
         { brackets: (float * int)[]
@@ -211,7 +211,9 @@ let private rowIndices (index: TaxRuleIndex) : int list =
       index.stateRate
       index.stateStandardDeduction ]
 
-/// The year's tax parameters for the state, projecting only the tax rows for the year on the given index path.
+/// The year's tax parameters for the state, projecting only the tax rows for the year on the given index path. It
+/// prepares the index on every call, so it is for a single year's look-up; a Life calls `prepare` once per Run and
+/// then `rulesFor` on each projected year.
 let yearRules
     (settings: RulesProjection.ProjectionSettings)
     (path: RulesProjection.IndexPath)
@@ -238,6 +240,7 @@ let compute (rules: TaxYearRules) (carried: CarriedTaxState) (income: TaxYearInc
     let ordinaryOtherThanRental =
         income.wages
         + income.taxDeferredDistributions
+        + income.rothConversions
         + income.rothEarningsWithdrawn
         + income.hsaNonQualifiedWithdrawals
         + income.interest
@@ -253,14 +256,15 @@ let compute (rules: TaxYearRules) (carried: CarriedTaxState) (income: TaxYearInc
         SocialSecurityTaxation.taxable rules incomeOtherThanSocialSecurity income.socialSecurityBenefits
     let adjustedGrossIncome = incomeOtherThanSocialSecurity + taxableSocialSecurity
     let deductions = FederalTax.deductions rules income.personsAge65ByYearEnd adjustedGrossIncome
-    let taxableIncome = max 0.0<usd> (adjustedGrossIncome - deductions)
+    let taxableIncomeBeforeFloor = adjustedGrossIncome - deductions
+    let taxableIncome = max 0.0<usd> taxableIncomeBeforeFloor
     let preferentialTaxed = preferential |> max 0.0<usd> |> min taxableIncome
     let federalIncomeTax = FederalTax.incomeTax rules taxableIncome preferential
     let netInvestmentIncome =
         NetInvestmentIncomeTax.netInvestmentIncome
             income.interest
             income.qualifiedDividends
-            (capital.shortTermGainAsOrdinary + capital.netCapitalGain)
+            (capital.shortTermGainAsOrdinary + capital.netCapitalGain - capital.lossDeducted)
             passive.incomeCounted
     let netInvestmentIncomeTax =
         NetInvestmentIncomeTax.tax rules.niitRate rules.niitThreshold adjustedGrossIncome netInvestmentIncome
@@ -284,5 +288,5 @@ let compute (rules: TaxYearRules) (carried: CarriedTaxState) (income: TaxYearInc
       stateTax = stateTax
       totalTax = federalIncomeTax + netInvestmentIncomeTax + additionalTax + stateTax
       carriedOut =
-        { capitalLossCarryforward = capital.carryforwardOut
+        { capitalLossCarryforward = CapitalLoss.carryforwardAfterIncomeLimit capital taxableIncomeBeforeFloor
           suspendedPassiveLoss = passive.suspendedOut } }

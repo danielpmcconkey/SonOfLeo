@@ -27,3 +27,10 @@ let net (limit: float<usd>) (carryforwardIn: float<usd>) (shortTermGains: float<
           netCapitalGain = max 0.0<usd> (min longTerm total)
           lossDeducted = 0.0<usd>
           carryforwardOut = 0.0<usd> }
+
+/// The carryforward after the year's deduction is used up only as far as adjusted taxable income (taxable income before
+/// the floor at zero, plus the deduction, never below zero) absorbs it (26 USC 1212(b)(2)); the rest of the deduction
+/// carries on with the loss.
+let carryforwardAfterIncomeLimit (netting: CapitalNetting) (taxableIncomeBeforeFloor: float<usd>) : float<usd> =
+    let adjustedTaxableIncome = max 0.0<usd> (taxableIncomeBeforeFloor + netting.lossDeducted)
+    netting.carryforwardOut + max 0.0<usd> (netting.lossDeducted - adjustedTaxableIncome)

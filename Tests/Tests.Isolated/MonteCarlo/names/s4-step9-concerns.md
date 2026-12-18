@@ -64,3 +64,14 @@ judge:
   (REQ-MC-6.5's age on the month's first day is the caller's).
 
 No committed name was found aimed wrong against the spec.
+
+## Rulings applied by the fixer (2026-12-18)
+
+- **Rename (build lead's ruling on review CR-2).** `REQ-MC-7.7 a rental loss leaves net investment
+  income unchanged` became `REQ-MC-7.7 the deductible part of a rental loss reduces net investment
+  income by that part`. Law nets an allowed rental loss into net investment income (Treas. Reg.
+  1.1411-4(f)); the old name fixed the design's "when positive" reading. Logged in
+  `Architecture/MonteCarlo/spec-edits.md` (S4-2).
+- **The Roth conversion seam (CR-4).** The year's income record now carries conversions in their own
+  field, so the conversion name is tested apart from the withdrawal name.
+- **The eight step-9 placeholders** are carried (`s4-carried.md`), not written here.

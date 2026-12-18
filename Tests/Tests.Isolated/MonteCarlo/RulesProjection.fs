@@ -1,5 +1,6 @@
 module Tests.Isolated.MonteCarlo.RulesProjection
 
+open System
 open Xunit
 open App.Utility.Result
 open Business.FinancialServices.MonteCarlo
@@ -364,5 +365,38 @@ let ``REQ-MC-4.3 a Trend value over a span straddling the as-of date grows by th
         let! v = r |> valueOf configured rules asOfJuly2028 2030
         // 1000 × 1.05^1.5 × 1.01^18 × 1.045^3 = 1468.64742454155...
         Assert.Equal(1468.647424541553, v, 6)
+    }
+    |> check
+
+// =============================================================================
+// Projecting the embedded rules data for the as-of year
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-4.3 projecting every row of the rules data for the as-of year 2026 succeeds, a row that first applies in a later year having no value in 2026`` () =
+    // state.nc.constitutionalCeiling is set only from 2027 (its first year) and is not derived from
+    // the wage index, so in 2026 it is not yet in force; every other row has a value in 2026.
+    let rules =
+        match Ui.InterfaceBridge.BoundaryConverters.MonteCarloDataConverters.embeddedRulesData () with
+        | Ok r -> r
+        | Error e -> failwith (e.ToMessage())
+    let ceiling = "state.nc.constitutionalCeiling"
+    result {
+        let! settings = Projection.settings rules None None None
+        let path = IndexPath.create (Month.january 2026) 0.03 (Array.create 1200 0.002)
+        let! year = Projection.projectYear settings rules path 2026
+        let! ceilingAt = rules |> RulesData.indexOf ceiling
+        Assert.Equal(2026, year.year)
+        Assert.Equal((RulesData.rows rules).Length, year.values.Length)
+        Assert.True(Double.IsNaN year.values[ceilingAt], $"{ceiling} has {year.values[ceilingAt]} in 2026")
+        let withoutValue =
+            year.values
+            |> Array.mapi (fun i v -> i, v)
+            |> Array.filter (fun (i, v) -> i <> ceilingAt && not (Double.IsFinite v))
+            |> Array.map (fun (i, _) -> RulesRow.id (RulesData.rows rules).[i])
+        Assert.Empty withoutValue
+        // The ceiling's own first year still projects.
+        let! in2027 = Projection.projectYear settings rules path 2027
+        Assert.Equal(0.035, in2027.values[ceilingAt], 9)
     }
     |> check

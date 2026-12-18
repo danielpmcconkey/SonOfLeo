@@ -95,7 +95,7 @@ let ``REQ-MC-7.7 federal tax on an income where the joint and single schedules d
     let result = compute 2026 { noIncome with taxDeferredDistributions = 150000.0<usd> }
     eq 15340.0 result.federalIncomeTax
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 8: the year's income is summed from its months where December settles the year's tax")>]
 let ``REQ-MC-7.7 the income of every month in a calendar year is taxed together on the year's total, not month by month`` () =
     Assert.Fail notYetReachable
 
@@ -117,9 +117,8 @@ let ``REQ-MC-7.7 a tax-deferred withdrawal adds its amount to ordinary income, s
 
 [<Fact>]
 let ``REQ-MC-7.7 a Roth conversion adds its amount to ordinary income, so federal tax rises by the bracket tax on that amount stacked on the other ordinary income`` () =
-    // The year's income record carries a conversion as a distribution from the tax-deferred account.
     let without = compute 2026 { noIncome with interest = 60000.0<usd> }
-    let withIt = compute 2026 { noIncome with interest = 60000.0<usd>; taxDeferredDistributions = 80000.0<usd> }
+    let withIt = compute 2026 { noIncome with interest = 60000.0<usd>; rothConversions = 80000.0<usd> }
     eq 80000.0 (withIt.adjustedGrossIncome - without.adjustedGrossIncome)
     eq 2840.0 without.federalIncomeTax
     eq 10300.0 (withIt.federalIncomeTax - without.federalIncomeTax)
@@ -208,7 +207,7 @@ let ``REQ-MC-7.7 with provisional income above 44,000 taxable Social Security is
 // Deductions
 // =============================================================================
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 8: the count of spouses 65 or older by year end is made where the year's tax is settled")>]
 let ``REQ-MC-7.7 REQ-MC-6.5 the standard deduction grows by the additional 65-or-older amount for each spouse 65 or older by year end`` () =
     Assert.Fail notYetReachable
 
@@ -226,6 +225,17 @@ let ``REQ-MC-7.7 REQ-MC-6.5 the senior deduction is 6,000 per spouse 65 or older
     // At 250,000: 6,000 − 6% × 100,000 = 0 each: 32,200 + 3,300 = 35,500.
     let at250k = compute 2026 { noIncome with taxDeferredDistributions = 250000.0<usd>; personsAge65ByYearEnd = 2 }
     eq 35500.0 at250k.deductions
+
+[<Fact>]
+let ``REQ-MC-7.7 REQ-MC-6.5 a spouse born on 1 January is 65 by the end of the year before the 65th birthday, as the rules data's day before the birthday gives it`` () =
+    // Invented birthdates. Born 1 January 1961: attains 65 on 31 December 2025.
+    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2025)
+    eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 1)) 65 2024)
+    // Born 2 January 1961: attains 65 on 1 January 2026, so not by the end of 2025.
+    eqBool false (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2025)
+    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 1, 2)) 65 2026)
+    // Born 31 December 1961: attains 65 on 30 December 2026.
+    eqBool true (FederalTax.attainsAgeByYearEnd (NodaTime.LocalDate(1961, 12, 31)) 65 2026)
 
 [<Fact>]
 let ``REQ-MC-7.7 the senior deduction is zero in every year from 2029`` () =
@@ -282,6 +292,15 @@ let ``REQ-MC-7.7 with taxable income above the 20 percent breakpoint, the part o
     eq 727800.0 result.taxableIncome
     eq 102880.0 result.federalIncomeTax
 
+[<Fact>]
+let ``REQ-MC-7.7 federal tax with qualified dividends and long-term gains never exceeds the ordinary bracket tax on the whole of taxable income`` () =
+    // Interest 131,200, long-term gains 1,000: taxable 132,200 − 32,200 = 100,000, ordinary part 99,000.
+    // Stacked: 2,480 + 12% × 74,200 = 8,904 → 11,384 on the ordinary part, plus 15% × 1,000 = 150 (above
+    // 98,900) → 11,534. Ordinary brackets on the whole 100,000: 2,480 + 12% × 75,200 = 9,024 → 11,504.
+    let result = compute 2026 { noIncome with interest = 131200.0<usd>; longTermGains = 1000.0<usd> }
+    eq 100000.0 result.taxableIncome
+    eq 11504.0 result.federalIncomeTax
+
 // =============================================================================
 // Capital losses (limit 3,000)
 // =============================================================================
@@ -322,6 +341,20 @@ let ``REQ-MC-7.7 a capital loss carryforward offsets the next year's capital gai
     let middle = next 5000.0<usd>
     eq 58000.0 middle.adjustedGrossIncome
     eq 0.0 middle.carriedOut.capitalLossCarryforward
+
+[<Fact>]
+let ``REQ-MC-7.7 the 3,000 offset against ordinary income uses up carryforward only as far as taxable income before the offset absorbs it, and the rest carries on`` () =
+    // Interest 33,000, long-term −10,000: 3,000 offsets income, AGI 30,000; taxable before the floor
+    // 30,000 − 32,200 = −2,200, so taxable income before the offset is −2,200 + 3,000 = 800. Only 800 of the
+    // 3,000 is used up: 10,000 − 800 = 9,200 carries.
+    let partly = compute 2026 { noIncome with interest = 33000.0<usd>; longTermGains = -10000.0<usd> }
+    eq 30000.0 partly.adjustedGrossIncome
+    eq 9200.0 partly.carriedOut.capitalLossCarryforward
+    // Interest 20,000, long-term −10,000: AGI 17,000; −15,200 + 3,000 is below zero, so none is used up:
+    // the whole 10,000 carries.
+    let none = compute 2026 { noIncome with interest = 20000.0<usd>; longTermGains = -10000.0<usd> }
+    eq 17000.0 none.adjustedGrossIncome
+    eq 10000.0 none.carriedOut.capitalLossCarryforward
 
 [<Fact>]
 let ``REQ-MC-7.7 a short-term loss offsets long-term gains before the long-term rates apply`` () =
@@ -400,11 +433,17 @@ let ``REQ-MC-7.7 a positive rental net result adds its amount to net investment 
     eq 30000.0 result.netInvestmentIncome
 
 [<Fact>]
-let ``REQ-MC-7.7 a rental loss leaves net investment income unchanged`` () =
-    // Interest 10,000; a rental loss of 8,000, deducted in full at MAGI 10,000 (AGI 2,000). NII stays 10,000.
-    let result = compute 2026 { noIncome with interest = 10000.0<usd>; rentalExpenses = 8000.0<usd> }
-    eq 2000.0 result.adjustedGrossIncome
-    eq 10000.0 result.netInvestmentIncome
+let ``REQ-MC-7.7 the deductible part of a rental loss reduces net investment income by that part`` () =
+    // Interest 10,000; a rental loss of 8,000, deducted in full at MAGI 10,000 (AGI 2,000). NII 10,000 − 8,000 = 2,000.
+    let whole = compute 2026 { noIncome with interest = 10000.0<usd>; rentalExpenses = 8000.0<usd> }
+    eq 2000.0 whole.adjustedGrossIncome
+    eq 2000.0 whole.netInvestmentIncome
+    // Interest 50,000 and distributions 70,000 (MAGI 120,000); a rental loss of 20,000. Allowance at 120,000:
+    // 25,000 − 50% × 20,000 = 15,000 deducted. NII 50,000 − 15,000 = 35,000 (not 30,000, not 50,000).
+    let part =
+        compute 2026 { noIncome with interest = 50000.0<usd>; taxDeferredDistributions = 70000.0<usd>; rentalExpenses = 20000.0<usd> }
+    eq 105000.0 part.adjustedGrossIncome
+    eq 35000.0 part.netInvestmentIncome
 
 [<Fact>]
 let ``REQ-MC-7.7 tax-deferred withdrawals and conversions raise MAGI for the net investment income tax but are never net investment income`` () =
@@ -415,6 +454,9 @@ let ``REQ-MC-7.7 tax-deferred withdrawals and conversions raise MAGI for the net
     let withIt = compute 2026 { noIncome with interest = 100000.0<usd>; taxDeferredDistributions = 200000.0<usd> }
     eq 100000.0 withIt.netInvestmentIncome
     eq 1900.0 withIt.netInvestmentIncomeTax
+    let converted = compute 2026 { noIncome with interest = 100000.0<usd>; rothConversions = 200000.0<usd> }
+    eq 100000.0 converted.netInvestmentIncome
+    eq 1900.0 converted.netInvestmentIncomeTax
 
 // =============================================================================
 // Additional taxes on early withdrawals (ages in months, as REQ-MC-6.5 gives them)
@@ -445,7 +487,7 @@ let ``REQ-MC-7.7 REQ-MC-6.5 an employer-plan distribution after separation in or
     // At 55 years 0 months, a qualifying employer-plan distribution bears no additional tax.
     eqBool false (AdditionalTax.earlyDistributionApplies rules (55 * 12) true)
 
-[<Fact>]
+[<Fact(Skip = "carried to slice 7: which account kind a distribution comes from, IRA or employer plan, is the funding order's")>]
 let ``REQ-MC-7.7 REQ-MC-6.5 an IRA distribution after separation in the year the owner turns 55 still adds 10 percent of its taxable amount to federal tax`` () =
     Assert.Fail notYetReachable
 
@@ -455,6 +497,9 @@ let ``REQ-MC-7.7 REQ-MC-6.5 a conversion withdrawn before 59 and a half within f
     // Converted in 2026: the five taxable years are 2026–2030.
     eqBool true (AdditionalTax.withinConversionPeriod rules 2026 2030)
     eqBool false (AdditionalTax.withinConversionPeriod rules 2026 2031)
+    // Within the period, only before 59½: at 59 years 5 months it applies; at 59 years 6 months it does not.
+    eqBool true (AdditionalTax.earlyDistributionApplies rules (59 * 12 + 5) false)
+    eqBool false (AdditionalTax.earlyDistributionApplies rules (59 * 12 + 6) false)
     // Interest 60,000; 20,000 of a conversion's taxable amount withdrawn: AGI stays 60,000, additional tax 2,000.
     let result = compute 2026 { noIncome with interest = 60000.0<usd>; earlyDistributionBase = 20000.0<usd> }
     eq 60000.0 result.adjustedGrossIncome
