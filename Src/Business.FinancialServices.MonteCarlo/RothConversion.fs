@@ -19,9 +19,9 @@ type ConversionResult =
       total: float<usd>
       rothConversionsAfter: Conversion list[] }
 
-/// The amount the policy converts in a year: the planned amount when its conversion parameter is on, otherwise none.
-let amountFor (policy: Policy) (planned: float<usd>) : float<usd> =
-    if policy.rothConversions then max 0.0<usd> planned else 0.0<usd>
+/// The amount the policy converts in a year: the amount its conversion parameter names for the year, otherwise none.
+let amountFor (policy: Policy) (year: int) : float<usd> =
+    policy.rothConversions |> Map.tryFind year |> Option.map (max 0.0<usd>) |> Option.defaultValue 0.0<usd>
 
 /// Converts up to `amount` from tax-deferred accounts, in the tax-deferred priority order, each into its owner's Roth
 /// IRA, every asset class into the same class so the household's mix is unchanged. An account whose owner has no Roth

@@ -34,6 +34,11 @@ type WorkingMonth =
 let inflationAt (tables: FutureTables) (month: Month.Month) : float<usd/usdToday> =
     tables.cumulativeInflation[Month.monthsFrom tables.firstMonth month] * 1.0<usd/usdToday>
 
+/// The Life's consumer-price growth from the as-of month's start through the month's end, the month's own inflation
+/// included: what a price-indexed amount charged or received in the month is grown by.
+let inflationThrough (tables: FutureTables) (month: Month.Month) : float<usd/usdToday> =
+    tables.cumulativeInflation[Month.monthsFrom tables.firstMonth month + 1] * 1.0<usd/usdToday>
+
 let rulesYearOf (tables: FutureTables) (year: int) : RulesYear = tables.rulesYears[year - tables.firstYear]
 
 /// Buys the account's target mix with new money: in the brokerage a holding per asset class at cost, its shares
@@ -114,7 +119,7 @@ let private hsaEmployerIndex (ctx: Context) (tables: FutureTables) (year: int) :
     if year <= Month.year tables.firstMonth then 1.0<usd/usdToday> else pricesAtJanuary ctx tables year
 
 // December's close: the annual employer contribution earned by working in December, the year's earnings, its wages
-// as next year's prior-year wages, and fresh accumulators.
+// as next year's prior-year wages, each account's December 31 balance, and fresh accumulators.
 let private closeYear (ctx: Context) (tables: FutureTables) (year: int) (s: LifeState) : Result<float<usd>, MonteCarloError> =
     let e = (configuration ctx.household).employment
     let earned =
@@ -134,6 +139,7 @@ let private closeYear (ctx: Context) (tables: FutureTables) (year: int) (s: Life
     |> Result.map (fun earnings ->
         setEarnings year earnings s
         setPriorYearWages (grossWagesSoFar s) s
+        recordDecember31Balances s
         resetAccumulators (year + 1) s
         earned)
 
@@ -230,7 +236,7 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
                 owed
             else
                 0.0<usd>
-        let lumpSum = ctx.runTables.lumpSumsPortfolioToday[ri] * inflation
+        let lumpSum = ctx.runTables.lumpSumsPortfolioToday[ri] * inflationThrough tables month
         let sale =
             if lumpSum > 0.0<usd> then
                 Some(BrokerageSale.sellFromState month None lumpSum s)

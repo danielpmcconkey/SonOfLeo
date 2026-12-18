@@ -159,7 +159,7 @@ type PolicyInput =
       bondBucketYears: float
       acaCapMargin: float
       bracketFillTopRate: float
-      rothConversions: bool
+      rothConversions: Map<string, float>
       rollRothEmployerPlanAtRetirement: bool }
 
 type ReplaysInput = { startMonths: string list; minimumWindowYears: int }

@@ -26,7 +26,7 @@ type Settings =
 
 /// A rules value for a year on the Future's path: the Future's tables where they settle it (the COLA from its table),
 /// otherwise projected on the Future's inflation, which fails for what the Future cannot settle.
-let rulesValue (ctx: Context) (future: Future) (tables: FutureTables) : RulesProjection.RulesValue =
+let private rulesValue (ctx: Context) (future: Future) (tables: FutureTables) : RulesProjection.RulesValue =
     let path =
         RulesProjection.IndexPath.create future.firstMonth (configuration ctx.household).economy.inflationAtAsOf future.inflation
     let colaRow = RulesData.rows ctx.rules |> Array.tryFindIndex (fun r -> RulesRow.rule r = ColaSeptToSept)
@@ -72,7 +72,7 @@ type TaxState =
       taxesPaid: float<usd>
       healthcare: float<usd> }
 
-let personsAge65ByYearEnd (ctx: Context) (year: int) : int =
+let private personsAge65ByYearEnd (ctx: Context) (year: int) : int =
     [ primary ctx.household; spouse ctx.household ]
     |> List.filter (fun p -> Ages.attainsAgeByYearEnd p.birthdate Medicare.eligibilityAge year)
     |> List.length
@@ -80,8 +80,9 @@ let personsAge65ByYearEnd (ctx: Context) (year: int) : int =
 let private balances (ctx: Context) (s: LifeState) : float<usd>[] =
     Array.init ctx.runTables.accounts.Length (fun a -> accountBalance a s)
 
-/// The tax state at the Retirement Date: the year's wages before it (REQ-MC-7.10's), the configured carryforward
-/// and suspended losses, and each account's balance on the date standing in for its prior December 31 balance.
+/// The tax state at the Retirement Date: the year's wages before it (as the Retirement Date's year counts them for
+/// tax), the configured carryforward and suspended losses, and each account's prior December 31 balance as the Life
+/// recorded it.
 let start (ctx: Context) (retirementDate: Month.Month) (s: LifeState) : TaxState =
     let c = configuration ctx.household
     let year = Month.year retirementDate
@@ -97,7 +98,7 @@ let start (ctx: Context) (retirementDate: Month.Month) (s: LifeState) : TaxState
       creditAdvanced = 0.0<usd>
       instalmentsPaid = 0.0<usd>
       withdrawnByAccount = Array.create accountCount 0.0<usd>
-      priorDecember31 = balances ctx s
+      priorDecember31 = Array.init accountCount (fun a -> priorDecember31Balance a s)
       carriedTax =
         { capitalLossCarryforward = c.carriedFromWorkingLife.capitalLossCarryforward
           suspendedPassiveLoss = c.carriedFromWorkingLife.suspendedRentalLosses }
@@ -160,7 +161,7 @@ type YearTax =
       credit: float<usd>
       creditDetail: AcaCredit.CreditForYear option }
 
-let taxHouseholdSize (ctx: Context) (year: int) : int =
+let private taxHouseholdSize (ctx: Context) (year: int) : int =
     (configuration ctx.household).healthcare.acaTaxHouseholdByYear
     |> Map.tryFind year
     |> Option.defaultValue defaultTaxHouseholdSize
@@ -214,7 +215,7 @@ type Settlement =
 
 /// The next year's tax state: nothing yet earned, each account's balance now as its prior December 31 balance, and
 /// what the closing year carries.
-let nextYear (ctx: Context) (closing: TaxState) (after: YearTax) (carriedToJanuary: float<usd>) (s: LifeState) : TaxState =
+let private nextYear (ctx: Context) (closing: TaxState) (after: YearTax) (carriedToJanuary: float<usd>) (s: LifeState) : TaxState =
     let year = closing.year + 1
     let accountCount = ctx.runTables.accounts.Length
     { year = year

@@ -221,7 +221,11 @@ use. The real configuration is never available to the build. (2026-12-17)
 - **REQ-MC-3.2** The household configuration names the primary Person and the spouse, by Person
   name. Each must exist in the Start State; their birthdates come from SonOfLeo, never from the
   configuration.
-- **REQ-MC-3.3** Amounts given "in today's dollars" are in the as-of date's dollars.
+- **REQ-MC-3.3** Amounts given "in today's dollars" are in the as-of date's dollars. A
+  price-indexed amount charged or received in a month (a Floor Line, a Lump Sum before or after the
+  Retirement Date, a healthcare premium, supplemental coverage or out-of-pocket cost, the spouse's
+  income) is grown by the Life's cumulative inflation from the as-of date through that month, the
+  month's own inflation included. (2026-12-18)
 
 ### Income and saving while working
 
@@ -292,7 +296,8 @@ use. The real configuration is never available to the build. (2026-12-17)
 - **REQ-MC-3.12** The spouse's income is excluded from the test. The configuration may give it as
   an income stream for the spouse-income sensitivity (REQ-MC-12.12) only: a monthly amount with
   an indexation and an end. In that sensitivity it offsets Net Need and is taxed as wages. (Dan,
-  2026-11-04: "I don't really want to rely on it.")
+  2026-11-04: "I don't really want to rely on it.") The amount is in today's dollars (REQ-MC-3.3),
+  indexed as configured from the as-of date. (2026-12-18)
 
 ### The Floor
 
@@ -581,7 +586,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 ### Spending
 
 - **REQ-MC-7.5** Floor Lines indexed to prices are inflated monthly by the Life's inflation from
-  the as-of date. Fixed nominal lines are not.
+  the as-of date, through the month charged (REQ-MC-3.3). (2026-12-18) Fixed nominal lines are not.
 
 ### Required outflows
 
@@ -636,7 +641,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   for that year is the year's whole tax less the tax on those wages alone, which is taken as
   already withheld. The tax on the wages alone is the federal and state income tax on them as
   the year's only income, with the full standard deductions. For the as-of year, wages before the
-  as-of date are taken at the configured salary and bonus. (2026-12-18)
+  as-of date are the configured base salary less the modelled pre-tax plan and HSA deferrals, plus
+  any bonus paid in those months; vesting before the as-of date is not known and is not counted.
+  (2026-12-18)
   - *Why:* a mid-year retirement's salary can put that year over the ACA cutoff on its own. Leaving
     it out would hand the first year a credit it would never receive. (2026-12-14)
 
@@ -797,14 +804,21 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   in the year. The RMD age comes from the rules data by the Person's year of birth. Whatever of an
   account's minimum the year's withdrawals from it have not met is distributed in December. A
   distribution beyond the year's outflows is taxed and reinvested in the brokerage.
-  Roth accounts have no required distributions. RMDs begin at the Retirement Date. (2026-12-18)
+  Roth accounts have no required distributions. RMDs begin at the Retirement Date. (2026-12-18) A
+  Person reaches the RMD age, and each year's age for the divisor, on the birthday itself (as the
+  IRS counts it, not the day before). In the Retirement Date's year the prior December 31 balance
+  is the Projection Life's, multiplied by the account's rescaling factor (REQ-MC-6.2). (2026-12-18)
 
 ### Roth conversions
 
 - **REQ-MC-9.10** The engine converts a planned amount from tax-deferred to Roth in a year when the
   policy's conversion parameter says so, taxing it as ordinary income and starting its own
-  five-year clock: a withdrawal of a conversion's taxable amount within five years of it, before
-  59½, carries the rules data's additional tax. The baseline policy's conversion parameter is off. (Dan, 2026-12-13: "No Roth
+  five-year clock: a withdrawal of a conversion's taxable amount within the five taxable years
+  beginning with the conversion year (rules data §2) (2026-12-18), before 59½, is judged to carry
+  the rules data's additional tax, so REQ-MC-9.8 never takes it (2026-12-18). The conversion
+  parameter is a schedule by year: for each year it names, the amount to convert that year, in
+  that year's dollars; a year it does not name converts nothing. (2026-12-18) The baseline
+  policy's conversion parameter is off (its schedule names no year). (Dan, 2026-12-13: "No Roth
   conversions needed.")
 
 ### Roth access

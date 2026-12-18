@@ -179,6 +179,54 @@ let ``REQ-MC-7.9 the premium tax credit lost through the withdrawals made to fun
     near 15365.7 (float settlement.carriedToJanuary)
     near 15365.7 (float (outflowsIn r (m 2028 1) PV.nothingPlanned next).carriedIn)
 
+[<Fact>]
+let ``REQ-MC-7.9 the amount carried into January is charged in that January alone and in no later month`` () =
+    // As above: 92.548145 carried. January 2028 funds it from the IRA (99,313.95 → 99,221.401855) and the state
+    // after January carries nothing more; February 2028 charges nothing and the IRA stays 99,221.401855.
+    let future = zeroFuture ()
+    let fx = buildOn (F.setup bornMar1966) future
+    F.putCash fx 500.0
+    F.put fx F.acctRolloverIra Stocks 100000.0
+    let r, (_, next) = decemberOf fx future (settledYear fx 40000.0 0.0)
+    let january, afterJanuary = RM.fundStep r (m 2028 1) PV.nothingPlanned next fx.s |> orFail
+    near 92.548145 (float january.outflows.carriedIn)
+    near 99221.401855 (F.bal fx F.acctRolloverIra)
+    near 0.0 (float afterJanuary.carriedToJanuary)
+    let february, _ = RM.fundStep r (m 2028 2) PV.nothingPlanned afterJanuary fx.s |> orFail
+    near 0.0 (float february.outflows.carriedIn)
+    near 0.0 (float february.outflows.total)
+    near 99221.401855 (F.bal fx F.acctRolloverIra)
+
+[<Fact>]
+let ``REQ-MC-7.9 a negative amount carried into January, tax that December's withdrawals lowered, is refunded to household cash in January and charged as no outflow`` () =
+    // A tax state for 2028 carrying −100 into January, household cash 0, nothing else charged: January 2028's
+    // required outflows are 0 and household cash rises to 100; nothing is withdrawn.
+    let future = zeroFuture ()
+    let fx = buildOn (F.setup bornMar1966) future
+    F.put fx F.acctRolloverIra Stocks 100000.0
+    let r, (_, next) = decemberOf fx future (settledYear fx 0.0 0.0)
+    let january, _ = RM.fundStep r (m 2028 1) PV.nothingPlanned { next with carriedToJanuary = usd -100.0 } fx.s |> orFail
+    near 0.0 (float january.outflows.total)
+    near 100.0 (cash fx)
+    near 100000.0 (F.bal fx F.acctRolloverIra)
+
+[<Fact>]
+let ``REQ-MC-7.7 a capital loss beyond the year's limit is carried into the next year's tax as its capital loss carryforward`` () =
+    // 2027: interest 50,000 and a long-term loss of 10,000, no carryforward configured. The year deducts 3,000
+    // (the limit) from ordinary income; the 7,000 left is the 2028 tax state's capital loss carryforward.
+    let future = zeroFuture ()
+    let fx = buildOn (F.setup bornMar1966) future
+    F.putCash fx 100000.0
+    let t = taxStart fx (m 2027 1)
+    let t =
+        { t with
+            income =
+                { t.income with
+                    interest = usd 50000.0
+                    longTermGains = usd -10000.0 } }
+    let _, (_, next) = decemberOf fx future t
+    near 7000.0 (float next.carriedTax.capitalLossCarryforward)
+
 [<Fact(Skip = "carried to slice 9: the next January's plan (AnnualPlan.make) and its planned outflows are built there")>]
 let ``REQ-MC-7.9 the amount carried into January is among that year's planned required outflows`` () =
     Assert.Fail "placeholder: not yet written"

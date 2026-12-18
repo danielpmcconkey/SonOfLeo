@@ -79,6 +79,39 @@ let ``REQ-MC-9.9 a Person's first required distribution is in the year they reac
     near 0.0 (minimum (LocalDate(1960, 5, 10)) 2034)
     near 4065.0406504 (minimum (LocalDate(1960, 5, 10)) 2035)
 
+[<Fact>]
+let ``REQ-MC-9.9 a Person born on January 1 reaches the RMD age on that birthday, so the first required distribution is in that birthday's year and none is taken in the year before`` () =
+    // Born 1 January 1952 (RMD age 73): 73 on 1 January 2025, so none in 2024 and 100,000 / 26.5 =
+    // 3,773.5849057 in 2025; in 2027 the age is 75 (divisor 24.6): 4,065.0406504.
+    let born = LocalDate(1952, 1, 1)
+    let minimum (year: int) = float (Rmd.minimumFor rules.Value born year (usd 100000.0) |> orFail)
+    near 0.0 (minimum 2024)
+    near 3773.5849057 (minimum 2025)
+    near 4065.0406504 (minimum 2027)
+
+[<Fact>]
+let ``REQ-MC-9.9 in a year after the Retirement Date's, an account's minimum is its balance at the previous December 31, after that year's growth and distribution, over the year's divisor`` () =
+    // Born 10 March 1952; the IRA 100,000 on 31 December 2026, Retirement Date July 2027; it grows 1% a month July
+    // to December 2027 (106,152.0150601) and December 2027 distributes 4,065.0406504 (100,000 / 24.6). The 2027
+    // settlement's true-up (the tax the distribution adds above the wages before July) is paid from household
+    // cash (10,000), so 31 December 2027's balance is 102,086.9744097. In December 2028 (age 76, divisor 23.7),
+    // nothing withdrawn in the year, the minimum distributed is 102,086.9744097 / 23.7 = 4,307.4672747.
+    let future = zeroFuture ()
+    for k in at 2027 7 .. at 2027 12 do
+        future.stockTotal[k] <- 0.01
+    let fx = buildOn (F.setup born1952) future
+    F.put fx F.acctRolloverIra Stocks 100000.0
+    work fx future (monthsBetween (m 2026 12) (m 2027 6)) |> ignore
+    F.putCash fx 10000.0
+    let r = retire fx future (m 2027 7) false
+    for month in monthsBetween (m 2027 7) (m 2027 12) do
+        RM.grow future month fx.s |> ignore
+    let _, t = RM.rmdTopUp r (m 2027 12) (taxStart fx (m 2027 7)) fx.s |> orFail
+    let _, t2028 = RM.settle r None t fx.s |> orFail
+    near 102086.9744097 (float t2028.priorDecember31[F.idx fx F.acctRolloverIra])
+    let top, _ = RM.rmdTopUp r (m 2028 12) t2028 fx.s |> orFail
+    near 4307.4672747 (distributedFrom fx top F.acctRolloverIra)
+
 /// The primary Person born 1952 with the Rollover IRA (100,000) and a second IRA (50,000).
 let private twoIras () =
     let fx = buildOn ({ F.setup born1952 with extra = [ F.secondIra () ] }) (zeroFuture ())
@@ -130,6 +163,9 @@ let ``REQ-MC-9.9 the December distribution counts in the year's ordinary income 
     let future = zeroFuture ()
     let fx = buildOn (F.setup born1952) future
     F.put fx F.acctRolloverIra Stocks 2460000.0
+    // Retired at the as-of month's end with no working month lived: the balance put in is the Start State's, which
+    // stands as the prior December 31 balance.
+    LS.recordDecember31Balances fx.s
     let r = retire fx future (m 2027 1) false
     let _, t = RM.rmdTopUp r (m 2027 12) (taxStart fx (m 2027 1)) fx.s |> orFail
     near 100000.0 (float t.income.taxDeferredDistributions)
@@ -183,7 +219,9 @@ let ``REQ-MC-9.9 in the Retirement Date's year an account whose owner has reache
 // REQ-MC-9.10 — Roth conversions
 // =============================================================================
 
-let private conversionsOn (c: Configuration) = { c with policy = { c.policy with rothConversions = true } }
+/// The policy's conversion parameter: the amount to convert in each year named, none in any other.
+let private conversions (byYear: (int * float) list) (c: Configuration) =
+    { c with policy = { c.policy with rothConversions = byYear |> List.map (fun (y, a) -> y, usd a) |> Map.ofList } }
 
 /// The primary Person (57) with the Rollover IRA 100,000, Retirement Date January 2027.
 let private converting (setup: F.Setup) =
@@ -197,42 +235,50 @@ let private rothConversionsOf (fx: F.Fx) (t: TS.TaxState) = t.rothConversions[F.
 
 [<Fact>]
 let ``REQ-MC-9.10 under the baseline policy no Roth conversion is made in any year`` () =
-    // The baseline's parameter is off: a planned 50,000 converts nothing in 2027 to 2030; the IRA stays 100,000,
-    // the Roth IRA 0.
+    // The baseline's parameter names no year: nothing is converted in 2027 to 2030; the IRA stays 100,000, the
+    // Roth IRA 0.
     let fx, r, t = converting (F.setup F.bornJan1970)
     for year in 2027..2030 do
-        let converted, _ = RM.convertToRoth r (usd 50000.0) { t with year = year } fx.s
+        let converted, _ = RM.convertToRoth r { t with year = year } fx.s
         near 0.0 (float converted.total)
     near 100000.0 (F.bal fx F.acctRolloverIra)
     near 0.0 (F.bal fx F.acctRothIra)
 
 [<Fact>]
 let ``REQ-MC-9.10 in a year the policy's conversion parameter calls for one, the tax-deferred account falls and the Roth IRA rises by the planned amount`` () =
-    // Parameter on, 20,000 planned in 2027: the IRA 100,000 → 80,000, the Roth IRA 0 → 20,000.
-    let fx, r, t = converting (F.setup F.bornJan1970 |> configure conversionsOn)
-    RM.convertToRoth r (usd 20000.0) t fx.s |> ignore
+    // The parameter names 20,000 for 2027: the IRA 100,000 → 80,000, the Roth IRA 0 → 20,000.
+    let fx, r, t = converting (F.setup F.bornJan1970 |> configure (conversions [ 2027, 20000.0 ]))
+    RM.convertToRoth r t fx.s |> ignore
     near 80000.0 (F.bal fx F.acctRolloverIra)
     near 20000.0 (F.bal fx F.acctRothIra)
 
 [<Fact>]
 let ``REQ-MC-9.10 a conversion parameter set for one year converts in that year and in no other`` () =
-    // Not reachable: the policy's conversion parameter (Policy.rothConversions) is one switch for every year, so
-    // no configuration sets it for one year. See names/s8-failures.md.
-    Assert.Fail "the policy's conversion parameter cannot be set for one year (s8-failures.md)"
+    // The parameter names 20,000 for 2028 only. Each year 2027 to 2030 is offered in turn: 2027 converts nothing,
+    // 2028 converts 20,000 (the IRA 100,000 → 80,000, the Roth IRA 0 → 20,000), 2029 and 2030 nothing more.
+    let fx, r, t = converting (F.setup F.bornJan1970 |> configure (conversions [ 2028, 20000.0 ]))
+    let convertedIn (year: int) = float (fst (RM.convertToRoth r { t with year = year } fx.s)).total
+    near 0.0 (convertedIn 2027)
+    near 20000.0 (convertedIn 2028)
+    near 0.0 (convertedIn 2029)
+    near 0.0 (convertedIn 2030)
+    near 80000.0 (F.bal fx F.acctRolloverIra)
+    near 20000.0 (F.bal fx F.acctRothIra)
 
 [<Fact>]
 let ``REQ-MC-9.10 a conversion's amount counts in its year's ordinary income`` () =
     // 50,000 converted in 2027, nothing else: ordinary income 50,000 of conversions, ordinary taxable income
     // 50,000 − 33,200 = 16,800.
-    let fx, r, t = converting (F.setup F.bornJan1970 |> configure conversionsOn)
-    let _, t = RM.convertToRoth r (usd 50000.0) t fx.s
+    let fx, r, t = converting (F.setup F.bornJan1970 |> configure (conversions [ 2027, 50000.0 ]))
+    let _, t = RM.convertToRoth r t fx.s
     near 50000.0 (float t.income.rothConversions)
     near 16800.0 (float (TS.yearTax r.settings t |> orFail).result.ordinaryTaxableIncome)
 
-/// A 20,000 conversion in 2027 into the Roth IRA, its taxable amount still held there.
+/// A 20,000 conversion in 2027 into the Roth IRA, its taxable amount still held there (the parameter also names
+/// 15,000 for 2030, converted only by the test that lives 2030).
 let private convertedIn2027 () =
-    let fx, r, t = converting (F.setup F.bornJan1970 |> configure conversionsOn)
-    let _, t = RM.convertToRoth r (usd 20000.0) t fx.s
+    let fx, r, t = converting (F.setup F.bornJan1970 |> configure (conversions [ 2027, 20000.0; 2030, 15000.0 ]))
+    let _, t = RM.convertToRoth r t fx.s
     fx, r, t
 
 [<Fact>]
@@ -264,7 +310,7 @@ let ``REQ-MC-9.10 each conversion has its own clock, so a later conversion's tax
     // 20,000 converted in 2027 and 15,000 in 2030; all 35,000 withdrawn in 2032 before 59½: 2027's is past its
     // five years, 2030's is not, so the base is 15,000.
     let fx, r, t = convertedIn2027 ()
-    let _, t = RM.convertToRoth r (usd 15000.0) { t with year = 2030 } fx.s
+    let _, t = RM.convertToRoth r { t with year = 2030 } fx.s
     let s = split conversionYears false 2032 0.0<usd> (rothConversionsOf fx t) (usd 35000.0) (usd 35000.0)
     near 15000.0 (float s.additionalTaxBase)
 

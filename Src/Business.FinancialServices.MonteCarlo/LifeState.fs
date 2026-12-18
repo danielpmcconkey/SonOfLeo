@@ -30,6 +30,7 @@ type Layout =
       lotsMergedThrough: int
       householdCash: int
       contributionBasis: int
+      priorDecember31: int
       hsaUnreimbursed: int
       grantValue: int
       grantReferenceIndex: int
@@ -68,6 +69,7 @@ module Layout =
         let lotsMergedThrough = take 1
         let householdCash = take 1
         let contributionBasis = take accountCount
+        let priorDecember31 = take accountCount
         let hsaUnreimbursed = take 1
         let grantValue = take grantCount
         let grantReferenceIndex = take grantCount
@@ -102,6 +104,7 @@ module Layout =
           lotsMergedThrough = lotsMergedThrough
           householdCash = householdCash
           contributionBasis = contributionBasis
+          priorDecember31 = priorDecember31
           hsaUnreimbursed = hsaUnreimbursed
           grantValue = grantValue
           grantReferenceIndex = grantReferenceIndex
@@ -305,6 +308,19 @@ let accountBalance (account: int) (s: LifeState) : float<usd> =
     for slot in s.layout.accountSlots[account] do
         total <- total + slotValue slot s
     total
+
+/// Each account's balance at the last December 31 the Life closed (the Start State's before the first), the base of
+/// the next year's required minimum distributions. Rescaling for a Retirement Life multiplies it by the account's
+/// factor with the account's holdings.
+let priorDecember31Balance (account: int) (s: LifeState) : float<usd> = usd s.values[s.layout.priorDecember31 + account]
+
+let setPriorDecember31Balance (account: int) (v: float<usd>) (s: LifeState) =
+    s.values[s.layout.priorDecember31 + account] <- float v
+
+/// Records every account's balance now as its prior December 31 balance.
+let recordDecember31Balances (s: LifeState) : unit =
+    for a in 0 .. s.layout.accountCount - 1 do
+        setPriorDecember31Balance a (accountBalance a s) s
 
 /// The Portfolio less the HSA.
 let countableWealth (s: LifeState) : float<usd> =

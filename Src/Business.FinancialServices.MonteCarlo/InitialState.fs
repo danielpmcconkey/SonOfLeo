@@ -253,6 +253,8 @@ let create (ctx: Context) (asOfRules: RulesYear) : Result<LifeState, MonteCarloE
             |> List.sumBy (fun a -> today a.contributionBasis)
             |> fun basis -> setContributionBasis entry.index basis state
     setHsaUnreimbursed c.carriedFromWorkingLife.hsaUnreimbursedExpenses state
+    // The Start State's balances stand in for the as-of year's prior December 31 balances.
+    recordDecember31Balances state
     ctx.grants
     |> Array.iteri (fun i g ->
         if g.grantMonth.IsNone then

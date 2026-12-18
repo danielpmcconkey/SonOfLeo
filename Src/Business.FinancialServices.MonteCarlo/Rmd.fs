@@ -25,17 +25,18 @@ let rmdAge (rules: RulesData) (birthdate: LocalDate) : Result<float, MonteCarloE
         let detail = $"no band for a birthdate of {born}"
         Error(RulesTableBandInvalid("rmdAge", detail))
 
-/// The first year with a required distribution: the year the Person attains the RMD age, the day before the birthday.
+// An RMD age is reached on the birthday itself (as the IRS counts it), not the day before as Social Security counts
+// ages: a Person born on January 1 reaches it in the year of that birthday, not the year before.
+
+/// The first year with a required distribution: the year the Person reaches the RMD age, on the birthday.
 let firstYear (rules: RulesData) (birthdate: LocalDate) : Result<int, MonteCarloError> =
     rmdAge rules birthdate
     |> Result.map (fun age ->
         let months = int (System.Math.Round(age * 12.0))
-        (Ages.dateAtAge birthdate (months / 12) (months % 12)).PlusDays(-1).Year)
+        (Ages.dateAtAge birthdate (months / 12) (months % 12)).Year)
 
-/// The age the Person attains in the year, the day before the birthday.
-let ageInYear (birthdate: LocalDate) (year: int) : int =
-    let age = year - birthdate.Year
-    if Ages.yearTurning birthdate (age + 1) <= year then age + 1 else age
+/// The age the Person reaches on their birthday in the year.
+let ageInYear (birthdate: LocalDate) (year: int) : int = year - birthdate.Year
 
 /// The Uniform Lifetime divisor for an age. An age below the table's first takes the first age's divisor.
 let divisor (rules: RulesData) (age: int) : Result<float, MonteCarloError> =

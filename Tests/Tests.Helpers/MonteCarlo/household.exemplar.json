@@ -133,7 +133,7 @@
   },
   "policy": {
     "name": "baseline", "cashBucketYears": 1, "bondBucketYears": 4, "acaCapMargin": 1000,
-    "bracketFillTopRate": 0.12, "rothConversions": false, "rollRothEmployerPlanAtRetirement": true
+    "bracketFillTopRate": 0.12, "rothConversions": {}, "rollRothEmployerPlanAtRetirement": true
   },
   "test": {
     "maxFailureRate": 0.1, "minStressFreeShare": 0.75,

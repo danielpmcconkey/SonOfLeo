@@ -444,7 +444,12 @@ let ``convert [HouseholdConfigInput] to [Configuration]`` (input: HouseholdConfi
               bondBucketYears = input.policy.bondBucketYears
               acaCapMargin = input.policy.acaCapMargin * 1.0<usd>
               bracketFillTopRate = input.policy.bracketFillTopRate
-              rothConversions = input.policy.rothConversions
+              rothConversions =
+                input.policy.rothConversions
+                |> Map.toList
+                |> List.map (fun (year, amount) ->
+                    problems.Parse($"policy.rothConversions.{year}", year, parseYear, 0, "a year YYYY"), amount * 1.0<usd>)
+                |> Map.ofList
               rollRothEmployerPlanAtRetirement = input.policy.rollRothEmployerPlanAtRetirement }
           test = input.test |> ``convert [TestInput] to [TestParameters]`` problems
           economy =

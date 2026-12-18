@@ -27,8 +27,9 @@ module F = Tests.Isolated.MonteCarlo.Funding
 // Each test lives the exemplar household (as of 15 December 2026) on Funding.fs's harness: the `quiet`
 // configuration made `plain` (no Floor Lines, Lump Sums, Loans, rental, spouse income, carried losses or
 // healthcare cost) and then given only what the test is about; every holding, household cash and Roth basis
-// emptied and the test's own money put in. The Future starts in December 2026 (its month 0; January 2027 is
-// month 1, December 2027 month 12) and is zero in every series unless the test sets one. Months before the
+// emptied (each account's prior December 31 balance with them) and the test's own money put in. The Future
+// starts in December 2026 (its month 0; January 2027 is month 1, December 2027 month 12) and is zero in every
+// series unless the test sets one. Months before the
 // Retirement Date are lived through the working life's step (WorkingLife.step); months from it through the
 // retirement month's steps (RetirementMonth.grow, .income, .outflows, .fundStep), on a tax year started at
 // the Retirement Date (TaxSettlement.start). Expected figures are by hand beside each test.
@@ -113,6 +114,7 @@ let buildOn (x: F.Setup) (future: Future) : F.Fx =
     for a in 0 .. ctx.runTables.accounts.Length - 1 do
         LS.setContributionBasis a 0.0<usd> s
     LS.setHsaUnreimbursed 0.0<usd> s
+    LS.recordDecember31Balances s
     { ctx = ctx; tables = tables; s = s }
 
 let configure (f: Configuration -> Configuration) (x: F.Setup) : F.Setup = { x with configure = x.configure >> f }
@@ -260,6 +262,16 @@ let ``REQ-MC-3.12 REQ-MC-3.3 in the spouse-income sensitivity a price-indexed sp
     let r = retire fx future (m 2027 1) true
     near 3075.147 (float (RM.income r (m 2027 6) fx.s |> orFail).spouseIncome)
 
+[<Fact>]
+let ``REQ-MC-3.3 REQ-MC-3.12 in the spouse-income sensitivity a price-indexed spouse income paid in a month includes that month's own inflation`` () =
+    // 3,000 today, indexed by prices; inflation 1% in June 2027 alone: May 2027 pays 3,000, June 3,030.
+    let future = zeroFuture ()
+    future.inflation[at 2027 6] <- 0.01
+    let fx = buildOn (basic () |> configure (withSpouseIncome 3000.0 ConsumerPrices (m 2040 8))) future
+    let r = retire fx future (m 2027 1) true
+    near 3000.0 (float (RM.income r (m 2027 5) fx.s |> orFail).spouseIncome)
+    near 3030.0 (float (RM.income r (m 2027 6) fx.s |> orFail).spouseIncome)
+
 [<Fact(Skip = "carried to slice 9: Net Need (the year's need that sizes the buckets) is first computed by the buckets and the plan")>]
 let ``REQ-MC-3.12 in the spouse-income sensitivity the year's Net Need is the baseline Net Need less the year's spouse income`` () =
     Assert.Fail "placeholder: not yet written"
@@ -313,6 +325,19 @@ let ``REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum is paid in its
     near 30000.0 (F.bal fx F.acct401k)
     near 20000.0 (F.bal fx F.acctRolloverIra)
     near 5000.0 (cash fx)
+
+[<Fact>]
+let ``REQ-MC-3.3 REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum's amount in its month is its today's-dollar amount grown by the Life's inflation from the as-of date through that month`` () =
+    // 10,000 today in March 2027, a working month; prices rise 1% in each month January to March 2027. March's
+    // own inflation included: 10,000 × 1.01³ = 10,303.01 sold, the brokerage 50,000 → 39,696.99.
+    let future = zeroFuture ()
+    for k in at 2027 1 .. at 2027 3 do
+        future.inflation[k] <- 0.01
+    let fx = buildOn (basic () |> configure (withLumpSums [ lumpSum 10000.0 (m 2027 3) Portfolio ])) future
+    pots fx 50000.0
+    let w = work fx future [ m 2027 3 ] |> List.head
+    near 10303.01 (float w.lumpSum)
+    near 39696.99 (F.bal fx F.acctBrokerage)
 
 [<Fact>]
 let ``REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum larger than the brokerage empties the brokerage, draws neither household cash nor any other account, and does not make the Life bankrupt`` () =
@@ -540,6 +565,35 @@ let private advantaged (fx: F.Fx) =
     F.put fx F.acctHsa Cash 10000.0
 
 [<Fact>]
+let ``REQ-MC-7.4 a month's negative cash return lowers household cash and the year's interest by its amount, so the year's interest is the net of its months`` () =
+    // Household cash 10,000 from a January 2027 Retirement Date; the cash return 0.4% in January, −0.1% in
+    // February. January: +40 (10,040); February: −10.04 (10,029.96). The year's interest 40 − 10.04 = 29.96.
+    let future = januaryReturns ()
+    future.cash[at 2027 2] <- -0.001
+    let fx = buildOn (basic ()) future
+    F.putCash fx 10000.0
+    let r = retire fx future (m 2027 1) false
+    let _, t = RM.growStep r (m 2027 1) (taxStart fx (m 2027 1)) fx.s
+    let _, t = RM.growStep r (m 2027 2) t fx.s
+    near 10029.96 (cash fx)
+    near 29.96 (float t.income.interest)
+
+[<Fact>]
+let ``REQ-MC-7.4 from the Retirement Date a brokerage cash holding's month's return is paid to household cash as interest, the holding and its cost basis unchanged`` () =
+    // Brokerage cash 10,000 (basis 10,000) at January's 0.4%: 40 to household cash, all of it interest; the holding
+    // stays 10,000 at basis 10,000.
+    let future = januaryReturns ()
+    let fx = buildOn (basic ()) future
+    F.put fx F.acctBrokerage Cash 10000.0
+    setBasis fx F.acctBrokerage Cash 10000.0
+    let r = retire fx future (m 2027 1) false
+    let _, t = RM.growStep r (m 2027 1) (taxStart fx (m 2027 1)) fx.s
+    near 40.0 (cash fx)
+    near 40.0 (float t.income.interest)
+    near 10000.0 (F.classIn fx F.acctBrokerage Cash)
+    near 10000.0 (basisIn fx F.acctBrokerage Cash)
+
+[<Fact>]
 let ``REQ-MC-7.4 a holding in a tax-deferred, Roth or HSA account grows by the month's total return and pays nothing to household cash`` () =
     // January 2027 from a January Retirement Date: 401k 102,000; IRA 50,500; Roth IRA 20,400; HSA cash 10,040;
     // household cash stays 0.
@@ -641,6 +695,21 @@ let ``REQ-MC-7.6 the Retirement Date's own month's required outflows are the ful
     near 8799.774 (float out.total)
 
 [<Fact>]
+let ``REQ-MC-7.6 a month's required outflows after the Retirement Date include the Medicare premiums of a Person on Medicare in place of that Person's marketplace premium`` () =
+    // The household of the sum above with the primary Person born 10 May 1960 (on Medicare; the lookback year
+    // 2025 at the configured 120,000, no surcharge): December 2027 from a January Retirement Date, prices flat.
+    // Floor 1,200; Lump Sum 5,000; marketplace for the spouse alone, 49 (1.706): 400 × 1.706 × 1.045 = 713.108;
+    // credit share 300; Medicare Part B 209.40 + Part D 41.33 = 250.73; out-of-pocket 418; tax instalment 250.
+    // 1,200 + 5,000 + 713.108 − 300 + 250.73 + 418 + 250 = 7,531.838.
+    let future = zeroFuture ()
+    let fx = buildOn (fullMonth [] |> primaryBorn (LocalDate(1960, 5, 10))) future
+    let r = retire fx future (m 2027 1) false
+    let out = outflowsIn r (m 2027 12) (planWith 250.0 300.0) (taxStart fx (m 2027 1))
+    near 250.73 (float out.medicarePremiums)
+    near 713.108 (float out.marketplacePremium)
+    near 7531.838 (float out.total)
+
+[<Fact>]
 let ``REQ-MC-7.6 before the Retirement Date a month's required outflows are its Portfolio Lump Sums alone: no Floor Line, healthcare cost or tax is charged to the Portfolio`` () =
     // Working month March 2027 (Retirement Date later) with Floor Lines dated from January 2027, healthcare
     // configured and a 10,000 Portfolio Lump Sum: only the 10,000 is sold. Brokerage 50,000 → 40,000; household
@@ -721,6 +790,35 @@ let ``REQ-MC-3.3 REQ-MC-3.22 the configured age-21 benchmark marketplace premium
     near 1049.4297132 (float h.marketplace)
 
 [<Fact>]
+let ``REQ-MC-3.3 REQ-MC-8.2 a month's marketplace premium is grown by the Life's inflation from the as-of date through that month, the month's own inflation included`` () =
+    // Age-21 benchmark 400 today; prices up 1% in December 2027 alone; twelve months of medical trend (× 1.045).
+    // The primary Person, 57, in December 2027: 400 × 2.437 × 1.045 × 1.01 = 1,028.85266.
+    let future = zeroFuture ()
+    future.inflation[at 2027 12] <- 0.01
+    let fx = buildOn (basic () |> configure (withHealthcare 400.0 0.0)) future
+    let r = retire fx future (m 2027 1) false
+    let h =
+        RM.personHealthcare fx.ctx fx.tables r.settings.valueOf (m 2027 1) (taxStart fx (m 2027 1)) F.bornJan1970 (m 2027 12)
+        |> orFail
+    near 1028.85266 (float h.marketplace)
+
+[<Fact>]
+let ``REQ-MC-3.3 REQ-MC-8.4 a month's supplemental coverage is grown by the Life's inflation from the as-of date through that month, the month's own inflation included`` () =
+    // Supplemental coverage 220 a month today; the primary Person born 10 May 1960, on Medicare; prices up 1% in
+    // December 2027 alone, × 1.045 of medical trend: 220 × 1.045 × 1.01 = 232.199.
+    let born = LocalDate(1960, 5, 10)
+    let supplemental (c: Configuration) =
+        { c with healthcare = { c.healthcare with supplementalPerPersonMonthlyToday = today 220.0 } }
+    let future = zeroFuture ()
+    future.inflation[at 2027 12] <- 0.01
+    let fx = buildOn (basic () |> primaryBorn born |> configure supplemental) future
+    let r = retire fx future (m 2027 1) false
+    let h =
+        RM.personHealthcare fx.ctx fx.tables r.settings.valueOf (m 2027 1) (taxStart fx (m 2027 1)) born (m 2027 12)
+        |> orFail
+    near 232.199 (h.medicare |> Option.map (fun p -> float p.supplemental) |> Option.defaultValue -1.0)
+
+[<Fact>]
 let ``REQ-MC-8.2 REQ-MC-6.5 the premium's age is the Person's age on the month's first day, so a birthday on the 2nd keeps the previous age's ratio for that month`` () =
     // (From slice 5.) Born 2 December 1970: on 1 December 2027 still 56 (2.333), turning 57 on the 2nd.
     // December 2027, prices flat, × 1.045: 400 × 2.333 × 1.045 = 975.194 (57's ratio would give 1,018.666).
@@ -790,6 +888,16 @@ let ``REQ-MC-8.5 the household's out-of-pocket cost for a year is the configured
     let r = retire fx future (m 2028 1) false
     let t = taxStart fx (m 2028 1)
     near 5137.4428188 (monthsOf 2028 |> List.sumBy (fun month -> float (outflowsIn r month PV.nothingPlanned t).outOfPocket))
+
+[<Fact>]
+let ``REQ-MC-3.3 REQ-MC-8.5 a month's out-of-pocket cost is grown by the Life's inflation from the as-of date through that month, the month's own inflation included`` () =
+    // 2,400 a year per Person, two Persons; prices up 1% in December 2027 alone, × 1.045 of medical trend:
+    // December 2027 charges 2 × 200 × 1.045 × 1.01 = 422.18.
+    let future = zeroFuture ()
+    future.inflation[at 2027 12] <- 0.01
+    let fx = buildOn (basic () |> configure (withHealthcare 0.0 2400.0)) future
+    let r = retire fx future (m 2027 1) false
+    near 422.18 (float (outflowsIn r (m 2027 12) PV.nothingPlanned (taxStart fx (m 2027 1))).outOfPocket)
 
 [<Fact>]
 let ``REQ-MC-6.5 REQ-MC-3.20 each Person's Social Security benefit is first paid in the month the rules data gives for that Person's own claiming age and birthdate, whatever the other Person's age`` () =

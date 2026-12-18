@@ -263,7 +263,7 @@ let private exemplarConfiguration: Configuration =
           bondBucketYears = 4.0
           acaCapMargin = 1000.0<usd>
           bracketFillTopRate = 0.12
-          rothConversions = false
+          rothConversions = Map.empty
           rollRothEmployerPlanAtRetirement = true }
       test =
         { maxFailureRate = 0.1
@@ -510,7 +510,7 @@ let private undefaulted: (string * (Configuration -> obj) * obj * string * obj) 
       "test.correlations", (fun c -> box c.test.correlations), box [ -0.3; 0.3 ], "[ -0.25, 0.4 ]", box [ -0.25; 0.4 ]
       "test.decidingAssumptionSet", (fun c -> box c.test.decidingAssumptionSet), box "Vanguard", "\"BlackRock\"", box "BlackRock"
       "policy.name", (fun c -> box c.policy.name), box "baseline", "\"baseline-b\"", box "baseline-b"
-      "policy.rothConversions", (fun c -> box c.policy.rothConversions), box false, "true", box true
+      "policy.rothConversions", (fun c -> box c.policy.rothConversions), box Map.empty<int, float<usd>>, "{ \"2030\": 50000 }", box (Map.ofList [ 2030, 50000.0<usd> ])
       "policy.rollRothEmployerPlanAtRetirement", (fun c -> box c.policy.rollRothEmployerPlanAtRetirement), box true, "false", box false
       "test.searchEnd", (fun c -> box c.test.searchEnd), box (m 2037 6), "\"2036-01\"", box (m 2036 1)
       "test.gridStep", (fun c -> box c.test.gridStep), box 25000.0<usdToday>, "10000", box 10000.0<usdToday>

@@ -209,7 +209,9 @@ type Policy =
       bondBucketYears: float
       acaCapMargin: float<usd>
       bracketFillTopRate: float
-      rothConversions: bool
+      // The conversion parameter: for each year it names, the amount to convert to Roth that year, in that year's
+      // dollars; a year it does not name converts nothing.
+      rothConversions: Map<int, float<usd>>
       rollRothEmployerPlanAtRetirement: bool }
 
 type Replays = { startMonths: Month.Month list; minimumWindowYears: int }
@@ -695,6 +697,9 @@ let private parameterProblems (startState: StartState) (c: Configuration) (searc
       nonNegative "policy.bondBucketYears" p.bondBucketYears
       nonNegative "policy.acaCapMargin" (float p.acaCapMargin)
       fraction "policy.bracketFillTopRate" p.bracketFillTopRate
+      p.rothConversions
+      |> Map.toList
+      |> List.collect (fun (year, amount) -> nonNegative $"policy.rothConversions.{year}" (float amount))
       nonNegative "carriedFromWorkingLife.suspendedRentalLosses" (float carried.suspendedRentalLosses)
       nonNegative "carriedFromWorkingLife.capitalLossCarryforward" (float carried.capitalLossCarryforward)
       nonNegative "carriedFromWorkingLife.hsaUnreimbursedExpenses" (float carried.hsaUnreimbursedExpenses)

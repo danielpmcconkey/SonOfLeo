@@ -35,8 +35,8 @@ let private ctxOf (r: Retirement) = r.settings.ctx
 let private tablesOf (r: Retirement) = r.settings.tables
 
 /// The primary Person's earnings record at the Retirement Date: the configured years before the as-of year, each
-/// working year the Projection Life closed, and the Retirement Date's year at its wages before the date (REQ-MC-7.10's)
-/// capped at that year's wage base; nothing after.
+/// working year the Projection Life closed, and the Retirement Date's year at its wages before the date (as the
+/// Retirement Date's year counts them for tax) capped at that year's wage base; nothing after.
 let primaryEarningsRecord
     (ctx: Context)
     (valueOf: RulesProjection.RulesValue)
@@ -104,8 +104,8 @@ type Growth =
 
 /// Step 1 from the Retirement Date: every holding grows by its class's total return. In the brokerage each class's
 /// income yield (a cash holding's whole positive return) is paid to household cash and only the price return stays in
-/// the holding, its basis unchanged. Household cash earns the cash return. Returns inside tax-advantaged accounts are
-/// untaxed.
+/// the holding, its basis unchanged. Household cash earns the cash return, recorded as the month's interest even when
+/// negative, so the year's interest is the net of its months. Returns inside tax-advantaged accounts are untaxed.
 let grow (future: Future) (month: Month.Month) (s: LifeState) : Growth =
     let i = Month.monthsFrom future.firstMonth month
     mergeLotsThrough month s
@@ -136,7 +136,7 @@ let grow (future: Future) (month: Month.Month) (s: LifeState) : Growth =
     let cashReturn = cash * future.cash[i]
     setHouseholdCash (cash + cashReturn + dividends + interest) s
     { qualifiedDividends = dividends
-      interest = interest + max 0.0<usd> cashReturn }
+      interest = interest + cashReturn }
 
 /// Adds the month's growth income to the year's.
 let recordGrowth (g: Growth) (t: TaxState) : TaxState =
@@ -197,7 +197,7 @@ let spouseIncomeFor (r: Retirement) (month: Month.Month) : float<usd> =
     if r.spouseIncomeCounted then
         let t = (ctxOf r).runTables
         let i = monthIndex t month
-        t.spouseIncomeToday[i] * WorkingLife.inflationAt (tablesOf r) month + t.spouseIncomeNominal[i]
+        t.spouseIncomeToday[i] * WorkingLife.inflationThrough (tablesOf r) month + t.spouseIncomeNominal[i]
     else
         0.0<usd>
 
@@ -231,7 +231,7 @@ type FloorCharge =
 let floorCharge (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : FloorCharge =
     let t = ctx.runTables
     let f = floorFor t retirementDate month
-    let inflation = WorkingLife.inflationAt tables month
+    let inflation = WorkingLife.inflationThrough tables month
     let rentalLoan, rentalInterest =
         if month < retirementDate then
             0.0<usd>, 0.0<usd>
@@ -249,13 +249,13 @@ let lumpSumsFor (ctx: Context) (tables: FutureTables) (retirementDate: Month.Mon
     else
         let t = ctx.runTables
         let i = monthIndex t month
-        (t.lumpSumsPortfolioToday[i] + t.lumpSumsEarningsToday[i]) * WorkingLife.inflationAt tables month
+        (t.lumpSumsPortfolioToday[i] + t.lumpSumsEarningsToday[i]) * WorkingLife.inflationThrough tables month
 
-/// The growth of a healthcare amount in today's dollars to the month: the Life's inflation from the as-of date times
-/// the medical trend over it.
+/// The growth of a healthcare amount in today's dollars to the month: the Life's inflation from the as-of date through
+/// the month times the medical trend over the months from the as-of month to it.
 let medicalGrowthAt (ctx: Context) (tables: FutureTables) (month: Month.Month) : float<usd/usdToday> =
     let k = Month.monthsFrom tables.firstMonth month
-    Marketplace.medicalGrowth (float (WorkingLife.inflationAt tables month)) ctx.settings.medicalTrend k
+    Marketplace.medicalGrowth (float (WorkingLife.inflationThrough tables month)) ctx.settings.medicalTrend k
 
 /// The household's Medicare income for a tax year: the configured base salary plus bonus for a year wholly before the
 /// Retirement Date's, and the income the Life recorded at each December from it.
@@ -501,9 +501,10 @@ let settle
     : Result<Settlement * TaxState, MonteCarloError> =
     TaxSettlement.december r.settings capRoom t s
 
-/// A Roth conversion of the planned amount in a year the policy converts, taxed in the year as ordinary income.
-let convertToRoth (r: Retirement) (planned: float<usd>) (t: TaxState) (s: LifeState) : RothConversion.ConversionResult * TaxState =
+/// The Roth conversion of the tax year's amount under the policy's conversion parameter (none in a year it does not
+/// name), taxed in the year as ordinary income.
+let convertToRoth (r: Retirement) (t: TaxState) (s: LifeState) : RothConversion.ConversionResult * TaxState =
     let ctx = ctxOf r
-    let amount = RothConversion.amountFor (configuration ctx.household).policy planned
+    let amount = RothConversion.amountFor (configuration ctx.household).policy t.year
     let converted = RothConversion.convert ctx t.year amount t.rothConversions s
     converted, recordConversion converted t

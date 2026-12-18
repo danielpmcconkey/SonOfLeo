@@ -1192,6 +1192,11 @@ let private usedSection (view: View) : string =
     let carried = c.carriedFromWorkingLife
     let carriedRow (label: string) (name: string) (amount: float<usd>) =
         label, $"carriedFromWorkingLife.{name}", orDefault [ "carriedFromWorkingLife"; name ] (dollars (float amount))
+    let conversionsText =
+        if p.rothConversions.IsEmpty then
+            "none"
+        else
+            p.rothConversions |> Map.toList |> List.map (fun (year, amount) -> $"{year}: {dollars (float amount)}") |> String.concat ", "
     let acaHouseholdText =
         let listed =
             c.healthcare.acaTaxHouseholdByYear
@@ -1239,7 +1244,7 @@ let private usedSection (view: View) : string =
           "Bond bucket", "policy.bondBucketYears", years p.bondBucketYears
           "ACA cap margin", "policy.acaCapMargin", dollars (float p.acaCapMargin)
           "Bracket the bracket fill reaches", "policy.bracketFillTopRate", percentPrecise p.bracketFillTopRate
-          "Roth conversions", "policy.rothConversions", yesNo p.rothConversions
+          "Roth conversions", "policy.rothConversions", conversionsText
           "Roll the Roth employer plan at retirement", "policy.rollRothEmployerPlanAtRetirement", yesNo p.rollRothEmployerPlanAtRetirement
           "Take-home rate", "employment.takeHomeRate", percentPrecise c.employment.takeHomeRate
           "Service start with the employer", "employment.serviceStart", dateText c.employment.serviceStart

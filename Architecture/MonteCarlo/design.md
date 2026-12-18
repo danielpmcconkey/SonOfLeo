@@ -543,13 +543,26 @@ The fields:
 - HSA unreimbursed total;
 - grants outstanding (value at grant or as-of date, index at that month, vest month);
 - working-life accumulators (I-6);
-- the tax year (§3.5) and carried tax state: capital loss carryforward, suspended passive loss,
-  Medicare MAGI by year (two years back), ACA income for the year, prior December 31 balance of each
-  tax-deferred account, each account's withdrawals this year;
+- each account's balance at the last December 31 the Life closed (the Start State's before the
+  first), written at the working life's December close: the base of the Retirement Date's year's
+  RMDs (slice 8 rulings, 2026-12-18);
+- (the tax year and carried tax state are not here: see the tax state below and §3.5);
 - the plan: planned withdrawal per tax-deferred-first month, tax instalment, credit share, months
   remaining, income still planned;
 - bucket targets;
 - outcome accumulators (REQ-MC-11.1).
+
+**The tax state** (2026-12-18, slice 8 review AR-1) is not in the array. From the Retirement Date
+the tax year (§3.5) and what the Life carries between years — capital loss carryforward, suspended
+passive loss, Medicare income by year, the prior December 31 balance of each account, each
+account's withdrawals this year, each Roth IRA's conversions, the amount carried to January — are
+an immutable per-Life record, `TaxSettlement.TaxState`, carried beside `LifeState` and returned
+from each step. Why: it is safe by construction (every change makes a new record and new arrays,
+copy-on-change, and nothing in it is shared between Lives or tasks, nor held at module level), and
+it needs no reset: a Life starts a fresh one at its Retirement Date (`TaxSettlement.start`, from
+the `LifeState`). The cost is an allocation or two per month, and the plan (§3.7) and snapshots must
+carry a `TaxState` beside each `LifeState` they copy: the plan's scratch Life starts from the real
+Life's `TaxState` value (no copy is needed, since it is never written in place).
 
 A **snapshot** is a copy of the backing array; restoring is one array copy. Projection Lives
 write one snapshot per candidate into a preallocated `float[candidates][lives][layout]` block,
@@ -588,7 +601,9 @@ year, and posts the true-up.
    - in January: the year's plan;
 2. the annual employer contribution if still owed, in its month;
 3. income: rent, Social Security (payable or scheduled), spouse income (sensitivity), household cash
-   interest;
+   interest (as built, the brokerage's yields and household cash's return are paid in step 1's
+   growth; nothing between steps 1 and 3 reads household cash, so the order's result is the same,
+   slice 8 review AR-3);
 4. required outflows: Floor Lines due, Lump Sums, healthcare premiums net of the plan's credit
    share, out-of-pocket, the instalment, the carried-in amount in January;
 5. funding (§3.8, §9 of the spec): the HSA pays qualified costs from 65; household cash; the planned
@@ -623,10 +638,10 @@ unplanned withdrawal may use (REQ-MC-9.2).
 - **Cap room within a month:** brokerage gains realised earlier in the month are taken off the
   room before a capped tax-deferred draw (2026-12-18, slice 7 review CR-2).
 - **Roth conversions** are threaded through `Funding.MonthInputs.rothConversions` and returned as
-  `rothConversionsAfter`, while contribution basis lives in `LifeState`: one Roth fact in two
-  places, and the caller carries the conversions month to month. That is acceptable while the
-  baseline converts nothing; if a policy turns conversions on, move them into `LifeState` beside
-  the basis (2026-12-18, slice 7 review AR-3).
+  `rothConversionsAfter`, and carried month to month in the tax state (§3.4), while contribution
+  basis lives in `LifeState`. Slice 8 built conversions (the policy's conversion parameter is a
+  schedule by year), and the conversions stay in the immutable tax state rather than moving into
+  `LifeState` (slice 8 review AR-1, superseding slice 7 review AR-3's note, 2026-12-18).
 - **A brokerage sale** chooses, within the class, the slot with the least unrealised gain per dollar
   of value; basis out is average cost × fraction sold; the holding period comes from the lot ring,
   oldest first; gains go to the tax year and to ACA income.
@@ -669,7 +684,9 @@ same function the Projection Life records, the position check and the crossings 
 pair by the Life's cumulative inflation to the candidate, and multiplies by the two factors (I-7).
 Zero available funds: the amount enters the brokerage's new-money slots at its target mix, basis
 equal to cost, lots acquired in the candidate month. Zero locked funds: it enters the primary
-Person's employer plan at its target mix. The HSA is unchanged.
+Person's employer plan at its target mix. The HSA is unchanged. Each account's prior December 31
+balance (§3.4) is multiplied by that account's factor (a tax-deferred account is wholly available
+or wholly locked), so the Retirement Date's year's RMDs are on the rescaled balance (2026-12-18).
 
 ### 3.11 Shared contracts between slices
 
@@ -987,7 +1004,7 @@ amounts that the spec gives "in today's dollars" carry the suffix `Today`):
                   "acaTaxHouseholdByYear": { "YYYY": 2 } },
   "policy": { "name": "baseline", "cashBucketYears": 1, "bondBucketYears": 4,
               "acaCapMargin": 0, "bracketFillTopRate": 0.12,
-              "rothConversions": false, "rollRothEmployerPlanAtRetirement": true },
+              "rothConversions": { "YYYY": 0 }, "rollRothEmployerPlanAtRetirement": true },
   "test": { "maxFailureRate": 0.10, "minStressFreeShare": 0.75,
             "correlations": [ -0.3, 0.3 ], "decidingAssumptionSet": "Vanguard",
             "assumptionSets": [ "Vanguard", "J.P. Morgan", "BlackRock", "Historical" ],
