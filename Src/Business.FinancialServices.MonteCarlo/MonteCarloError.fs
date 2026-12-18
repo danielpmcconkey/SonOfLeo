@@ -8,14 +8,20 @@ type MonteCarloError =
     | AssumptionSetNameRepeated of string
     | AssumptionSetPersistenceOutOfRange of string * float
     | AssumptionSetCorrelationOutOfRange of string * string * float
+    | AssumptionSetCorrelationsNotPositiveSemidefinite of string * float
     | AssumptionSetVolatilityNegative of string * string * float
     | EmbeddedResourceMissing of string
+    | FatTailDegreesOfFreedomNotAboveTwo of float
+    | FutureNumberNegative of int
+    | FutureReturnConversionNotConverged of string * string * float
+    | FutureReturnOutOfRange of string * string * float
     | InflationPathTooShort of string * int * string * string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
     | MarketHistoryIsEmpty
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
+    | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
     | RulesRoundingModeUnknown of string * string
@@ -30,6 +36,7 @@ type MonteCarloError =
     | RulesRowYearsNotContiguous of string * int * int
     | RulesTableBandInvalid of string * string
     | RulesTableYearMissing of string * int
+    | SpliceReplayStartsOutsideFuture of string * string * string
 
     interface IAppError with
         member this.DomainName = nameof MonteCarloError
@@ -41,14 +48,20 @@ type MonteCarloError =
             | AssumptionSetNameRepeated name -> $"Assumption Set {name} appears more than once."
             | AssumptionSetPersistenceOutOfRange(set, value) -> $"Assumption Set {set}: inflation persistence {value} is outside (−1, 1)."
             | AssumptionSetCorrelationOutOfRange(set, pair, value) -> $"Assumption Set {set}: the {pair} correlation {value} is outside [−1, 1]."
+            | AssumptionSetCorrelationsNotPositiveSemidefinite(set, stockBond) -> $"Assumption Set {set}: with the stock–bond correlation overridden to {stockBond}, its correlations are not positive semidefinite."
             | AssumptionSetVolatilityNegative(set, item, value) -> $"Assumption Set {set}: {item} volatility {value} is negative."
             | EmbeddedResourceMissing name -> $"The simulator's embedded resource {name} is missing from its assembly."
+            | FatTailDegreesOfFreedomNotAboveTwo degrees -> $"The fat-tail degrees of freedom {degrees} must exceed 2."
+            | FutureNumberNegative n -> $"Future {n} cannot be generated: its number is negative."
+            | FutureReturnConversionNotConverged(set, item, expected) -> $"Assumption Set {set}: the {item} expected return {expected} did not convert to a log mean and variance within 1,000 iterations."
+            | FutureReturnOutOfRange(set, item, expected) -> $"Assumption Set {set}: the {item} expected return {expected} is −100 percent or less, which has no log return."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
+            | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."
             | RulesRoundingModeUnknown(row, mode) -> $"Rules row {row}: unknown rounding mode \"{mode}\"."
@@ -63,5 +76,6 @@ type MonteCarloError =
             | RulesRowYearsNotContiguous(row, first, last) -> $"Rules row {row}: its years from {first} to {last} are not contiguous."
             | RulesTableBandInvalid(table, detail) -> $"Rules table {table}: {detail}."
             | RulesTableYearMissing(table, year) -> $"Rules table {table} has no entry for {year} or any year before it."
+            | SpliceReplayStartsOutsideFuture(start, first, last) -> $"A replay starting {start} cannot be spliced onto a Future that runs from {first} to {last}."
 
 let toAppError (e: MonteCarloError) : IAppError = e :> IAppError
