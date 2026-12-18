@@ -16,7 +16,18 @@
     <Compile Include="MarketHistory.fs" />
     <Compile Include="SharedContracts.fs" />
     <Compile Include="EmbeddedData.fs" />
+    <Compile Include="DeterministicMath.fs" />
     <Compile Include="RulesProjection.fs" />
+    <Compile Include="Rng.fs" />
+    <Compile Include="Normal.fs" />
+    <Compile Include="Gamma.fs" />
+    <Compile Include="StudentT.fs" />
+    <Compile Include="Cholesky.fs" />
+    <Compile Include="ParameterConversion.fs" />
+    <Compile Include="FutureGenerators.fs" />
+    <Compile Include="HistoricalReplayGenerator.fs" />
+    <Compile Include="FutureTables.fs" />
+    <Compile Include="Splice.fs" />
   </ItemGroup>
 
   <ItemGroup>

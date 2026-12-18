@@ -40,30 +40,6 @@ let settings
               realWageDifferential = differential
               medicalTrend = trend }
 
-let private intPow (x: float) (n: int) : float =
-    let mutable result = 1.0
-    let mutable b = x
-    let mutable e = n
-    while e > 0 do
-        if e &&& 1 = 1 then
-            result <- result * b
-        b <- b * b
-        e <- e >>> 1
-    result
-
-// Newton's method on x¹² = a, in IEEE arithmetic only, so it gives the same bits on every machine.
-let private twelfthRoot (a: float) : float =
-    let mutable x = 1.0 + (a - 1.0) / 12.0
-    let mutable i = 0
-    let mutable moving = true
-    while moving && i < 100 do
-        let x11 = intPow x 11
-        let next = x - (x11 * x - a) / (12.0 * x11)
-        moving <- next <> x
-        x <- next
-        i <- i + 1
-    x
-
 /// Rounds once by the row's rule. Nearest takes a half step up, as every tie the rules data states does. Both modes
 /// treat a quotient within 10⁻⁹ (relative) of a whole step as that step, so float noise in an exact product does not
 /// lose a step.
@@ -99,7 +75,7 @@ module IndexPath =
             cumulative[i + 1] <- cumulative[i] * (1.0 + monthlyInflation[i])
         { firstMonth = firstMonth
           annualAsOfFactor = 1.0 + asOfInflation
-          monthlyAsOfFactor = twelfthRoot (1.0 + asOfInflation)
+          monthlyAsOfFactor = DeterministicMath.twelfthRoot (1.0 + asOfInflation)
           cumulative = cumulative }
 
     let firstMonth (p: IndexPath) = p.firstMonth
@@ -110,7 +86,7 @@ module IndexPath =
     /// The index's growth from the start of `from` to the start of `until`; Error names the month the path lacks.
     let growth (from: Month.Month) (until: Month.Month) (p: IndexPath) : Result<float, Month.Month> =
         let beforeAsOf = max 0 (Month.monthsFrom from (if Month.index until < Month.index p.firstMonth then until else p.firstMonth))
-        let pre = intPow p.annualAsOfFactor (beforeAsOf / 12) * intPow p.monthlyAsOfFactor (beforeAsOf % 12)
+        let pre = DeterministicMath.intPow p.annualAsOfFactor (beforeAsOf / 12) * DeterministicMath.intPow p.monthlyAsOfFactor (beforeAsOf % 12)
         if Month.index until <= Month.index p.firstMonth then
             Ok pre
         else
@@ -165,9 +141,9 @@ let rec valueFor
         | Frozen -> Ok last
         | Scheduled after -> Ok(after |> Option.defaultValue last)
         | Cpi -> indexed (fun f -> f)
-        | Chained -> indexed (fun f -> f / intPow (1.0 + settings.chainedGap) t)
-        | Wage -> indexed (fun f -> f * intPow (1.0 + settings.realWageDifferential) t)
-        | Trend MedicalTrend -> indexed (fun f -> f * intPow (1.0 + settings.medicalTrend) t)
+        | Chained -> indexed (fun f -> f / DeterministicMath.intPow (1.0 + settings.chainedGap) t)
+        | Wage -> indexed (fun f -> f * DeterministicMath.intPow (1.0 + settings.realWageDifferential) t)
+        | Trend MedicalTrend -> indexed (fun f -> f * DeterministicMath.intPow (1.0 + settings.medicalTrend) t)
         | ColaSeptToSept ->
             path
             |> growthFor row year (Month.create (year - 1) 10) (Month.create year 10)
