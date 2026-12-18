@@ -68,6 +68,9 @@
     <Compile Include="MonteCarlo\Funding.fs" />
     <Compile Include="MonteCarlo\RothHsa.fs" />
     <Compile Include="MonteCarlo\AssetClassReduction.fs" />
+    <Compile Include="MonteCarlo\RetirementMonth.fs" />
+    <Compile Include="MonteCarlo\TaxSettlement.fs" />
+    <Compile Include="MonteCarlo\RmdConversion.fs" />
     <Compile Include="MonteCarlo\Report.fs" />
   </ItemGroup>
 
