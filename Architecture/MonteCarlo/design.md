@@ -339,14 +339,16 @@ Projected Split."*
 qualified only five years after the first Roth contribution, but the configuration (§3) carries no
 such year. The build takes the least favourable reading: Roth earnings are never qualified; they are
 ordinary income when withdrawn, and carry additional tax before 59½. Under the baseline Roth comes
-last, so this rarely binds. Flagged (E-3).
+last, so this rarely binds. Flagged (E-3), and written into REQ-MC-9.11 (2026-12-18,
+`spec-edits.md` 21, per the ruling on plan review PR-6).
 
-**I-35. The spousal benefit. (c)** Rules data §8.5 and REQ-MC-7.2 say a dually entitled Person
-receives "the larger of own and spousal". Law (42 USC 402(b), (k)) pays own benefit plus the
+**I-35. The spousal benefit. (c)** Rules data §8.5 and REQ-MC-7.2 (before its 2026-12-18 edit) say
+a dually entitled Person receives "the larger of own and spousal". Law (42 USC 402(b), (k)) pays own benefit plus the
 reduced excess of half the worker's PIA over the Person's own PIA, each reduced for its own start
 month; the two differ in both directions depending on claiming ages. The build computes both and
-pays the smaller. This departs from the spec's words (AR-2 is right about that); the departure is
-the brief's rule for a point where the spec seems wrong in law, and it is flagged (E-4).
+pays the smaller. This departed from the spec's words (AR-2 was right about that); per the ruling on
+plan review PR-6, REQ-MC-7.2 now states it (2026-12-18, `spec-edits.md` 20), and it stays flagged
+(E-4).
 
 **I-36. Net investment income. (a)** Computed as law defines it: interest, dividends, net capital
 gains (after the loss limit, not below zero) and the rental's net income when positive; tax-deferred
@@ -462,9 +464,9 @@ The traceability script greps every git-tracked file under `Tests/` for the ID p
 project is seen; a requirement ID may appear only where a test in that file covers it, and never a
 waived one (the stale-waiver check). Integrated tests may not hard-wire a near-present date
 (`check-hardwired-dates.sh`) and may not create database objects (`check-test-ddl.sh`): the results
-test database is built by the migrations. A Run with N ≥ 1,000 is never needed by isolated tests:
-the N floor is one `confirm` at Run validation, and every inner function takes N as an argument
-(§14). The form-5 test uses a configuration with one candidate, a coarse grid and N = 1,000 with
+test database is built by the migrations. A Run with N ≥ 1,000 is never needed by isolated tests
+with real Lives: the N floor is one check at the start of `FiTest.run`, and every inner function
+takes N as an argument (§14); stub-Life tests of `FiTest.run` use N = 1,000. The form-5 test uses a configuration with one candidate, a coarse grid and N = 1,000 with
 one Assumption Set (a few minutes).
 
 ---
@@ -667,8 +669,9 @@ first) fix the types that cross slice boundaries:
   (REQ-MC-11.1), and the snapshot handle;
 - `RetirementOutcome`: REQ-MC-11.1's record (bankrupt month option, Years Short, Forced Equity
   Sales, lowest Funded Ratio and month, Stress-free, year-end Portfolio, countable wealth and
-  cumulative inflation, year taxes, healthcare and credit) plus, for a replay, `windowEnd` and the
-  Funded Ratio at it;
+  cumulative inflation, year taxes, healthcare and credit), the policy it ran under (a reference to
+  the policy's name, version and parameters, REQ-MC-9.1; plan review PR-4) plus, for a replay,
+  `windowEnd` and the Funded Ratio at it;
 - `LifeRequest`: (scope, Future set or replay start month, n, candidate, tested pair or `Unrescaled`,
   `stopAtWindowEnd`);
 - `ILifeRunner`: `runProjection` and `runRetirement : LifeRequest -> Result<RetirementOutcome,
@@ -991,9 +994,12 @@ deserialising: every property must name a field of its record (else "unrecognise
 JSON path), every non-option field must be present (else "missing item", with its path). Then
 `Json.fromJson` deserialises (the shared options are not changed). Then each value is validated and
 turned into core types (`HouseholdConfig.create`, returning every error named); with the Start State
-it checks REQ-MC-2.4 to 2.8, 3.2, 3.17, the state carried by the rules data (REQ-MC-7.7), I-14,
-I-18, I-28, N ≥ 1,000, positive semidefinite correlations, alternate rules sets with distinct
-versions (AR-11), and a code version that carries a commit (AR-21). All before any Life.
+it checks REQ-MC-2.4 to 2.8, 3.2, 3.17, I-14, I-18 and I-28. The Run's validation (the `run` route)
+then calls the checks each owning slice builds (`build-plan.md`, plan review PR-3): the state carried
+by the rules data (REQ-MC-7.7, the tax functions), N ≥ 1,000 (REQ-MC-12.6, `FiTest.run`), positive
+semidefinite correlations (REQ-MC-5.2, the generators), rules data carrying a version (REQ-MC-4.4),
+alternate rules sets with distinct versions (AR-11), and a code version that carries a commit
+(AR-21). All before any Life.
 
 ### 8.3 The exemplar (`Tests/Tests.Helpers/MonteCarlo/household.exemplar.json`)
 
@@ -1346,7 +1352,7 @@ How each finding of `arch-review-design.md` was settled (rulings: `design-ruling
 | Finding | Settled |
 |---|---|
 | AR-1 run time | Settled by E-1's ruling: configuration, all exact speedups, `estimate`, a warning (not a refusal) over 10 h; escalated only if the measured end-to-end cost at a reasonable configuration exceeds 10 h (§12.4). |
-| AR-2 spousal benefit | Not accepted as a fix: E-4 ruled to keep I-35 (pay the smaller) as a flagged least-favourable reading; the reviewer is right that it departs from the spec's words (I-35, `flags.md`). |
+| AR-2 spousal benefit | Not accepted as a fix: E-4 ruled to keep I-35 (pay the smaller) as a flagged least-favourable reading; the reviewer was right that it departed from the spec's words, and REQ-MC-7.2 was edited to match (plan review PR-6; I-35, `flags.md`). |
 | AR-3 replay window | Ruled from the spec's text: the window is the configured minimum window from the candidate, ended at the Horizon; I-16 replaced and its clarification rewritten (I-16, REQ-MC-12.7). |
 | AR-4 order of work | Accepted: residency groups hold both correlations until every measurement is done; memory revised to 2–3.5 GB; chart Lives re-simulated (§6, §11.2, I-6). |
 | AR-5 shared mutable replay cache | Accepted: a replay phase builds every splice and replay result into an immutable table before any scan (§6, §11.2 step 4, I-17). |

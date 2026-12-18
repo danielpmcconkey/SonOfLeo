@@ -4,7 +4,9 @@ The computability clarifications approved in `design-rulings.md` ("The design's 
 clarifications"), written into `Specs/Behavioral/MonteCarlo.md`. Each is the smallest wording
 that settles the point, placed in the requirement or term it clarifies and dated 2026-12-18. None
 changes a threshold, a policy rule, a tax treatment, or the definition of bankruptcy, stress or
-passing. The Waived and Unenforceable tables are untouched. No requirement was added, renumbered
+passing. Two later edits (20 and 21, below the table) write least-favourable readings into the spec,
+per the build lead's ruling on `plan-review.md` PR-6. The Waived and Unenforceable tables are
+untouched. No requirement was added, renumbered
 or withdrawn.
 
 | # | Where | The change (text added) | Reason | Design note |
@@ -28,6 +30,18 @@ or withdrawn.
 | 17 | REQ-MC-12.4 | "When the Projected Split is zero, the Total Requirement's tested pairs are wholly available." | The Projected Split's proportion is undefined when both its parts are zero. | I-4 |
 | 18 | REQ-MC-12.7 | "The window is the configured minimum window, from the candidate; it ends at the Horizon if that comes first. The Life lives on past it for the records, but passes or fails on the window." | The requirement names a "configured minimum window" and then judges "within the window" and "at the window's end" without fixing which span. Ruled from the spec's text (AR-3); the literal and stricter reading, under which the Funded Ratio leg is never vacuous. | I-16, replaced per AR-3 |
 | 19 | REQ-MC-12.12 | "The alternate-rules sensitivity has its own Projection Lives and Projected Split." | An alternate rules set changes working-life limits, so reusing the current set's Projection Lives would mix rules. Approved explicitly in the rulings. | I-33 |
+
+## Least-favourable readings written into the spec (plan review PR-6, 2026-12-18)
+
+The spec is the authority the tests are written from, so a reading the build takes where the spec
+seems wrong in law, or leaves a treatment open, is written into the requirement it changes; the test
+then asserts what the build does. Each edit carries a *Why* in the spec saying it is the least
+favourable reading pending Dan's ruling. Both remain flags (`flags.md` 1 and 2).
+
+| # | Where | The change | Reason | Design note |
+|---|---|---|---|---|
+| 20 | REQ-MC-7.2 | "the spousal benefit where larger" becomes "the spousal benefit", and added: "A Person entitled to both receives the smaller of the rules data's larger of own and spousal benefit, and own benefit plus the reduced excess of half the worker's primary insurance amount over own." | The rules data's rule and the statutory one (42 USC 402(b), (k)) differ in both directions; the build pays the smaller (E-4). Without the edit a test named REQ-MC-7.2 would assert against its requirement (PR-6). Changes a benefit treatment: a question for Dan. | I-35 |
+| 21 | REQ-MC-9.11 | "Roth earnings are never treated as qualified: earnings withdrawn are ordinary income and carry additional tax before 59½ (from a Roth employer plan, unless the rule of 55 applies)." | The configuration holds no first Roth contribution year, so the five-year clock cannot be computed; the spec left the treatment open (E-3). Fixes a tax treatment: a question for Dan. | I-34 |
 
 ## Proposed but not applied
 

@@ -535,10 +535,15 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 
 - **REQ-MC-7.2** Social Security for each Person begins in the month REQ-MC-3.20 gives (rules
   data §8.5). Its amount follows the rules data: indexed earnings, the primary insurance amount
-  at eligibility, the claiming-age adjustment, the spousal benefit where larger, and
+  at eligibility, the claiming-age adjustment, the spousal benefit, and
   cost-of-living increases from the Life's inflation. A spousal benefit begins no earlier than the
   worker's own, is reduced for early claiming by the rules data's spousal schedule, and earns no
-  credit for delay.
+  credit for delay. A Person entitled to both receives the smaller of the rules data's larger of
+  own and spousal benefit, and own benefit plus the reduced excess of half the worker's primary
+  insurance amount over own. (2026-12-18)
+  - *Why:* the rules data's "larger of own and spousal" and the law's own-plus-excess differ in
+    both directions; the smaller is the least favourable reading, taken pending Dan's ruling
+    (`flags.md` 2). (2026-12-18)
 - **REQ-MC-7.3** The FI test uses **payable** benefits: scheduled benefits multiplied by the
   rules data's payable-fraction schedule by year (from the latest Trustees Report). Scheduled
   benefits are reported beside them (REQ-MC-12.12). (Hobson's proposal; Dan, 2026-12-13: "Sure")
@@ -785,6 +790,11 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   part earnings in proportion; the earnings are taxable, and carry additional tax unless the rule
   of 55 applies. The policy may roll a Roth employer plan into the Roth IRA at the Retirement
   Date, carrying its basis across as contribution basis; the baseline policy does. (2026-12-14)
+  Roth earnings are never treated as qualified: earnings withdrawn are ordinary income and carry
+  additional tax before 59½ (from a Roth employer plan, unless the rule of 55 applies). (2026-12-18)
+  - *Why:* the configuration holds no first-contribution year, so the five-year clock cannot be
+    computed; never qualified is the least favourable reading, taken pending Dan's ruling
+    (`flags.md` 1). (2026-12-18)
 
 ### The HSA
 

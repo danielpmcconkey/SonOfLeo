@@ -27,19 +27,23 @@ reading cuts both ways, the entry says so.
   baseline Roth is drawn last, so this rarely binds.
 - **Would settle it:** each Person's first Roth IRA contribution year and the Roth employer plan's
   first designated Roth contribution year, added to the configuration (§3).
+- **Spec:** written into REQ-MC-9.11 (2026-12-18, `spec-edits.md` 21), so tests cite it there.
 
 ### 2. The spousal benefit pays the smaller of two readings (E-4, design I-35)
 
-- **The spec says:** REQ-MC-7.2 and rules data §8.5: a dually entitled Person receives "the larger
-  of own and spousal" (the spousal benefit where larger).
+- **The spec said:** REQ-MC-7.2 and rules data §8.5: a dually entitled Person receives "the larger
+  of own and spousal" (the spousal benefit where larger). REQ-MC-7.2 now says what the build does
+  (2026-12-18, `spec-edits.md` 20); rules data §8.5 still states the larger-of rule, which the build
+  computes as one of the two candidates.
 - **The build does:** computes both that rule and the statutory one (42 USC 402(b), (k): own
   benefit plus the excess of half the worker's primary insurance amount over the Person's own,
   each reduced for its own start month) and pays the smaller of the two each month.
 - **Why it is less favourable:** the two readings differ in both directions depending on the two
   claiming ages; the smaller of two candidates is never more than either. This departs from the
-  spec's words, as the architecture review said (AR-2); the departure is the brief's rule for a
-  point where the spec seems wrong in law.
-- **Would settle it:** Hobson or Dan confirming which rule the rules data should state.
+  spec's original words, as the architecture review said (AR-2); per the build lead's ruling on
+  plan review PR-6 the spec was edited to match, so the tests assert this reading under REQ-MC-7.2.
+- **Would settle it:** Hobson or Dan confirming which rule REQ-MC-7.2 and the rules data should
+  state.
 
 ### 3. Social Security earnings in the Retirement Date's year exclude pre-tax deferrals (E-5)
 
