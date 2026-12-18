@@ -70,6 +70,10 @@
     <Compile Include="HsaPolicy.fs" />
     <Compile Include="AssetClassReduction.fs" />
     <Compile Include="Funding.fs" />
+    <Compile Include="RothConversion.fs" />
+    <Compile Include="Rmd.fs" />
+    <Compile Include="TaxSettlement.fs" />
+    <Compile Include="RetirementMonth.fs" />
     <Compile Include="Percentile.fs" />
     <Compile Include="Grid.fs" />
     <Compile Include="PassRule.fs" />
