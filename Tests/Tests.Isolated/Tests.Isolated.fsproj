@@ -65,6 +65,7 @@
     <Compile Include="MonteCarlo\Replays.fs" />
     <Compile Include="MonteCarlo\PathAndPosition.fs" />
     <Compile Include="MonteCarlo\FiTestOrchestration.fs" />
+    <Compile Include="MonteCarlo\Report.fs" />
   </ItemGroup>
 
   <ItemGroup>
