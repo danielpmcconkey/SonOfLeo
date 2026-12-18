@@ -17,6 +17,13 @@
     <Compile Include="SharedContracts.fs" />
     <Compile Include="EmbeddedData.fs" />
     <Compile Include="RulesProjection.fs" />
+    <Compile Include="SocialSecurity.fs" />
+    <Compile Include="EarningsRecord.fs" />
+    <Compile Include="Marketplace.fs" />
+    <Compile Include="AcaCredit.fs" />
+    <Compile Include="Medicare.fs" />
+    <Compile Include="OutOfPocket.fs" />
+    <Compile Include="Hsa.fs" />
   </ItemGroup>
 
   <ItemGroup>
