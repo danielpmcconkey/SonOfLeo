@@ -9,7 +9,7 @@ let ``REQ-MC-9.9 an account's minimum for a year is its prior December 31 balanc
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.9 a Person born in 1959 first distributes in the year they reach 73, and a Person born in 1960 not until the year they reach 75`` () =
+let ``REQ-MC-9.9 a Person's first required distribution is in the year they reach the rules data's RMD age for their year of birth, and none is taken in any earlier year`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

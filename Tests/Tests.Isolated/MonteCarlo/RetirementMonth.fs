@@ -14,15 +14,19 @@ let ``REQ-MC-3.12 outside the spouse-income sensitivity a configured spouse inco
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.12 in the spouse-income sensitivity the spouse's income is paid to household cash in every month after the Retirement Date up to its end month, and in no month after it`` () =
+let ``REQ-MC-3.12 REQ-MC-3.4 in the spouse-income sensitivity the spouse's income is paid to household cash in each month from the Retirement Date's month to its end month inclusive, and in no other month`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.12 in the spouse-income sensitivity a fixed spouse income is received at its configured amount whatever the Life's inflation, and a price-indexed one at that amount grown by the Life's inflation from the as-of date`` () =
+let ``REQ-MC-3.12 in the spouse-income sensitivity a fixed spouse income is paid at its configured amount in every month whatever the Life's inflation`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.12 in the spouse-income sensitivity the year's Net Need is lowered by the year's spouse income, and never below zero`` () =
+let ``REQ-MC-3.12 REQ-MC-3.3 in the spouse-income sensitivity a price-indexed spouse income is paid at its configured amount compounded by the Life's monthly inflation from the as-of date`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.12 in the spouse-income sensitivity the year's Net Need is the baseline Net Need less the year's spouse income`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -38,7 +42,7 @@ let ``REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum is paid in its
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum larger than the brokerage empties the brokerage, draws no other account and household cash, and the Life goes on`` () =
+let ``REQ-MC-3.14 before the Retirement Date a Portfolio Lump Sum larger than the brokerage empties the brokerage, draws neither household cash nor any other account, and does not make the Life bankrupt`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -46,7 +50,7 @@ let ``REQ-MC-3.14 before the Retirement Date an Earnings Lump Sum sells nothing 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.14 before the Retirement Date the tax on the gains of a Portfolio Lump Sum's brokerage sale is not charged to the Portfolio`` () =
+let ``REQ-MC-3.14 before the Retirement Date selling appreciated brokerage holdings for a Portfolio Lump Sum adds no tax to any required outflow`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -58,7 +62,7 @@ let ``REQ-MC-3.14 from the Retirement Date an Earnings Lump Sum is a required ou
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.14 an Earnings Lump Sum in the Retirement Date's own month is a required outflow of that month`` () =
+let ``REQ-MC-3.14 an Earnings Lump Sum in the Retirement Date's own month is a required outflow of that month at the same amount as a Portfolio Lump Sum`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -66,7 +70,11 @@ let ``REQ-MC-3.14 a Lump Sum in a year leaves that year's Net Need unchanged`` (
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-3.14 a Lump Sum still to come raises the Funded Ratio's present value by its amount discounted to the month`` () =
+let ``REQ-MC-3.14 a Lump Sum leaves every bucket's target size unchanged`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact(Skip = "carried to slice 10: the Funded Ratio and its present value are the Retirement Life's (slice 10)")>]
+let ``REQ-MC-3.14 a Lump Sum still to come adds the present value of its inflated amount in its month to the Funded Ratio's present value, and a Lump Sum already paid adds nothing`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -90,7 +98,7 @@ let ``REQ-MC-7.4 brokerage stock income from the Retirement Date counts in its y
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.4 brokerage bond income from the Retirement Date counts in its year's taxed income as ordinary income`` () =
+let ``REQ-MC-7.4 brokerage bond income from the Retirement Date counts in its year's taxed income as ordinary income, not as qualified dividends`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -102,7 +110,7 @@ let ``REQ-MC-7.4 household cash outside tax-advantaged accounts earns the month'
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.4 the cash return household cash earns from the Retirement Date counts in its year's taxed income as ordinary interest`` () =
+let ``REQ-MC-7.4 the cash return household cash earns from the Retirement Date counts in its year's taxed income as ordinary interest, not as qualified dividends`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -122,11 +130,7 @@ let ``REQ-MC-7.5 a fixed nominal Floor Line charges its configured amount in eve
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.5 a price-indexed Floor Line's charge follows the Future's own monthly inflation path, so two Futures with different inflation paths charge different amounts in the same month`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-7.5 a price-indexed Floor Line's charge in a month is not its amount grown at the Assumption Set's expected inflation when the Future's inflation differs from it`` () =
+let ``REQ-MC-7.5 a price-indexed Floor Line's charge in a month is its configured amount compounded by each month's inflation of the Future from the as-of date to that month`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -134,7 +138,7 @@ let ``REQ-MC-7.6 a month's required outflows after the Retirement Date are the s
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.6 the Retirement Date's own month is charged the Floor Lines due, healthcare and its tax instalment`` () =
+let ``REQ-MC-7.6 the Retirement Date's own month's required outflows are the full post-retirement sum: Floor Lines due, Lump Sums, healthcare and its tax instalment`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

@@ -6,6 +6,10 @@ open Xunit
 // January (REQ-MC-7.9), and the Retirement Date's year's wages (REQ-MC-7.10).
 
 [<Fact>]
+let ``REQ-MC-7.9 the January estimate is the tax on the year's planned income, so a year that unfolds exactly as planned has a December true-up of zero`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-7.9 in a year after the Retirement Date's, each month's tax instalment is one twelfth of the tax the January plan estimated`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -58,7 +62,7 @@ let ``REQ-MC-7.9 an amount still carried when the Life reaches the Horizon is ne
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.10 the Retirement Date's year's wages include the base salary paid in the year before the Retirement Date less that salary's employee pre-tax plan contributions`` () =
+let ``REQ-MC-7.10 the Retirement Date's year's salary wages are the base salary of that year's months before the Retirement Date less its employee pre-tax plan contributions, and no salary from the Retirement Date on`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -67,6 +71,10 @@ let ``REQ-MC-7.10 employee Roth plan contributions do not lower the Retirement D
 
 [<Fact>]
 let ``REQ-MC-7.10 contributions to the primary Person's own HSA before the Retirement Date lower that year's wages by their amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-7.10 contributions to a spouse's HSA do not lower the Retirement Date's year's wages`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
