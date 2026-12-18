@@ -722,6 +722,16 @@ for path in glob.glob(f'{core}/AssumptionSets/assumption-sets-*.json'):
         'Correlation stock–inflation': ('correlations', 'stockInflation', False),
         'Correlation bond–inflation': ('correlations', 'bondInflation', False),
     }
+    # A value the Summary marks "filled (current)" is filled from the outside source that the
+    # "Current income yields" table names for it: the Source cell up to its quoted date.
+    current = re.search(r'## Current income yields[^\n]*\n(.*?)(?=^## |\Z)', as_md, re.S | re.M)
+    current_rows = tables_of(current.group(1))[0]['rows'] if current else []
+    def outside_source(lab):
+        key = 'dividend yield' if lab.startswith('Stocks') else 'SEC yield' if lab.startswith('Bonds') else None
+        for row in current_rows:
+            if key and key in norm(row[0]):
+                return norm(row[2]).split(', "')[0]
+        return None
     seen = set()
     for r_ in t['rows']:
         lab = norm(r_[0])
@@ -740,7 +750,12 @@ for path in glob.glob(f'{core}/AssumptionSets/assumption-sets-*.json'):
             if leaf.get('convention') != conv:
                 fail(f'{where}: convention {leaf.get("convention")} but the Summary says {raw}')
             fm = re.search(r'filled \(([^)]*)\)', raw)
-            if leaf.get('filledFrom') != (fm.group(1) if fm else None):
+            filled = fm.group(1) if fm else None
+            if filled == 'current':
+                filled = outside_source(lab)
+                if filled is None:
+                    fail(f'{where}: filled (current), but the Current income yields table names no source for it')
+            if leaf.get('filledFrom') != filled:
                 fail(f'{where}: filledFrom {leaf.get("filledFrom")} but the Summary says {raw}')
             if ('approximate' in raw) != (leaf.get('note') == 'approximate'):
                 fail(f'{where}: the approximate mark differs from the Summary')

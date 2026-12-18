@@ -1,5 +1,6 @@
 module Business.FinancialServices.MonteCarlo.Rng
 
+open System
 open Business.FinancialServices.MonteCarlo.SharedContracts
 
 // xoshiro256** (Blackman and Vigna, 2018), its state four successive SplitMix64 outputs from the seed.
@@ -56,6 +57,9 @@ let private streamCode (stream: RandomStream) : uint64 =
     | ChiSquare -> 2UL
     | Parameter -> 3UL
 
-/// (set <<< 60) ||| (stream <<< 52) ||| n: one seed per (set, stream, n), so no seed is in two sets. n must not be negative.
+/// (set <<< 60) ||| (stream <<< 52) ||| n: one seed per (set, stream, n), so no seed is in two sets. A negative n
+/// would fill the set's and stream's bits when widened, so it is refused.
 let seedFor (set: FutureSetId) (stream: RandomStream) (n: int) : uint64 =
+    if n < 0 then
+        raise (ArgumentOutOfRangeException(nameof n, n, "A Future's number cannot be negative."))
     (setCode set <<< 60) ||| (streamCode stream <<< 52) ||| uint64 n

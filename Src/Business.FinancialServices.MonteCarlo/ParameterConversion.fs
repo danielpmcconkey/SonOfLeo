@@ -66,26 +66,33 @@ type MonthlyParameters =
       stockYield: float
       bondYield: float }
 
-let private failure (set: AssumptionSet) (item: string) (expected: float) (f: ConversionFailure) : MonteCarloError =
+let private failure (set: AssumptionSet) (asset: AssetClass) (expected: float) (f: ConversionFailure) : MonteCarloError =
     match f with
-    | NoLogReturn -> FutureReturnOutOfRange(set.name, item, expected)
-    | NotConverged -> FutureReturnConversionNotConverged(set.name, item, expected)
+    | NoLogReturn -> FutureReturnOutOfRange(set.name, asset, expected)
+    | NotConverged -> FutureReturnConversionNotConverged(set.name, asset, expected)
 
 /// The stock or bond monthly log moments at this expected annual return, in the set's own convention.
-let assetMonthly (set: AssumptionSet) (item: string) (assets: AssetAssumptions) (expected: float) : Result<LogMoments, MonteCarloError> =
+let assetMonthly (set: AssumptionSet) (asset: AssetClass) (expected: float) : Result<LogMoments, MonteCarloError> =
+    let assets =
+        match asset with
+        | Stock -> set.stocks
+        | Bond -> set.bonds
     // AssumptionSet.create refuses a stock or bond return without a convention.
     let convention = assets.expectedReturn.convention |> Option.defaultValue Geometric
-    monthly convention expected assets.volatility.value |> Result.mapError (failure set item expected)
+    monthly convention expected assets.volatility.value |> Result.mapError (failure set asset expected)
 
-/// The set's monthly parameters; asOfInflation is the configured annual inflation at the as-of date.
+/// The set's monthly parameters; asOfInflation is the configured annual inflation at the as-of date, refused at
+/// −100% or less, which has no monthly rate.
 let forAssumptionSet (set: AssumptionSet) (asOfInflation: float) : Result<MonthlyParameters, MonteCarloError> =
     match
-        assetMonthly set "stock" set.stocks set.stocks.expectedReturn.value,
-        assetMonthly set "bond" set.bonds set.bonds.expectedReturn.value
+        asOfInflation > -1.0,
+        assetMonthly set Stock set.stocks.expectedReturn.value,
+        assetMonthly set Bond set.bonds.expectedReturn.value
     with
-    | Error e, _
-    | _, Error e -> Error e
-    | Ok stock, Ok bond ->
+    | false, _, _ -> Error(AsOfInflationNotAboveMinusOne asOfInflation)
+    | _, Error e, _
+    | _, _, Error e -> Error e
+    | true, Ok stock, Ok bond ->
         let persistence = set.inflationPersistence.value
         let inflationMean = DeterministicMath.monthlyRate set.inflationRate.value
         Ok

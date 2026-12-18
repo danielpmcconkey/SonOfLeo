@@ -781,7 +781,11 @@ series, which keeps the correlations.
 Cholesky–Banachiewicz on the 3×3 covariance. A pivot below −10⁻¹² × (largest diagonal) means the
 matrix is not positive semidefinite: the Run fails before any Life, naming the set and the override
 (REQ-MC-5.2). A pivot within ±10⁻¹² × diagonal is set to zero and its column below it to zero
-(semidefinite, singular). The check runs at validation for every (set, correlation value) of the Run.
+(semidefinite, singular); that is allowed only when each remainder in the column below it is within
+10⁻⁶ × the largest diagonal, and one outside it fails as not positive semidefinite. So "positive
+semidefinite" is read within these tolerances: a zero pivot with a remainder of 10⁻⁷ below it
+(determinant about −10⁻¹⁴) is accepted (review CR-6, 2026-12-18; harmless for correlations given to
+two decimals). The check runs at validation for every (set, correlation value) of the Run.
 
 ### 5.6 Seeds and disjoint sets (REQ-MC-5.6)
 
@@ -790,7 +794,8 @@ seed = (setCode <<< 60) ||| (streamCode <<< 52) ||| n        n < 2⁵²
 setCode: training 1, validation 2, test 3       streamCode: monthly 1, chi-square 2, parameter 3
 ```
 
-The map from (set, stream, n) to seed is injective, so no seed is in two sets. A seed depends on the
+The map from (set, stream, n) to seed is injective, so no seed is in two sets. `Rng.seedFor` refuses a
+negative n, whose widening would fill the set and stream bits. A seed depends on the
 set and n alone (I-15).
 
 ### 5.7 Identity

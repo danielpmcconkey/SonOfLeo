@@ -13,8 +13,10 @@ open Tests.Isolated.MonteCarlo.RandomNumbers
 // Every expected value is the spec's arithmetic (REQ-MC-5.1, REQ-MC-5.3) on the invented set in
 // RandomNumbers.fs, or a figure of Specs/Data/MonteCarloAssumptionSets.md, computed by hand or by the
 // independent Python reference reproduced in names/s2-seen-to-fail.md (its own geometric solve,
-// Cholesky factor, polar-method normals, Python's math.log/exp and (1 + r) ** (1/12)). None is
-// obtained from the code under test.
+// Cholesky factor, polar-method normals, Python's math.log/exp and (1 + r) ** (1/12)). The generated
+// Futures' golden values, compared bit for bit, come from the independent Java reference in the same
+// file (Java's StrictMath, which is fdlibm 5.3, the monthly rate by the Newton iteration it states).
+// None is obtained from the code under test.
 //
 // The invented set, converted by hand (Python reference):
 //   stock 7% geometric, sigma 16%: s^2 = 0.021645284113130783 (A = 0.08164311800390833), log mean
@@ -153,22 +155,22 @@ let ``REQ-MC-5.1 a Future has one stock, bond, cash and inflation return for eac
 // RandomNumbers.fs, three a month in the order stock, bond, inflation. With every correlation zero,
 // month t's stock log return is 0.005638220706151238 + sqrt(0.0018037736760942319) z(3t), and the
 // bond's 0.003129939617103571 + sqrt(0.0002769062913397462) z(3t + 1); e to each, less one, is
-// (Python): stock −0.04207417068160402, 0.006348590792937481, 0.012997195325890942;
+// (Java reference, bit for bit): stock −0.042074170681603906, 0.006348590792937481, 0.012997195325890942;
 // bond −0.010856515712233228, −0.0162134531340431, −0.003955563188176137.
 [<Fact>]
 let ``REQ-MC-5.1 a month's stock and bond returns are e to that month's drawn log return, less one`` () =
     let f = future (generator uncorrelated uncorrelatedSettings) Training 0 3
-    assertClose 1e-15 [| -0.04207417068160402; 0.006348590792937481; 0.012997195325890942 |] f.stockTotal
-    assertClose 1e-15 [| -0.010856515712233228; -0.0162134531340431; -0.003955563188176137 |] f.bondTotal
+    assertBits [| -0.042074170681603906; 0.006348590792937481; 0.012997195325890942 |] f.stockTotal
+    assertBits [| -0.010856515712233228; -0.0162134531340431; -0.003955563188176137 |] f.bondTotal
 
 // The deviation before month 1 is 1.03^(1/12) − 1 − m = 0.0024662697723036864 − 0.002059836269842741.
 // Each month: deviation = 0.5 × previous deviation + 0.0022963615944293766 × z(3t + 2), the golden
-// normals 0.7963574974044438, −0.42627000886935174, ... ; inflation = m + deviation (Python):
-// 0.004091777793548671, −0.0007652234400024665, 0.0030247060496456342.
+// normals 0.7963574974044438, −0.42627000886935174, ... ; inflation = m + deviation (Java reference,
+// bit for bit): 0.004091777793548782, −0.0007652234400023, 0.0030247060496458285.
 [<Fact>]
 let ``REQ-MC-5.1 a month's inflation is the monthly mean plus persistence times the previous month's deviation from the mean, plus that month's shock`` () =
     let f = future (generator uncorrelated uncorrelatedSettings) Training 0 3
-    assertClose 1e-15 [| 0.004091777793548671; -0.0007652234400024665; 0.0030247060496456342 |] f.inflation
+    assertBits [| 0.004091777793548782; -0.0007652234400023; 0.0030247060496458285 |] f.inflation
 
 // With no inflation volatility there is no shock, so month t's deviation is 0.5^t × d0, where
 // d0 = 1.06^(1/12) − 1 − 1.025^(1/12) + 1 = 0.0028077142955003076. Inflation is m + 0.5 d0,
@@ -191,6 +193,16 @@ let ``REQ-MC-5.1 a month's cash return is that month's inflation plus the set's 
     let f = future (generator invented settings) Training 0 120
     let spreads = Array.map2 (fun c i -> c - i) f.cash f.inflation
     assertClose 1e-15 (Array.create 120 cashSpreadMonthly) spreads
+
+// The as-of inflation becomes monthly as (1 + r)^(1/12) − 1, which has no value at or below −100%.
+[<Fact>]
+let ``REQ-MC-5.1 an as-of inflation of -100 percent or less is refused, as it has no monthly rate`` () =
+    let refusal (asOf: float) =
+        match LognormalGenerator.create invented { settings with asOfInflation = asOf } with
+        | Error(AsOfInflationNotAboveMinusOne r) -> Some r
+        | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"; None
+        | Ok _ -> None
+    Assert.Equal<float option list>([ Some -1.0; Some -1.5; None ], [ refusal -1.0; refusal -1.5; refusal -0.5 ])
 
 // =============================================================================
 // REQ-MC-5.2 the Assumption Set
@@ -236,7 +248,8 @@ let ``REQ-MC-5.2 each exemplar Assumption Set gives every listed parameter, and 
         conventions)
 
 // A missing parameter is refused, naming the set and the parameter: an invented set whose stock
-// return states no convention, and the exemplar file with Vanguard's bond volatility removed.
+// return states no convention; the exemplar file with Vanguard's bond volatility removed; and with
+// J.P. Morgan's whole inflation group removed, its first parameter, the inflation rate.
 [<Fact>]
 let ``REQ-MC-5.2 an Assumption Set missing a listed parameter fails, naming the set and the parameter`` () =
     let noConvention = { invented with stocks = { invented.stocks with expectedReturn = value 0.07 } }
@@ -248,13 +261,20 @@ let ``REQ-MC-5.2 an Assumption Set missing a listed parameter fails, naming the 
         match EmbeddedData.assumptionSetsJson () with
         | Ok j -> j
         | Error e -> failwith ((toAppError e).ToMessage())
-    let root = JsonNode.Parse json
-    root["sets"].[0].["bonds"].AsObject().Remove "volatility" |> ignore
-    match MonteCarloDataConverters.readAssumptionSets (root.ToJsonString()) with
-    | Ok _ -> Assert.Fail "Expected failure; got success"
-    | Error e ->
-        let message = e.ToMessage()
-        Assert.True(message.Contains "Vanguard" && message.Contains "bond" && message.Contains "volatility", $"Expected an error naming Vanguard's bond volatility; got: {message}")
+    let without (set: int) (group: string) (field: string option) =
+        let root = JsonNode.Parse json
+        match field with
+        | Some f -> root["sets"].[set].[group].AsObject().Remove f |> ignore
+        | None -> root["sets"].[set].AsObject().Remove group |> ignore
+        match MonteCarloDataConverters.readAssumptionSets (root.ToJsonString()) with
+        | Error(:? MonteCarloError as e) when (e.IsAssumptionSetParameterMissing) ->
+            match e with
+            | AssumptionSetParameterMissing(name, item) -> Some(name, item)
+            | _ -> None
+        | Error e -> Assert.Fail $"Wrong error. {e.ToMessage()}"; None
+        | Ok _ -> Assert.Fail "Expected failure; got success"; None
+    Assert.Equal(Some("Vanguard", "bond volatility"), without 0 "bonds" (Some "volatility"))
+    Assert.Equal(Some("J.P. Morgan", "inflation rate"), without 1 "inflation" None)
 
 // Cash less inflation, by hand: Vanguard 3.70 − 2.00 = 1.70; J.P. Morgan 3.20 − 2.40 = 0.80;
 // BlackRock 3.81 − 2.00 = 1.81; Historical 4.25 − 3.56 = 0.69. A generated month's cash less its
@@ -377,6 +397,28 @@ let ``REQ-MC-5.2 REQ-MC-5.8 a stock-bond override that leaves the correlations p
         let finite = Array.forall System.Double.IsFinite
         Assert.True(finite f.stockTotal && finite f.bondTotal && finite f.cash && finite f.inflation, "every month's four values are numbers")
 
+// Cholesky–Banachiewicz on stated matrices (Java reference, StrictMath.sqrt, bit for bit):
+// [[4, 2, −2], [2, 10, 2], [−2, 2, 6]] factors to [[2, 0, 0], [1, 3, 0], [−1, 1, 2]]; the invented
+// set's correlations to [[1, 0, 0], [0.2, 0.9797958971132712, 0], [−0.1, −0.2857738033247041,
+// 0.9530652303663865]]. Stock–bond −0.9 with the other two 0.9 (determinant −2.888) has none.
+[<Fact>]
+let ``REQ-MC-5.2 the Cholesky factor of a positive definite matrix is the stated lower-triangular matrix, and a matrix that is not positive semidefinite has none`` () =
+    let entries (m: float[,]) = Array.init 9 (fun k -> m[k / 3, k % 3])
+    let factor (m: float list list) = Cholesky.factor (array2D m) |> Option.map entries
+    assertBits [| 2.0; 0.0; 0.0; 1.0; 3.0; 0.0; -1.0; 1.0; 2.0 |] (factor [ [ 4.0; 2.0; -2.0 ]; [ 2.0; 10.0; 2.0 ]; [ -2.0; 2.0; 6.0 ] ] |> Option.defaultValue [||])
+    assertBits
+        [| 1.0; 0.0; 0.0; 0.2; 0.9797958971132712; 0.0; -0.1; -0.2857738033247041; 0.9530652303663865 |]
+        (LognormalGenerator.correlationMatrix invented 0.2 |> Cholesky.factor |> Option.map entries |> Option.defaultValue [||])
+    Assert.Equal(None, factor [ [ 1.0; -0.9; 0.9 ]; [ -0.9; 1.0; 0.9 ]; [ 0.9; 0.9; 1.0 ] ])
+
+// Design §5.5: a pivot within ±10^-12 of the largest diagonal is taken as zero, and the remainder in its
+// column below must then be within 10^-6 of that diagonal. [[1, 1, 0], [1, 1, r], [0, r, 1]] has a zero
+// second pivot and remainder r below it.
+[<Fact>]
+let ``REQ-MC-5.2 a zero pivot is accepted only when the remainder below it is within 10^-6 of the largest diagonal`` () =
+    let m (r: float) = array2D [ [ 1.0; 1.0; 0.0 ]; [ 1.0; 1.0; r ]; [ 0.0; r; 1.0 ] ]
+    Assert.Equal<bool list>([ true; true; false; false ], [ 0.0; 1e-7; 1e-5; -1e-5 ] |> List.map (fun r -> (Cholesky.factor (m r)).IsSome))
+
 // =============================================================================
 // REQ-MC-5.3 annual to monthly
 // =============================================================================
@@ -461,6 +503,35 @@ let ``REQ-MC-5.3 expected inflation and the real cash spread become monthly as (
 let ``REQ-MC-5.3 an income yield becomes monthly as the annual yield divided by 12`` () =
     let f = future (generator invented settings) Training 0 1
     assertClose 1e-18 [| 0.02 / 12.0; 0.03 / 12.0 |] [| f.stockYield; f.bondYield |]
+
+// An expected return of −100% or less has no log return: ln(1 + G) or ln(1 + A) is undefined.
+[<Fact>]
+let ``REQ-MC-5.3 an expected stock or bond return of -100 percent or less is refused, naming the set and the asset`` () =
+    let stockAt (r: float) = { invented with stocks = { invented.stocks with expectedReturn = withConvention Geometric r } }
+    let bondAt (r: float) = { invented with bonds = { invented.bonds with expectedReturn = withConvention Arithmetic r } }
+    let refusal (set: AssumptionSet) =
+        match LognormalGenerator.create set settings with
+        | Error(FutureReturnOutOfRange(name, asset, r)) -> Some(name, asset, r)
+        | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"; None
+        | Ok _ -> None
+    Assert.Equal<(string * AssetClass * float) option list>(
+        [ Some("Invented", Stock, -1.0); Some("Invented", Bond, -1.5); None ],
+        [ refusal (stockAt -1.0); refusal (bondAt -1.5); refusal (stockAt -0.9) ])
+
+// Expected inflation and the real cash spread become monthly as (1 + r)^(1/12) − 1, which has no value
+// at or below −100%.
+[<Fact>]
+let ``REQ-MC-5.3 an Assumption Set whose expected inflation or real cash spread is -100 percent or less is refused, naming the set and the rate`` () =
+    let refusal (set: AssumptionSet) =
+        match AssumptionSet.create None [ set ] with
+        | Error(AssumptionSetRateNotAboveMinusOne(name, item, r)) -> Some(name, item, r)
+        | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"; None
+        | Ok _ -> None
+    Assert.Equal<(string * string * float) option list>(
+        [ Some("Invented", "expected inflation", -1.0); Some("Invented", "real cash spread", -1.2); None ],
+        [ refusal { invented with inflationRate = value -1.0 }
+          refusal { invented with realCashSpread = value -1.2 }
+          refusal { invented with inflationRate = value -0.5; realCashSpread = value -0.9 } ])
 
 // =============================================================================
 // REQ-MC-5.3 measured within four standard errors
@@ -575,27 +646,27 @@ let ``REQ-MC-5.3 with parameter uncertainty on, the drawn stock and bond expecte
 // REQ-MC-5.4 and REQ-MC-5.5 one Future whatever else is generated
 // =============================================================================
 
-// Training Future 3 of the invented set, as-of inflation 3%, its own correlations (Python reference:
-// the Cholesky factor of the correlations times the standard deviations, applied to the polar-method
-// normals of seed 0x1010000000000003). Rows: stock, bond, cash, inflation.
+// Training Future 3 of the invented set, as-of inflation 3%, its own correlations (Java reference: the
+// Cholesky factor of the correlations times the standard deviations, applied to the polar-method
+// normals of seed 0x1010000000000003). Rows: stock, bond, cash, inflation. Compared bit for bit.
 [<Fact>]
 let ``REQ-MC-5.4 a stated set, n and Assumption Set give the stated first twelve months of the four series`` () =
     let expected =
-        [| [| 0.0872294891311185; 0.036796349270998396; -0.0016383437502093682; -0.0024678818645555304 |]
-           [| -0.006677605459058156; 0.002397017976629723; 0.005541453894842509; 0.004711915780496347 |]
-           [| 0.0016735512572640943; -0.006009375664883687; 0.008543678071480825; 0.007714139957134663 |]
-           [| 0.0037023110500802314; -0.027760010231697052; 0.004996796682613331; 0.004167258568267169 |]
-           [| 0.04376190676499858; 0.025230139856734057; 0.0032024871469765125; 0.0023729490326303503 |]
-           [| 0.0140422160012732; 0.024110268549347502; 0.001361337047035731; 0.0005317989326895688 |]
-           [| 0.003917778232791491; 0.004988624187944213; 0.001867878296561761; 0.0010383401822155987 |]
-           [| -0.014109784763188027; 0.004985806744272514; -0.00021543850060291208; -0.0010449766149490743 |]
-           [| -0.03859574930429166; -0.010538689059458428; 0.0021102276105854755; 0.0012806894962393133 |]
-           [| -0.045497186819812296; -0.02428556941809812; 0.005797417569321494; 0.004967879454975331 |]
-           [| -0.0016638327178291057; -0.006371544654912631; 0.0008448877011445763; 1.5349586798414118e-05 |]
-           [| -0.0022787255619725055; -0.0005981510156315428; 0.0045693607918574335; 0.003739822677511271 |] |]
+        [| [| 0.0872294891311185; 0.036796349270998396; -0.001638343750209258; -0.00246788186455542 |]
+           [| -0.006677605459058156; 0.002397017976629723; 0.005541453894842675; 0.004711915780496513 |]
+           [| 0.0016735512572640943; -0.006009375664883687; 0.008543678071481018; 0.007714139957134856 |]
+           [| 0.0037023110500802314; -0.027760010231697052; 0.004996796682613538; 0.004167258568267376 |]
+           [| 0.04376190676499858; 0.025230139856734057; 0.003202487146976727; 0.002372949032630565 |]
+           [| 0.0140422160012732; 0.024110268549347502; 0.0013613370470359496; 0.0005317989326897874 |]
+           [| 0.003917778232791491; 0.004988624187944213; 0.0018678782965619813; 0.001038340182215819 |]
+           [| -0.014109784763188027; 0.004985806744272514; -0.00021543850060269047; -0.0010449766149488527 |]
+           [| -0.03859574930429166; -0.010538689059458428; 0.0021102276105856976; 0.0012806894962395351 |]
+           [| -0.045497186819812296; -0.02428556941809812; 0.005797417569321715; 0.004967879454975553 |]
+           [| -0.0016638327178291057; -0.006371544654912631; 0.0008448877011447979; 1.534958679863573e-05 |]
+           [| -0.0022787255619725055; -0.0005981510156315428; 0.004569360791857655; 0.0037398226775114925 |] |]
     let f = future (generator invented settings) Training 3 12
     let actual = Array.init 12 (fun t -> [| f.stockTotal[t]; f.bondTotal[t]; f.cash[t]; f.inflation[t] |])
-    assertClose 1e-15 (Array.concat expected) (Array.concat actual)
+    assertBits (Array.concat expected) (Array.concat actual)
 
 let private series (f: Future) = [ f.stockTotal; f.bondTotal; f.cash; f.inflation ]
 
@@ -686,3 +757,16 @@ let ``REQ-MC-5.8 a stock-bond override replaces the set's stock-bond correlation
     let m = LognormalGenerator.correlationMatrix invented -0.4
     let rows = Array.init 3 (fun i -> Array.init 3 (fun j -> m[i, j]))
     Assert.Equal<float[][]>([| [| 1.0; -0.4; -0.1 |]; [| -0.4; 1.0; -0.3 |]; [| -0.1; -0.3; 1.0 |] |], rows)
+
+// =============================================================================
+// REQ-MC-3.22 the fat-tail degrees of freedom must exceed 2
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-3.22 fat-tail degrees of freedom of 2 or less are refused, and any above 2 accepted`` () =
+    let refusal (degrees: float) =
+        match LognormalGenerator.create invented { settings with fatTailDegreesOfFreedom = Some degrees } with
+        | Error(FatTailDegreesOfFreedomNotAboveTwo d) -> Some d
+        | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"; None
+        | Ok _ -> None
+    Assert.Equal<float option list>([ Some 2.0; Some 1.5; Some -3.0; None; None ], [ 2.0; 1.5; -3.0; 2.001; 5.0 ] |> List.map refusal)

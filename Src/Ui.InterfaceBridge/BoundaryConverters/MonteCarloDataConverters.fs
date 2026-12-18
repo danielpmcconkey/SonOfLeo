@@ -4,6 +4,7 @@ open System
 open System.Globalization
 open System.Security.Cryptography
 open System.Text
+open System.Text.Json
 open NodaTime.Text
 open App.Utility.IAppError
 open App.Utility.Result
@@ -292,8 +293,58 @@ let ``convert [AssumptionSetsInput] to [AssumptionSets]`` (input: AssumptionSets
     |> all
     |> Result.bind (AssumptionSet.create input.version >> lift)
 
+// Every parameter a set gives, by its name in errors and its path in the file; each ends in a numeric "value".
+let private assumptionSetParameters =
+    [ "stock return", [ "stocks"; "return" ]
+      "stock volatility", [ "stocks"; "volatility" ]
+      "stock income yield", [ "stocks"; "incomeYield" ]
+      "bond return", [ "bonds"; "return" ]
+      "bond volatility", [ "bonds"; "volatility" ]
+      "bond income yield", [ "bonds"; "incomeYield" ]
+      "cash return", [ "cash"; "return" ]
+      "inflation rate", [ "inflation"; "rate" ]
+      "inflation volatility", [ "inflation"; "volatility" ]
+      "inflation persistence", [ "inflation"; "persistence" ]
+      "real cash spread", [ "realCashSpread" ]
+      "stock–bond correlation", [ "correlations"; "stockBond" ]
+      "stock–inflation correlation", [ "correlations"; "stockInflation" ]
+      "bond–inflation correlation", [ "correlations"; "bondInflation" ] ]
+
+/// The first parameter some set of the file leaves off (or gives no numeric value), named with its set; read before
+/// the file is deserialised, whose own error would name only a record field.
+let private ``find [missing Assumption Set parameter]`` (json: string) : MonteCarloError option =
+    let rec gives (element: JsonElement) (path: string list) =
+        element.ValueKind = JsonValueKind.Object
+        && match path with
+           | [] ->
+               match element.TryGetProperty "value" with
+               | true, v -> v.ValueKind = JsonValueKind.Number
+               | _ -> false
+           | field :: rest ->
+               match element.TryGetProperty field with
+               | true, child -> gives child rest
+               | _ -> false
+    let missingIn (set: JsonElement) =
+        let name =
+            match set.TryGetProperty "name" with
+            | true, n when n.ValueKind = JsonValueKind.String -> n.GetString()
+            | _ -> "(unnamed)"
+        assumptionSetParameters
+        |> List.tryFind (fun (_, path) -> not (gives set path))
+        |> Option.map (fun (item, _) -> AssumptionSetParameterMissing(name, item))
+    try
+        use document = JsonDocument.Parse json
+        match document.RootElement.ValueKind, document.RootElement.TryGetProperty "sets" with
+        | JsonValueKind.Object, (true, sets) when sets.ValueKind = JsonValueKind.Array ->
+            sets.EnumerateArray() |> Seq.filter (fun s -> s.ValueKind = JsonValueKind.Object) |> Seq.tryPick missingIn
+        | _ -> None
+    with :? JsonException ->
+        None
+
 let readAssumptionSets (json: string) : Result<AssumptionSets, IAppError> =
-    json |> Json.fromJson<AssumptionSetsInput> |> Result.bind ``convert [AssumptionSetsInput] to [AssumptionSets]``
+    match ``find [missing Assumption Set parameter]`` json with
+    | Some missing -> fail missing
+    | None -> json |> Json.fromJson<AssumptionSetsInput> |> Result.bind ``convert [AssumptionSetsInput] to [AssumptionSets]``
 
 /// SHA-256 of the text with CRLF read as LF, as lowercase hex, so a Windows checkout hashes like any other.
 let contentSha256 (text: string) : string =

@@ -73,6 +73,12 @@ let assertClose (tolerance: float) (expected: float[]) (actual: float[]) =
     if not close then
         Assert.Fail $"Expected (within {tolerance}): [{show expected}]\nActual: [{show actual}]"
 
+/// The same 64 bits, element by element (NaN payloads included).
+let assertBits (expected: float[]) (actual: float[]) =
+    let bits (xs: float[]) = xs |> Array.map System.BitConverter.DoubleToInt64Bits
+    if bits expected <> bits actual then
+        Assert.Fail $"Expected (bit for bit): [{show expected}]\nActual: [{show actual}]"
+
 // =============================================================================
 // REQ-MC-5.4 seeds and golden draws
 // =============================================================================
@@ -85,13 +91,136 @@ let ``REQ-MC-5.4 a stated set and n give the stated seed`` () =
     Assert.Equal(0x2030000000000007UL, Rng.seedFor Validation Rng.Parameter 7)
     Assert.Equal(0x3020000000003039UL, Rng.seedFor Test Rng.ChiSquare 12345)
 
+// Future 500 (0x1F4) is generated alone from a fresh generator, and as the 501st of Futures 0 to 1000 from one
+// generator. With every correlation zero, a month's stock log return less its monthly mean, over its
+// standard deviation, is the month's first normal draw; both Futures' first months read back the first
+// normal of the stated seed 0x10100000000001F4 (to 1e-9, the read-back being through log), and their
+// paths are the same bits.
 [<Fact>]
 let ``REQ-MC-5.4 the seed of Future n is the same whether n is asked for alone or among a thousand other Futures of the set`` () =
-    let alone = Rng.seedFor Training Rng.Monthly 500
-    let among = [ 0..1000 ] |> List.map (Rng.seedFor Training Rng.Monthly) |> List.item 500
-    // 500 is 0x1F4.
-    Assert.Equal(0x10100000000001F4UL, alone)
-    Assert.Equal(0x10100000000001F4UL, among)
+    let uncorrelated =
+        { invented with
+            correlations =
+                { stockBond = value 0.0
+                  stockInflation = value 0.0
+                  bondInflation = value 0.0 } }
+    let s = { settings with stockBondCorrelation = 0.0 }
+    let alone = future (generator uncorrelated s) Training 500 12
+    let g = generator uncorrelated s
+    let among = Array.init 1001 (fun n -> future g Training n 12) |> Array.item 500
+    let p = ParameterConversion.forAssumptionSet uncorrelated 0.03 |> orFail
+    let firstNormal (f: Future) = (log (1.0 + f.stockTotal[0]) - p.stock.mean) / sqrt p.stock.variance
+    let stated = Normal.next (Normal.create 0x10100000000001F4UL)
+    assertClose 1e-9 [| stated; stated |] [| firstNormal alone; firstNormal among |]
+    assertBits (Array.concat [ alone.stockTotal; alone.bondTotal; alone.cash; alone.inflation ]) (Array.concat [ among.stockTotal; among.bondTotal; among.cash; among.inflation ])
+
+// A negative n, widened to 64 bits, would fill the set's and stream's bits: -1 would give the same seed in
+// every set. It is refused; so is Future -1 itself, before any parameter is drawn.
+[<Fact>]
+let ``REQ-MC-5.6 a negative Future number is given no seed, so it cannot take a seed of another set`` () =
+    let refused (set: FutureSetId) =
+        try
+            Rng.seedFor set Rng.Monthly -1 |> ignore
+            false
+        with :? System.ArgumentOutOfRangeException ->
+            true
+    Assert.Equal<bool list>([ true; true; true ], [ Training; Validation; Test ] |> List.map refused)
+    Assert.Equal(0x302000007FFFFFFFUL, Rng.seedFor Test Rng.ChiSquare System.Int32.MaxValue)
+
+[<Fact>]
+let ``REQ-MC-5.4 a negative Future number is refused, with parameter uncertainty off or on`` () =
+    let uncertain = { settings with parameterUncertainty = Some { stockSd = 0.02; bondSd = 0.01 } }
+    for s in [ settings; uncertain ] do
+        match generator invented s |> LognormalGenerator.generate Training -1 12 with
+        | Error(FutureNumberNegative n) -> Assert.Equal(-1, n)
+        | Error e -> Assert.Fail $"Wrong error. {(toAppError e).ToMessage()}"
+        | Ok _ -> Assert.Fail "Expected failure; got success"
+
+// =============================================================================
+// REQ-MC-5.4 the fdlibm 5.3 ports, bit for bit
+// =============================================================================
+
+// Expected bits from Java 21's StrictMath.log and StrictMath.exp, which are specified as fdlibm 5.3's
+// results (the program is in names/s2-seen-to-fail.md). Arguments: one or more on each branch of
+// e_log.c — zero, infinity, subnormal (rescaled by 2^54, with |f| < 2^-20 and not),
+// |f| < 2^-20 with f = 0 and k = 0, f = 0 and k ≠ 0, f ≠ 0 and k = 0, f ≠ 0 and k ≠ 0, and the
+// polynomial with i > 0 and i ≤ 0, each with k = 0 and k ≠ 0 — and the largest double.
+let private logGolden: (float * int64) list =
+    [ 0.0, 0xfff0000000000000L
+      -0.0, 0xfff0000000000000L
+      System.Double.PositiveInfinity, 0x7ff0000000000000L
+      System.Double.Epsilon, 0xc0874385446d71c3L
+      1e-310, 0xc0864e69394d9508L
+      2.2250738585072014e-308, 0xc086232bdd7abcd2L
+      1e-300, 0xc085963447f87fb5L
+      0.1, 0xc0026bb1bbb55515L
+      0.5, 0xbfe62e42fefa39efL
+      0.7, 0xbfd6d3c324e13f50L
+      0.75, 0xbfd269621134db92L
+      0.9, 0xbfbaf8e8210a415cL
+      1.0, 0x0L
+      1.0000001, 0x3e7ad7f2847b6492L
+      0.9999999, 0xbe7ad7f2b1049b9fL
+      2.0, 0x3fe62e42fefa39efL
+      2.0000002, 0x3fe62e4334aa1ef8L
+      1.1, 0x3fb8663f793c46ccL
+      1.3, 0x3fd0ca937be1b9dcL
+      1.38, 0x3fd49d041be0ce30L
+      1.4, 0x3fd588c2d913348eL
+      1.42, 0x3fd6712984ec8f15L
+      1.5, 0x3fd9f323ecbf984cL
+      3.0, 0x3ff193ea7aad030aL
+      10.0, 0x40026bb1bbb55516L
+      1e300, 0x4085963447f87fb5L
+      System.Double.MaxValue, 0x40862e42fefa39efL ]
+
+// e_exp.c's branches: ±infinity (and NaN, checked as NaN), overflow (above 709.78…) and underflow (below −745.13…),
+// |x| < 2^-28, |x| ≤ ½ln2 (k = 0), ½ln2 < |x| < 1.5 ln2 (k = ±1), larger |x| (k from x/ln2), a
+// result scaled by 2^k with k ≥ −1021 and, for subnormal results, k < −1021; the overflow edge.
+let private expGolden: (float * int64) list =
+    [ System.Double.PositiveInfinity, 0x7ff0000000000000L
+      System.Double.NegativeInfinity, 0x0L
+      0.0, 0x3ff0000000000000L
+      1e-10, 0x3ff000000006df38L
+      -1e-10, 0x3feffffffff24190L
+      1e-5, 0x3ff0000a7c5e340eL
+      0.3, 0x3ff599058c8c1a96L
+      -0.3, 0x3fe7b4c869c37c05L
+      0.5, 0x3ffa61298e1e069cL
+      -0.5, 0x3fe368b2fc6f960aL
+      1.0, 0x4005bf0a8b14576aL
+      -1.0, 0x3fd78b56362cef38L
+      5.0, 0x40628d389970338fL
+      -5.0, 0x3f7b993fe00d5376L
+      100.0, 0x48f3494a9b171bf5L
+      -100.0, 0x36ea8c1f14e2af5dL
+      709.0, 0x7fdd422d2be5dc9bL
+      709.782712893384, 0x7fefffffffffff2aL
+      710.0, 0x7ff0000000000000L
+      -708.0, 0x0017c8ab2288c9abL
+      -720.0, 0x0000000993b4dc95L
+      -740.0, 0x0000000000000055L
+      -745.0, 0x0000000000000001L
+      -745.2, 0x0L
+      -746.0, 0x0L ]
+
+let private bitsOf (f: float -> float) (golden: (float * int64) list) =
+    let expected = golden |> List.map (snd >> System.BitConverter.Int64BitsToDouble) |> Array.ofList
+    let actual = golden |> List.map (fst >> f) |> Array.ofList
+    expected, actual
+
+[<Fact>]
+let ``REQ-MC-5.4 the build's log gives fdlibm 5.3's bits at arguments on each of its branches`` () =
+    // A NaN's sign and payload are the platform's, so the negative and NaN arguments are checked as NaN.
+    let expected, actual = bitsOf DeterministicMath.log logGolden
+    assertBits expected actual
+    Assert.True(System.Double.IsNaN(DeterministicMath.log -1.0) && System.Double.IsNaN(DeterministicMath.log nan), "log of a negative or NaN is NaN")
+
+[<Fact>]
+let ``REQ-MC-5.4 the build's exp gives fdlibm 5.3's bits at arguments on each of its branches`` () =
+    let expected, actual = bitsOf DeterministicMath.exp expGolden
+    assertBits expected actual
+    Assert.True(System.Double.IsNaN(DeterministicMath.exp nan), "exp of NaN is NaN")
 
 // Seed 0x1010000000000000 is training Future 0's monthly stream.
 let goldenNormals =
@@ -121,6 +250,19 @@ let private studentT (degrees: float) =
     Array.init 10 (fun _ ->
         let z = Normal.next normals
         z * StudentT.draw chiSquare degrees)
+
+// Gamma(shape, 1) by Marsaglia–Tsang from the chi-square stream of training Future 0, seed
+// 0x1020000000000000, its normals and uniforms from the one stream (Java reference, StrictMath).
+[<Fact>]
+let ``REQ-MC-5.4 a stated seed gives the stated first five Gamma draws for shapes 1, 2.5 and 5`` () =
+    let draws (shape: float) =
+        let stream = Normal.create 0x1020000000000000UL
+        Array.init 5 (fun _ -> Gamma.next stream shape)
+    assertBits
+        [| 0.07408856909035; 0.3501897477107049; 0.16831403936733597; 0.1278419089508823; 0.6874323044855702
+           0.7820101453093704; 1.542232537882136; 1.0923093045635717; 0.9706741983370222; 2.2039319816303102
+           2.4231249478057117; 3.7174569149058008; 2.9777990491028774; 2.7658864109498604; 4.721258112060758 |]
+        (Array.concat [ draws 1.0; draws 2.5; draws 5.0 ])
 
 [<Fact>]
 let ``REQ-MC-5.4 a stated seed gives the stated first ten Student-t draws for 5 degrees of freedom`` () =

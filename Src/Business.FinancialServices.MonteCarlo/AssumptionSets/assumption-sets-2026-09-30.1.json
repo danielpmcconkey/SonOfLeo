@@ -26,7 +26,7 @@
     "incomeYield": {
      "value": 0.0111,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "S&P Dow Jones Indices, S&P 500 monthly factsheet",
      "note": null
     }
    },
@@ -46,7 +46,7 @@
     "incomeYield": {
      "value": 0.0505,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "iShares Core U.S. Aggregate Bond ETF (AGG) product page",
      "note": null
     }
    },
@@ -126,7 +126,7 @@
     "incomeYield": {
      "value": 0.0111,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "S&P Dow Jones Indices, S&P 500 monthly factsheet",
      "note": null
     }
    },
@@ -146,7 +146,7 @@
     "incomeYield": {
      "value": 0.0505,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "iShares Core U.S. Aggregate Bond ETF (AGG) product page",
      "note": null
     }
    },
@@ -226,7 +226,7 @@
     "incomeYield": {
      "value": 0.0111,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "S&P Dow Jones Indices, S&P 500 monthly factsheet",
      "note": null
     }
    },
@@ -246,7 +246,7 @@
     "incomeYield": {
      "value": 0.0505,
      "convention": null,
-     "filledFrom": "current",
+     "filledFrom": "iShares Core U.S. Aggregate Bond ETF (AGG) product page",
      "note": null
     }
    },

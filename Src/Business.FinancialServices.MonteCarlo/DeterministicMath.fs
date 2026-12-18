@@ -160,18 +160,22 @@ let pow (x: float) (y: float) : float =
     else
         exp (y * log x)
 
-// Newton's method on x¹² = a, in IEEE arithmetic only.
+// Newton's method on x¹² = a, in IEEE arithmetic only; NaN when a is not positive, which has no such root to find
+// (callers refuse a rate at or below −100% before converting it).
 let twelfthRoot (a: float) : float =
-    let mutable x = 1.0 + (a - 1.0) / 12.0
-    let mutable i = 0
-    let mutable moving = true
-    while moving && i < 100 do
-        let x11 = intPow x 11
-        let next = x - (x11 * x - a) / (12.0 * x11)
-        moving <- next <> x
-        x <- next
-        i <- i + 1
-    x
+    if not (a > 0.0) then
+        nan
+    else
+        let mutable x = 1.0 + (a - 1.0) / 12.0
+        let mutable i = 0
+        let mutable moving = true
+        while moving && i < 100 do
+            let x11 = intPow x 11
+            let next = x - (x11 * x - a) / (12.0 * x11)
+            moving <- next <> x
+            x <- next
+            i <- i + 1
+        x
 
 /// An annual rate as the monthly rate that compounds to it: (1 + r)^(1/12) − 1.
 let monthlyRate (annual: float) : float = twelfthRoot (1.0 + annual) - 1.0

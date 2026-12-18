@@ -385,3 +385,270 @@ if __name__=='__main__':
     f=future(INV,0.03,0.2,1,3,12)
     for r in f: print("  [| %r; %r; %r; %r |]" % r)
 ```
+
+## Fixes after test and review (2026-12-18)
+
+Every test the fixer changed or added, seen to fail the same way: each perturbation applied, the
+slice's tests built and run, the failure read, the perturbation put back (driver: one perturbation
+per test per round, four rounds; no other test failed in any round). A perturbation in `Src/` is
+marked so. `REQ-MC-5.2 a value filled from an outside source …` is unchanged; it was seen to fail
+against the Src above and passes now that the data file names the sources.
+
+### `REQ-MC-5.4 the seed of Future n is the same whether n is asked for alone or among a thousand other Futures of the set`
+
+- perturbation `Array.item 501` → Expected (within 1E-09): [-0.9463191835690741; -0.9463191835690741]
+- perturbation `assertClose 1e-9 [| stated + 1e-6; stated |]` → Expected (within 1E-09): [-0.946318183569074; -0.9463191835690741]
+
+### `REQ-MC-5.6 a negative Future number is given no seed, so it cannot take a seed of another set`
+
+- perturbation `[ true; true; false ]` → Assert.Equal() Failure: Collections differ
+- perturbation `0x302000007FFFFFFEUL` → Assert.Equal() Failure: Values differ
+- perturbation `if n < -1 then raise` (in `Src/Business.FinancialServices.MonteCarlo/Rng.fs`) → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.4 a negative Future number is refused, with parameter uncertainty off or on`
+
+- perturbation `Assert.Equal(-2, n)` → Assert.Equal() Failure: Values differ
+- perturbation `match (match drawnParameters () with | Error e -> Error e | Ok p -> if n < 0 then Error(FutureNumberNegative n) else Ok p) with` (in `Src/Business.FinancialServices.MonteCarlo/FutureGenerators.fs`) → System.ArgumentOutOfRangeException : A Future's number cannot be negative. (Parameter 'n')
+
+### `REQ-MC-5.4 the build's log gives fdlibm 5.3's bits at arguments on each of its branches`
+
+- perturbation `1.38, 0x3fd49d041be0ce31L` → Expected (bit for bit): [-Infinity; -Infinity; Infinity; -744.4400719213812; -713.8013788281542; -708.3964185322641; -690.7755278982137; -2.3025850929940455; -0.6931471805599453; -0.35667494393873245; -0.2876820724517809
+- perturbation `IsNaN(DeterministicMath.log 1.0)` → log of a negative or NaN is NaN
+
+### `REQ-MC-5.4 the build's exp gives fdlibm 5.3's bits at arguments on each of its branches`
+
+- perturbation `-720.0, 0x0000000993b4dc94L` → Expected (bit for bit): [Infinity; 0; 1; 1.0000000001; 0.9999999999; 1.00001000005; 1.3498588075760032; 0.7408182206817179; 1.6487212707001282; 0.6065306597126334; 2.7182818284590455; 0.36787944117144233; 148.41315910257
+- perturbation `IsNaN(DeterministicMath.exp 0.0)` → exp of NaN is NaN
+
+### `REQ-MC-5.4 a stated seed gives the stated first five Gamma draws for shapes 1, 2.5 and 5`
+
+- perturbation `0.7820101453093705` → Expected (bit for bit): [0.07408856909035; 0.3501897477107049; 0.16831403936733597; 0.1278419089508823; 0.6874323044855702; 0.7820101453093705; 1.542232537882136; 1.0923093045635717; 0.9706741983370222; 2.203931981630310
+- perturbation `4.721258112060759` → Expected (bit for bit): [0.07408856909035; 0.3501897477107049; 0.16831403936733597; 0.1278419089508823; 0.6874323044855702; 0.7820101453093704; 1.542232537882136; 1.0923093045635717; 0.9706741983370222; 2.203931981630310
+
+### `REQ-MC-5.2 an Assumption Set missing a listed parameter fails, naming the set and the parameter`
+
+- perturbation `Some("Vanguard", "bond return")` → Assert.Equal() Failure: Values differ
+- perturbation `Some("J.P. Morgan", "inflation volatility")` → Assert.Equal() Failure: Values differ
+
+### `REQ-MC-5.1 a month's stock and bond returns are e to that month's drawn log return, less one`
+
+- perturbation `assertBits [| -0.04207417068160402;` → Expected (bit for bit): [-0.04207417068160402; 0.006348590792937481; 0.012997195325890942]
+- perturbation `assertBits [| -0.010856515712233226;` → Expected (bit for bit): [-0.010856515712233226; -0.0162134531340431; -0.003955563188176137]
+
+### `REQ-MC-5.1 a month's inflation is the monthly mean plus persistence times the previous month's deviation from the mean, plus that month's shock`
+
+- perturbation `assertBits [| 0.004091777793548671;` → Expected (bit for bit): [0.004091777793548671; -0.0007652234400023; 0.0030247060496458285]
+- perturbation `-0.0007652234400023; 0.0030247060496456342 |]` → Expected (bit for bit): [0.004091777793548782; -0.0007652234400023; 0.0030247060496456342]
+
+### `REQ-MC-5.4 a stated set, n and Assumption Set give the stated first twelve months of the four series`
+
+- perturbation `[| [| 0.0872294891311186;` → Expected (bit for bit): [0.0872294891311186; 0.036796349270998396; -0.001638343750209258; -0.00246788186455542; -0.006677605459058156; 0.002397017976629723; 0.005541453894842675; 0.004711915780496513; 0.00167355125726409
+- perturbation `1.534958679863574e-05` → Expected (bit for bit): [0.0872294891311185; 0.036796349270998396; -0.001638343750209258; -0.00246788186455542; -0.006677605459058156; 0.002397017976629723; 0.005541453894842675; 0.004711915780496513; 0.00167355125726409
+
+### `REQ-MC-5.1 an as-of inflation of -100 percent or less is refused, as it has no monthly rate`
+
+- perturbation `[ Some -1.0; Some -1.5; Some -0.5 ]` → Assert.Equal() Failure: Collections differ
+- perturbation `asOfInflation >= -1.0,` (in `Src/Business.FinancialServices.MonteCarlo/ParameterConversion.fs`) → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.2 the Cholesky factor of a positive definite matrix is the stated lower-triangular matrix, and a matrix that is not positive semidefinite has none`
+
+- perturbation `0.2; 0.9797958971132713; 0.0;` → Expected (bit for bit): [1; 0; 0; 0.2; 0.9797958971132713; 0; -0.1; -0.2857738033247041; 0.9530652303663865]
+- perturbation `assertBits [| 2.0; 0.0; 0.0; 1.0; 3.1;` → Expected (bit for bit): [2; 0; 0; 1; 3.1; 0; -1; 1; 2]
+- perturbation `[ 0.9; 1.0; 0.9 ]` → Assert.Equal() Failure: Values differ
+
+### `REQ-MC-5.2 a zero pivot is accepted only when the remainder below it is within 10^-6 of the largest diagonal`
+
+- perturbation `[ true; true; true; false ]` → Assert.Equal() Failure: Collections differ
+- perturbation `[ true; true; false; true ]` → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.3 an expected stock or bond return of -100 percent or less is refused, naming the set and the asset`
+
+- perturbation `Some("Invented", Stock, -1.5)` → Assert.Equal() Failure: Collections differ
+- perturbation `refusal (stockAt -1.1)` → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.3 an Assumption Set whose expected inflation or real cash spread is -100 percent or less is refused, naming the set and the rate`
+
+- perturbation `Some("Invented", "expected inflation", -1.2)` → Assert.Equal() Failure: Collections differ
+- perturbation `inflationRate = value -1.0; realCashSpread` → Assert.Equal() Failure: Collections differ
+- perturbation `not (r >= -1.0)` (in `Src/Business.FinancialServices.MonteCarlo/AssumptionSet.fs`) → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-3.22 fat-tail degrees of freedom of 2 or less are refused, and any above 2 accepted`
+
+- perturbation `[ Some 2.0; Some 1.5; Some -3.0; Some 2.001; None ]` → Assert.Equal() Failure: Collections differ
+- perturbation `not (degrees >= 2.0)` (in `Src/Business.FinancialServices.MonteCarlo/FutureGenerators.fs`) → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.9 a replay start month outside the market history is refused, naming the month and the history's span`
+
+- perturbation `Some("2023-07", "1934-02", "2023-05")` → Assert.Equal() Failure: Collections differ
+- perturbation `Month.create 1934 1; Month.create 2023 6 ]` → Assert.Equal() Failure: Collections differ
+
+### `REQ-MC-5.9 a replay asked for more months than history holds after its start ends with history's last month`
+
+- perturbation `Assert.Equal(12, f.months)` → Assert.Equal() Failure: Values differ
+- perturbation `[| 0.039966; 0.007380; 0.049426 |]` → Assert.Equal() Failure: Collections differ
+- perturbation `[| 0.004283; 0.003228 |]` → Assert.Equal() Failure: Collections differ
+- perturbation `[| -0.009196 |]` → Assert.Equal() Failure: Collections differ
+
+### The independent Java reference
+
+The bit-for-bit expected values of these tests (the fdlibm log and exp table, the Gamma draws, the
+Cholesky factors and the generated Futures of REQ-MC-5.1 and 5.4) were computed with this program,
+kept outside the repository and run with OpenJDK 21 (`javac Ref.java && java Ref`). Java's
+`StrictMath.log` and `StrictMath.exp` are specified to give fdlibm 5.3's results. It is written from
+the spec and the named algorithms; where bits depend on the order of operations, the order is the
+one stated in its header comment.
+
+```java
+// Independent reference for slice 2's golden values, written from the spec and the named algorithms.
+// log, exp and sqrt are Java's StrictMath (fdlibm 5.3; sqrt is IEEE correctly rounded).
+// Where bits depend on the order of floating-point operations, the order is the one the
+// design and the algorithms state, written out below:
+//   monthly rate: Newton on x^12 = a from x0 = 1 + (a - 1)/12, x <- x - (x^11*x - a)/(12*x^11), x^11 by
+//     repeated squaring, until x stops changing (at most 100 steps); then less one;
+//   geometric solve from A0 = G, s2_0 = ln(1 + sig^2/((1+A)(1+A))) until |dA| and |ds2| < 1e-12;
+//   draw e_i = sum_j ((sd_i * L_ij) * z_j), summed left to right.
+import java.util.*;
+public class Ref {
+    static long splitState;
+    static long splitmix() {
+        splitState += 0x9e3779b97f4a7c15L;
+        long z = splitState;
+        z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
+        z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;
+        return z ^ (z >>> 31);
+    }
+    static final class Xo {
+        long s0, s1, s2, s3;
+        Xo(long seed) { splitState = seed; s0 = splitmix(); s1 = splitmix(); s2 = splitmix(); s3 = splitmix(); }
+        long next() {
+            long r = Long.rotateLeft(s1 * 5, 7) * 9;
+            long t = s1 << 17;
+            s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3; s2 ^= t; s3 = Long.rotateLeft(s3, 45);
+            return r;
+        }
+        double uniform() { return (next() >>> 11) * (1.0 / 9007199254740992.0); }
+    }
+    static final class Norm {
+        Xo r; double spare; boolean has;
+        Norm(long seed) { r = new Xo(seed); }
+        double uniform() { return r.uniform(); }
+        double next() {
+            if (has) { has = false; return spare; }
+            while (true) {
+                double u = 2.0 * r.uniform() - 1.0, v = 2.0 * r.uniform() - 1.0, s = u * u + v * v;
+                if (s < 1.0 && s > 0.0) {
+                    double f = StrictMath.sqrt(-2.0 * StrictMath.log(s) / s);
+                    spare = v * f; has = true; return u * f;
+                }
+            }
+        }
+    }
+    static double gamma(Norm st, double a) {
+        double d = a - 1.0 / 3.0, c = 1.0 / StrictMath.sqrt(9.0 * d);
+        while (true) {
+            double x = st.next(), t = 1.0 + c * x;
+            if (t > 0.0) {
+                double v = t * t * t, u = st.uniform(), x2 = x * x;
+                if (u < 1.0 - 0.0331 * x2 * x2 || StrictMath.log(u) < 0.5 * x2 + d * (1.0 - v + StrictMath.log(v))) return d * v;
+            }
+        }
+    }
+    static double ipow(double x, int n) { double r = 1.0, b = x; int e = n; while (e > 0) { if ((e & 1) == 1) r = r * b; b = b * b; e >>= 1; } return r; }
+    static double root12(double a) {
+        double x = 1.0 + (a - 1.0) / 12.0;
+        for (int i = 0; i < 100; i++) { double x11 = ipow(x, 11); double nx = x - (x11 * x - a) / (12.0 * x11); boolean moving = nx != x; x = nx; if (!moving) break; }
+        return x;
+    }
+    static double mrate(double r) { return root12(1.0 + r) - 1.0; }
+    static double logVar(double a, double sig) { return StrictMath.log(1.0 + sig * sig / ((1.0 + a) * (1.0 + a))); }
+    // {monthly mean, monthly variance}
+    static double[] moments(boolean geometric, double e, double sig) {
+        if (!geometric) { double s2 = logVar(e, sig); return new double[] { (StrictMath.log(1.0 + e) - s2 / 2.0) / 12.0, s2 / 12.0 }; }
+        double a = e, s2 = logVar(e, sig);
+        for (int i = 0; i < 1000; i++) {
+            double na = (1.0 + e) * StrictMath.exp(s2 / 2.0) - 1.0, ns2 = logVar(na, sig);
+            boolean done = Math.abs(na - a) < 1e-12 && Math.abs(ns2 - s2) < 1e-12;
+            a = na; s2 = ns2;
+            if (done) return new double[] { StrictMath.log(1.0 + e) / 12.0, s2 / 12.0 };
+        }
+        throw new RuntimeException("not converged");
+    }
+    static double[][] chol(double[][] m) {
+        int n = m.length; double[][] l = new double[n][n];
+        for (int i = 0; i < n; i++) for (int j = 0; j <= i; j++) {
+            double s = m[i][j];
+            for (int k = 0; k < j; k++) s = s - l[i][k] * l[j][k];
+            if (i == j) l[i][i] = StrictMath.sqrt(s); else l[i][j] = s / l[j][j];
+        }
+        return l;
+    }
+    static double devVar(double sig, double phi) { double sum = 0.0; for (int k = 1; k <= 11; k++) sum = sum + (12 - k) * ipow(phi, k); return sig * sig / (12.0 + 2.0 * sum); }
+    // The invented set: stock 7% G vol 16%; bond 4% A vol 6%; inflation 2.5% vol 1.5% phi 0.5; spread 1%.
+    static double[][] future(double sb, double si, double bi, double asOf, long seed, int months) {
+        double[] st = moments(true, 0.07, 0.16), bd = moments(false, 0.04, 0.06);
+        double phi = 0.5, v = devVar(0.015, phi), sv = v * (1.0 - phi * phi);
+        double m = mrate(0.025), c = mrate(0.01), d = mrate(asOf) - m;
+        double[][] L = chol(new double[][] { { 1, sb, si }, { sb, 1, bi }, { si, bi, 1 } });
+        double[] sc = { StrictMath.sqrt(st[1]), StrictMath.sqrt(bd[1]), StrictMath.sqrt(sv) };
+        double[][] l = new double[3][3];
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) l[i][j] = sc[i] * L[i][j];
+        Norm z = new Norm(seed); double[][] out = new double[months][];
+        for (int t = 0; t < months; t++) {
+            double z1 = z.next(), z2 = z.next(), z3 = z.next();
+            double e1 = l[0][0] * z1, e2 = l[1][0] * z1 + l[1][1] * z2, e3 = l[2][0] * z1 + l[2][1] * z2 + l[2][2] * z3;
+            d = phi * d + e3; double inf = m + d;
+            out[t] = new double[] { StrictMath.exp(st[0] + e1) - 1.0, StrictMath.exp(bd[0] + e2) - 1.0, inf + c, inf };
+        }
+        return out;
+    }
+    static String r(double x) { return Double.toString(x) + " (0x" + Long.toHexString(Double.doubleToRawLongBits(x)) + ")"; }
+    public static void main(String[] args) {
+        double[] logIn = { 0.0, -0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, Double.MIN_VALUE, 1e-310, Double.MIN_NORMAL,
+            1e-300, 0.1, 0.5, 0.7, 0.75, 0.9, 1.0, 1.0 + 1e-7, 1.0 - 1e-7, 2.0, 2.0 * (1.0 + 1e-7), 1.1, 1.3, 1.38, 1.4, 1.42, 1.5, 3.0, 10.0, 1e300, Double.MAX_VALUE };
+        for (double x : logIn) System.out.println("log " + r(x) + " = " + r(StrictMath.log(x)));
+        double[] expIn = { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 0.0, 1e-10, -1e-10, 1e-5, 0.3, -0.3, 0.5, -0.5, 1.0, -1.0,
+            5.0, -5.0, 100.0, -100.0, 709.0, 709.782712893384, 710.0, -708.0, -720.0, -740.0, -745.0, -745.2, -746.0 };
+        for (double x : expIn) System.out.println("exp " + r(x) + " = " + r(StrictMath.exp(x)));
+        System.out.println("-- 5.1 uncorrelated training 0, as-of 3%");
+        for (double[] row : future(0, 0, 0, 0.03, 0x1010000000000000L, 3)) System.out.println(Arrays.toString(row));
+        System.out.println("-- 5.4 invented, training 3, as-of 3%");
+        for (double[] row : future(0.2, -0.1, -0.3, 0.03, 0x1010000000000003L, 12)) System.out.println(Arrays.toString(row));
+        for (double shape : new double[] { 1.0, 2.5, 5.0 }) {
+            Norm g = new Norm(0x1020000000000000L); StringBuilder sb = new StringBuilder("gamma " + shape + ":");
+            for (int i = 0; i < 5; i++) sb.append(' ').append(gamma(g, shape));
+            System.out.println(sb);
+        }
+        double[][] L = chol(new double[][] { { 1, 0.2, -0.1 }, { 0.2, 1, -0.3 }, { -0.1, -0.3, 1 } });
+        System.out.println("chol " + Arrays.deepToString(L));
+        double[][] L2 = chol(new double[][] { { 4, 2, -2 }, { 2, 10, 2 }, { -2, 2, 6 } });
+        System.out.println("chol2 " + Arrays.deepToString(L2));
+    }
+}
+```
+
+The arguments of the log table were chosen on each branch of `e_log.c` with this classifier (Python,
+run with `-I`), which repeats only the branch conditions of fdlibm's source:
+
+```python
+import struct
+def bits(x): return struct.unpack('<q', struct.pack('<d', x))[0]
+def hi(x): return bits(x) >> 32
+def lo(x): return bits(x) & 0xffffffff
+def logbranch(x):
+    hx=hi(x); lx=lo(x); k=0
+    if hx < 0x00100000:
+        if (hx & 0x7fffffff)==0 and lx==0: return 'zero'
+        if hx<0: return 'negative'
+        k-=54; x*=2.0**54; hx=hi(x); pre='subnormal+'
+    else: pre=''
+    if hx>=0x7ff00000: return pre+'inf/nan'
+    k+=(hx>>20)-1023; hx&=0x000fffff
+    i=(hx+0x95f64)&0x100000
+    k+=(i>>20)
+    if (0x000fffff&(2+hx))<3: return pre+'tiny f, k=%d'%k
+    i2=(hx-0x6147a)|(0x6b851-hx)
+    return pre+('i2>0' if i2>0 else 'i2<=0')+', k=%d'%k
+import sys
+for s in sys.argv[1:]:
+    x=float(s); print(s, logbranch(x))
+```

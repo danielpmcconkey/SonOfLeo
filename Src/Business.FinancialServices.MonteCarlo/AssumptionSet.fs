@@ -55,17 +55,23 @@ let private validate (set: AssumptionSet) : Result<AssumptionSet, MonteCarloErro
         [ "stock", set.stocks.volatility.value
           "bond", set.bonds.volatility.value
           "inflation", set.inflationVolatility.value ]
+    // Rates that become monthly as (1 + r)^(1/12) − 1, which has no value at or below −100%.
+    let rates =
+        [ "expected inflation", set.inflationRate.value
+          "real cash spread", set.realCashSpread.value ]
     match
         set.stocks.expectedReturn.convention,
         set.bonds.expectedReturn.convention,
         correlations |> List.tryFind (fun (_, c) -> not (c >= -1.0 && c <= 1.0)),
-        volatilities |> List.tryFind (fun (_, v) -> not (v >= 0.0))
+        volatilities |> List.tryFind (fun (_, v) -> not (v >= 0.0)),
+        rates |> List.tryFind (fun (_, r) -> not (r > -1.0))
     with
-    | None, _, _, _ -> Error(AssumptionSetConventionMissing(set.name, "the stock return"))
-    | _, None, _, _ -> Error(AssumptionSetConventionMissing(set.name, "the bond return"))
-    | _, _, Some(pair, c), _ -> Error(AssumptionSetCorrelationOutOfRange(set.name, pair, c))
-    | _, _, _, Some(item, v) -> Error(AssumptionSetVolatilityNegative(set.name, item, v))
-    | Some _, Some _, None, None ->
+    | None, _, _, _, _ -> Error(AssumptionSetConventionMissing(set.name, "the stock return"))
+    | _, None, _, _, _ -> Error(AssumptionSetConventionMissing(set.name, "the bond return"))
+    | _, _, Some(pair, c), _, _ -> Error(AssumptionSetCorrelationOutOfRange(set.name, pair, c))
+    | _, _, _, Some(item, v), _ -> Error(AssumptionSetVolatilityNegative(set.name, item, v))
+    | _, _, _, _, Some(item, r) -> Error(AssumptionSetRateNotAboveMinusOne(set.name, item, r))
+    | Some _, Some _, None, None, None ->
         let phi = set.inflationPersistence.value
         if phi > -1.0 && phi < 1.0 then Ok set else Error(AssumptionSetPersistenceOutOfRange(set.name, phi))
 

@@ -33,21 +33,20 @@ type LognormalGenerator =
         // Future set and n alone, so a switch turned on leaves the other streams' draws unchanged.
         member g.Generate (futureSet: FutureSetId) (n: int) (months: int) =
             let set = g.assumptionSet
-            let drawnParameters =
+            let drawnParameters () =
                 match g.settings.parameterUncertainty with
                 | None -> Ok g.parameters
                 | Some uncertainty ->
                     let stream = Normal.create (Rng.seedFor futureSet Rng.Parameter n)
                     let stockExpected = set.stocks.expectedReturn.value + uncertainty.stockSd * Normal.next stream
                     let bondExpected = set.bonds.expectedReturn.value + uncertainty.bondSd * Normal.next stream
-                    match assetMonthly set "stock" set.stocks stockExpected, assetMonthly set "bond" set.bonds bondExpected with
+                    match assetMonthly set Stock stockExpected, assetMonthly set Bond bondExpected with
                     | Error e, _
                     | _, Error e -> Error e
                     | Ok stock, Ok bond -> Ok { g.parameters with stock = stock; bond = bond }
-            match n < 0, drawnParameters with
-            | true, _ -> Error(FutureNumberNegative n)
-            | _, Error e -> Error e
-            | false, Ok p ->
+            match (if n < 0 then Error(FutureNumberNegative n) else drawnParameters ()) with
+            | Error e -> Error e
+            | Ok p ->
                 let count = max 0 months
                 let scales = [| sqrt p.stock.variance; sqrt p.bond.variance; sqrt p.inflationShockVariance |]
                 let l = g.correlationFactor |> Array2D.mapi (fun i _ v -> scales[i] * v)

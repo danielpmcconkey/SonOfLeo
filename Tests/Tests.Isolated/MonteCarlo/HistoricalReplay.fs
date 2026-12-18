@@ -16,16 +16,19 @@ open Tests.Isolated.MonteCarlo.RandomNumbers
 
 let private orFailApp (r: Result<'T, App.Utility.IAppError.IAppError>) = r |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
 
+let private history = lazy (MonteCarloDataConverters.embeddedMarketHistory () |> orFailApp)
+
+let private historical =
+    lazy
+        (MonteCarloDataConverters.embeddedAssumptionSets ()
+         |> orFailApp
+         |> AssumptionSet.tryFind "Historical"
+         |> Option.defaultWith (fun () -> failwith "no Historical set"))
+
 let private replay =
     lazy
-        (let history = MonteCarloDataConverters.embeddedMarketHistory () |> orFailApp
-         let historical =
-             MonteCarloDataConverters.embeddedAssumptionSets ()
-             |> orFailApp
-             |> AssumptionSet.tryFind "Historical"
-             |> Option.defaultWith (fun () -> failwith "no Historical set")
-         // Replayed from 2008-10, lived from January 2027, four months.
-         HistoricalReplayGenerator.create history historical (Month.create 2008 10) asOfMonth
+        // Replayed from 2008-10, lived from January 2027, four months.
+        (HistoricalReplayGenerator.create history.Value historical.Value (Month.create 2008 10) asOfMonth
          |> orFail
          |> HistoricalReplayGenerator.generate 4)
 
@@ -66,3 +69,28 @@ let ``REQ-MC-5.9 a replay's cash return each month is the history's bill return,
 [<Fact>]
 let ``REQ-MC-5.9 a replay's inflation each month is the history's consumer price change`` () =
     Assert.Equal<float[]>(consumerPrices, replay.Value.inflation)
+
+// Specs/Data/MarketHistory.csv runs from 1934-02 to 2023-06.
+[<Fact>]
+let ``REQ-MC-5.9 a replay start month outside the market history is refused, naming the month and the history's span`` () =
+    let refusal (start: Month.Month) =
+        match HistoricalReplayGenerator.create history.Value historical.Value start asOfMonth with
+        | Error(MonteCarloError.ReplayStartMonthOutsideHistory(s, first, last)) -> Some(s, first, last)
+        | Error e -> Assert.Fail $"Wrong error. {(MonteCarloError.toAppError e).ToMessage()}"; None
+        | Ok _ -> None
+    Assert.Equal<(string * string * string) option list>(
+        [ Some("1934-01", "1934-02", "2023-06"); Some("2023-07", "1934-02", "2023-06"); None; None ],
+        [ Month.create 1934 1; Month.create 2023 7; Month.create 1934 2; Month.create 2023 6 ] |> List.map refusal)
+
+// From 2023-04, three rows remain (2023-04, -05, -06): asked for twelve months, the replay has three,
+// the last history's 2023-06 row (stock 0.049425, bond −0.009195, bill 0.004283, inflation 0.003229).
+[<Fact>]
+let ``REQ-MC-5.9 a replay asked for more months than history holds after its start ends with history's last month`` () =
+    let f =
+        HistoricalReplayGenerator.create history.Value historical.Value (Month.create 2023 4) asOfMonth
+        |> orFail
+        |> HistoricalReplayGenerator.generate 12
+    Assert.Equal(3, f.months)
+    Assert.Equal<float[]>([| 0.039966; 0.007380; 0.049425 |], f.stockTotal)
+    Assert.Equal<float[]>([| -0.009195 |], [| f.bondTotal[2] |])
+    Assert.Equal<float[]>([| 0.004283; 0.003229 |], [| f.cash[2]; f.inflation[2] |])

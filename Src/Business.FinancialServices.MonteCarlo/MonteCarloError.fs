@@ -2,19 +2,32 @@ module Business.FinancialServices.MonteCarlo.MonteCarloError
 
 open App.Utility.IAppError
 
+/// The asset whose expected return a Future draws.
+type AssetClass =
+    | Stock
+    | Bond
+
+let private assetName (asset: AssetClass) : string =
+    match asset with
+    | Stock -> "stock"
+    | Bond -> "bond"
+
 type MonteCarloError =
+    | AsOfInflationNotAboveMinusOne of float
     | AssumptionSetConventionMissing of string * string
     | AssumptionSetConventionUnknown of string * string * string
     | AssumptionSetNameRepeated of string
+    | AssumptionSetParameterMissing of string * string
     | AssumptionSetPersistenceOutOfRange of string * float
+    | AssumptionSetRateNotAboveMinusOne of string * string * float
     | AssumptionSetCorrelationOutOfRange of string * string * float
     | AssumptionSetCorrelationsNotPositiveSemidefinite of string * float
     | AssumptionSetVolatilityNegative of string * string * float
     | EmbeddedResourceMissing of string
     | FatTailDegreesOfFreedomNotAboveTwo of float
     | FutureNumberNegative of int
-    | FutureReturnConversionNotConverged of string * string * float
-    | FutureReturnOutOfRange of string * string * float
+    | FutureReturnConversionNotConverged of string * AssetClass * float
+    | FutureReturnOutOfRange of string * AssetClass * float
     | InflationPathTooShort of string * int * string * string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
@@ -43,18 +56,21 @@ type MonteCarloError =
         member this.CaseName = getUnionCaseName this
         member this.ToMessage() =
             match this with
+            | AsOfInflationNotAboveMinusOne value -> $"The inflation rate at the as-of date, {value}, is −100 percent or less, which has no monthly rate."
             | AssumptionSetConventionMissing(set, item) -> $"Assumption Set {set}: {item} needs a convention, Geometric or Arithmetic."
             | AssumptionSetConventionUnknown(set, item, convention) -> $"Assumption Set {set}: {item} has convention \"{convention}\"; it must be Geometric or Arithmetic."
             | AssumptionSetNameRepeated name -> $"Assumption Set {name} appears more than once."
+            | AssumptionSetParameterMissing(set, item) -> $"Assumption Set {set} does not give its {item}."
             | AssumptionSetPersistenceOutOfRange(set, value) -> $"Assumption Set {set}: inflation persistence {value} is outside (−1, 1)."
+            | AssumptionSetRateNotAboveMinusOne(set, item, value) -> $"Assumption Set {set}: the {item} {value} is −100 percent or less, which has no monthly rate."
             | AssumptionSetCorrelationOutOfRange(set, pair, value) -> $"Assumption Set {set}: the {pair} correlation {value} is outside [−1, 1]."
             | AssumptionSetCorrelationsNotPositiveSemidefinite(set, stockBond) -> $"Assumption Set {set}: with the stock–bond correlation overridden to {stockBond}, its correlations are not positive semidefinite."
             | AssumptionSetVolatilityNegative(set, item, value) -> $"Assumption Set {set}: {item} volatility {value} is negative."
             | EmbeddedResourceMissing name -> $"The simulator's embedded resource {name} is missing from its assembly."
             | FatTailDegreesOfFreedomNotAboveTwo degrees -> $"The fat-tail degrees of freedom {degrees} must exceed 2."
             | FutureNumberNegative n -> $"Future {n} cannot be generated: its number is negative."
-            | FutureReturnConversionNotConverged(set, item, expected) -> $"Assumption Set {set}: the {item} expected return {expected} did not convert to a log mean and variance within 1,000 iterations."
-            | FutureReturnOutOfRange(set, item, expected) -> $"Assumption Set {set}: the {item} expected return {expected} is −100 percent or less, which has no log return."
+            | FutureReturnConversionNotConverged(set, asset, expected) -> $"Assumption Set {set}: the {assetName asset} expected return {expected} did not convert to a log mean and variance within 1,000 iterations."
+            | FutureReturnOutOfRange(set, asset, expected) -> $"Assumption Set {set}: the {assetName asset} expected return {expected} is −100 percent or less, which has no log return."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."

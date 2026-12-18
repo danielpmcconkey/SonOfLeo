@@ -96,3 +96,48 @@ be followed literally.
 
 No household facts were found. There are no REQ annotations in Src, no waived ids in the tests, and
 no reads of or writes to SonOfLeo.
+
+## Disposition (fixer, 2026-12-18)
+
+The two `s2-failures.md` cases (REQ-MC-5.2) were Src bugs, fixed:
+- A set missing a listed parameter: `MonteCarloDataConverters.readAssumptionSets` first reads the
+  file as a JSON document and finds the first set leaving off a parameter (or giving it no numeric
+  `value`); it fails with the new `AssumptionSetParameterMissing(set, parameter)`, e.g. ("Vanguard",
+  "bond volatility"). The test now matches that case, and also removes J.P. Morgan's whole inflation
+  group ("inflation rate").
+- `filledFrom` of the six current income yields now names the outside source as the data file words
+  it: "S&P Dow Jones Indices, S&P 500 monthly factsheet" and "iShares Core U.S. Aggregate Bond ETF
+  (AGG) product page". `check-montecarlo-data.sh` maps the Summary's "filled (current)" to the
+  Source cell of the "Current income yields" table (up to its quoted date), and fails if they
+  differ (seen to fail by putting "current" back).
+
+- **CR-1 — fixed.** New tests compare `DeterministicMath.log` (28 arguments) and `exp` (25) bit for
+  bit with Java 21's `StrictMath` (fdlibm 5.3), covering every branch: zero, infinity, subnormal
+  rescale, |f| < 2⁻²⁰ with each f/k combination, both polynomial branches with k = 0 and k ≠ 0;
+  exp's |x| < 2⁻²⁸, k = 0, k = ±1, general k, k < −1021 (subnormal results), overflow, underflow and
+  the overflow edge; NaN checked as NaN. The program is in `s2-seen-to-fail.md`. The Future goldens
+  (REQ-MC-5.1 stock, bond and inflation; REQ-MC-5.4 twelve months) now compare bits; their expected
+  values come from the same Java reference (the Python ones were up to ~1e-16 away, inside 1e-15).
+- **CR-2 — fixed / carried.** New tests: negative Future number (REQ-MC-5.4, off and on parameter
+  uncertainty), ν ≤ 2 (REQ-MC-3.22), replay start outside history and the replay's truncation at
+  history's end (REQ-MC-5.9), an expected return at or below −100% (REQ-MC-5.3, naming the asset).
+  `FutureTables.build` and `Splice.create` are carried to slices 6 and 10 (`s2-carried.md`).
+- **CR-3 — fixed.** `Rng.seedFor` raises `ArgumentOutOfRangeException` on a negative n;
+  `Generate` checks n before drawing parameters. Test cites REQ-MC-5.6; design §5.6 notes it.
+- **CR-4 — fixed.** The test now generates Future 500 alone and as the 501st of 1,001 Futures from
+  one generator, compares the paths bit for bit, and reads both first months back to the stated
+  seed's first normal.
+- **CR-5 — fixed.** `AssumptionSet.create` refuses an expected inflation or real cash spread at or
+  below −100% (`AssumptionSetRateNotAboveMinusOne`); `forAssumptionSet` refuses such an as-of
+  inflation (`AsOfInflationNotAboveMinusOne`); `twelfthRoot` returns NaN for a non-positive
+  argument instead of iterating. Tests cite REQ-MC-5.3 and 5.1. Configuration-time validation of the
+  as-of inflation belongs to slice 3.
+- **CR-6 — fixed.** The 10⁻⁶ remainder tolerance and its reading of "positive semidefinite" are in
+  design §5.5; a test pins it (remainder 10⁻⁷ accepted, 10⁻⁵ refused).
+- **CR-7 — fixed.** Direct tests: Gamma draws for shapes 1, 2.5 and 5 bit for bit (REQ-MC-5.4);
+  Cholesky factors of two stated matrices bit for bit and a non-PSD matrix with none (REQ-MC-5.2).
+- **AR-1 — fixed.** `assetMonthly` takes an `AssetClass` (Stock | Bond); `FutureReturnOutOfRange` and
+  `FutureReturnConversionNotConverged` carry it and `toMessage` words it.
+
+No REQ annotation was in Src. No test was weakened; every changed or added test is in
+`s2-seen-to-fail.md`.
