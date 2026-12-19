@@ -30,9 +30,11 @@ module AP = Business.FinancialServices.MonteCarlo.AnnualPlan
 //
 // Each Life's result is hashed over the bits of every value it produces: every plan, every month's outcome and tax
 // state, and the final state (a brokerage Sale's `holdings` echo of the state is left out; the state itself is
-// hashed). The expected hash was recorded from the code before the speed pass (montecarlo-build @966bb2a). A change
-// that alters any bit of any result changes it; a change to what a Life produces on purpose must re-record it, saying
-// why, in speed-pass.md.
+// hashed). The expected hash was recorded from the code before the speed pass (montecarlo-build @966bb2a), and
+// re-recorded for the credit-cliff ruling (2026-12-19): Life 6's 2037 and 2038 plans each pass through one iteration
+// whose expected credit comes out zero after a positive one, so the credit is now held at zero in both plans, where
+// before the iteration went back to a positive credit (speed-pass.md §6). A change that alters any bit of any result
+// changes it; a change to what a Life produces on purpose must re-record it, saying why, in speed-pass.md.
 
 // An order-sensitive hash of the bits of every value reachable from the ones added: records, unions, tuples,
 // sequences, floats as their bit patterns.
@@ -188,4 +190,4 @@ let ``REQ-MC-6.4 three exemplar Retirement Lives give the same bits lived one at
         |> Array.rev
         |> List.ofArray
     Assert.Equal<uint64 list>(inOrder, inParallel)
-    Assert.Equal(0xA33B293CB9C99E9DUL, combined inOrder)
+    Assert.Equal(0x0E8973D549EC368FUL, combined inOrder)
