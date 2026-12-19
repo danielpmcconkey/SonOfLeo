@@ -961,6 +961,31 @@ let ``REQ-MC-9.2 a year whose income crosses the lower credit limit back and for
         check.Within(1.0, withoutCredit, float p.projectedTax.acaIncome)
         check.Within(1.0, 0.0349 * (withoutCredit - 25500.0), float p.taxEstimate)
 
+[<Fact>]
+let ``REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixed point without settling is relaxed after 64 passes and converges on it`` () =
+    // The step solves the withdrawal 300 less the withdrawal it was given and the tax 200 less the tax it was given, no
+    // credit: its fixed point is (150, 100), but from none the passes alternate (300, 200), (0, 0), ... Each pass starts
+    // from the step's own values (no pace) through pass 64, given (0, 0), (300, 200), ..., (300, 200). Pass 64 is not
+    // converged, so pass 65 starts halfway between pass 64's start (300, 200) and its step (0, 0): (150, 100), and its
+    // step solves (150, 100). Converged on pass 65 at the fixed point of the undamped step.
+    let check = Check()
+    let given = ResizeArray<float * float>()
+    let step (plan: AP.Plan) =
+        given.Add((float plan.plannedWithdrawal, float plan.taxEstimate))
+        Ok
+            { plan with
+                plannedWithdrawal = usd 300.0 - plan.plannedWithdrawal
+                taxEstimate = usd 200.0 - plan.taxEstimate
+                expectedCredit = usd 0.0 }
+    let p = AP.solvePaced AP.unpaced AP.relaxedFrom lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(65, p.iterations)
+    check.Near(150.0, w p)
+    check.Near(100.0, float p.taxEstimate)
+    check.True(
+        "passes 1 to 64 are given the step's own values, pass 65 the halfway ones",
+        List.ofSeq given = [ for k in 1..64 -> if k % 2 = 1 then 0.0, 0.0 else 300.0, 200.0 ] @ [ 150.0, 100.0 ]
+    )
+
 // =============================================================================
 // REQ-MC-9.5, 9.6 — from 65
 // =============================================================================

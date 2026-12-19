@@ -174,3 +174,86 @@ on a pass the damped pace started (2037 pass 4, 2038 pass 8). Before the ruling,
 credit: 44,280 and 48,797. Under the ruling, both now plan the year without it, with planned withdrawals of 67,382 and
 67,202 (previously 36,797 and 59,019). The hold is triggered by any zero after a positive credit, including one on a
 transient pass, not only by a true back-and-forth. See `names/cliff-seen-to-fail.md`.
+
+## 7. Round 2: the hold narrowed, and the plans that still did not converge (2026-12-19)
+
+**The hold narrowed** (REQ-MC-9.2 *Solving*, `spec-edits.md` CL-2). The credit is now held at zero only when it comes
+out zero after a positive pass for the second time (positive, zero, positive, zero). A single zero pass that the
+iteration leaves again is not held. With this change, 32 of 60 Lives at 2028-01 and 28 of 60 at 2031-01 give different
+bits from round 1, because their plans no longer drop a credit on a transient pass. Non-convergence is unchanged:
+4 at 2028-01, 0 at 2031-01.
+
+LifeExactness does not return to `0xA33B293CB9C99E9D`. Life 6's 2037 plan is a real flip-flop:
+- the expected credit is 42,876 on pass 3, 0 on pass 4, 42,876 on pass 5 and 0 on pass 6;
+- the ACA income is 102,408, 105,032, 101,115 and 104,600 on those passes, about the cap.
+
+The plan is held from pass 6. Before any hold, the damped iteration went on to a fixed point with the credit (44,280).
+The constant was re-recorded as `0x3F6C86AF2B5EEBBE` (`names/cliff-seen-to-fail.md`).
+
+**The four plans left at 2028-01** (benchmark Lives 14, 38, 56 in 2039, Life 48 in 2068). Traced pass by pass, with
+the solver's inputs and the values `next` solves from each projection:
+
+- *Lives 14, 38, 56, 2039: the cap binds in the 59½–65 band, and the swing is carried by the previous plan.*
+  - Each Life's credit is held at zero (its second drop is on pass 8). Its outflows need is far above the room
+    (147,668 against a planned withdrawal of about 80,000 for Life 14). So the planned withdrawal is the withdrawal at
+    the cap: `drawn + (cap − ACA income)`. That equals the cap less the year's ACA income other than tax-deferred draws.
+  - The projected ACA income is pinned above the cap, whatever the planned withdrawal:
+    - Life 14: 113,326 against a cap of 106,320;
+    - Life 38: 114,556 against 111,200;
+    - Life 56: 113,063 against 102,120.
+
+    A month's unplanned tax-deferred draw makes up whatever the planned part leaves. So the withdrawal the step solves
+    turns on how the projected months split their draws. Those months read their room from the previous plan's
+    still-planned income (`acaStillPlanned`, `acaCap`).
+  - The step is therefore a map of the last two passes. Its swing neither grows nor decays, a slow rotation of 8–10
+    passes:
+    - Life 14: 80,080–81,131;
+    - Life 38: 88,120–90,323;
+    - Life 56: 71,903–72,207.
+
+    The tax estimate is steady to cents. The pace damps only along a steady ratio (Aitken) or a sharp alternation
+    (midpoint), and here the ratio of successive steps wanders between those cases, so the pace mostly leaves the
+    step's own value.
+- *Life 48, 2068: the bracket fill from 65 swings with the tax estimate.* There is no ACA cap and no credit. The fill
+  depends on the year's income without tax-deferred draws, which includes the brokerage gains sold to pay the tax
+  instalments. A higher tax estimate means more sales and gains, and so less fill. The withdrawal and the tax estimate
+  alternate together, with a ratio of about −0.97 per pass. The pace's midpoint moves only the withdrawal, every third
+  pass, and leaves the tax estimate's alternation alone. By pass 100 the swing is still about $5 (137,761–137,766;
+  30,185.8–30,188.7).
+
+Each is a numeric overshoot, not a rule that makes W jump. Relaxing the iteration converges every one of them on a
+point where the undamped step moves nothing by $1:
+
+| Life, year | Converged on pass | Planned withdrawal | Tax estimate |
+|---|---|---|---|
+| 14, 2039 | 79 | 80,388.78 | 10,830.17 |
+| 38, 2039 | 79 | 89,202.39 | 10,708.72 |
+| 56, 2039 | 74 | 72,028.96 | 11,036.43 |
+| 48, 2068 | 70 | 137,764.02 | 30,186.88 |
+
+So case (a) applies, and no rule is responsible.
+
+**The fix** (`AnnualPlan.solvePaced`, `relaxedFrom = 64`). A plan not converged after 64 passes is relaxed: each later
+pass starts halfway between the last pass's start and its step, in both the planned withdrawal and the tax estimate.
+The credit is not relaxed, and its hold is unchanged.
+- A plan is still accepted only on a pass whose undamped step moves none of the three values by $1 or more.
+- The 100-pass limit is unchanged.
+- In the benchmark, the most passes any plan took to converge on the pace alone is 63, at 2028-01 (`solve` keeps no
+  relaxation). So every plan that converged before is unchanged: per-Life fast and deep hashes are identical for all
+  236 converged Lives at the four Retirement Dates, and LifeExactness keeps its constant.
+- A plan that would converge on the pace alone after pass 64 would now converge on the relaxed path to a different
+  point within $1. None occurs in the benchmark.
+- Test: `REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixed point without settling is relaxed
+  after 64 passes and converges on it`.
+
+**Benchmark after round 2** (60 Lives each, `/tmp/cliff2bench`, built against this branch):
+
+| Retirement Date | Not converged, round 1 | Not converged, round 2 | Most passes in a plan |
+|---|---|---|---|
+| 2028-01 | 4 | **0** | 79 |
+| 2031-01 | 0 | **0** | 44 |
+| 2033-07 | – | **0** | 60 |
+| 2036-06 | – | **0** | 38 |
+
+Timing (`speedbench-time.sh`, 40 Lives at 2031-01, 2 runs × rounds 2–5, machine shared): **20.3 ms per Life**, all
+converged, 27.5 MB allocated per Life. That is within noise of round 1's 24.0.

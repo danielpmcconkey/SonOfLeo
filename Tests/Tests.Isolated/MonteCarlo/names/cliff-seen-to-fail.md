@@ -87,3 +87,20 @@ any hold the damped iteration went on to a fixed point with the credit (44,280; 
 only drop is pass 8, is no longer held and converges with the credit (about 57,052). Lives 4 and 1 have no drop. Seen to
 fail: with round 1's constant the test failed, `Expected: 1047495748245796495`, `Actual: 4570175808779250622`;
 re-recorded `0x0E8973D549EC368F` → `0x3F6C86AF2B5EEBBE`.
+
+## Round 2: relaxed passes after 64 (`speed-pass.md` §7)
+
+`REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixed point without settling is relaxed after 64
+passes and converges on it` (named by the fixer for the round-2 solver fix; written with the fix).
+
+| Perturbation | Failure |
+|---|---|
+| Src: `relaxedFrom = iterationLimit` (no relaxation, the solver before the fix) | `System.Exception : The annual plan for 2027 of the Life 7 of the Vanguard set did not converge within 100 iterations.` (line 980) |
+| Src: only the tax estimate relaxed (the withdrawal from the step) | the same `did not converge within 100 iterations` (line 980) |
+| MC_PERTURB=1 (981, iterations) | Expected 66 |
+| MC_PERTURB=2 (982, withdrawal) | Expected 151 |
+| MC_PERTURB=3 (983, tax) | Expected 101 |
+| MC_PERTURB=4 (986, values given) | `passes 1 to 64 are given the step's own values, pass 65 the halfway ones` |
+
+Round 5 passed. Src restored after each. LifeExactness is unchanged by the relaxation (its plans converge within 64
+passes).
