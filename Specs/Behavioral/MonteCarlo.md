@@ -733,7 +733,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     funds a month's outflows before any account is drawn, except the qualified medical costs the
     HSA pays from 65 (REQ-MC-9.12), which the HSA pays first. What a month still lacks after the
     planned withdrawal is funded by the age band's order (REQ-MC-9.3 to 9.8). Among tax-deferred
-    accounts the order is REQ-MC-9.13's.
+    accounts the order is REQ-MC-9.13's. Between 59½ and 65, as from 65 (REQ-MC-9.5), what the
+    outflows do not use of a month's planned part is reinvested in the brokerage. (2026-12-18)
   - An unplanned tax-deferred withdrawal in a month is limited, wherever a cap applies (the ACA
     cap, REQ-MC-9.7; the bracket fill, REQ-MC-9.5), to the room left under it: the cap less the
     year-to-date actual income and the income still planned for the year's remaining months. Its

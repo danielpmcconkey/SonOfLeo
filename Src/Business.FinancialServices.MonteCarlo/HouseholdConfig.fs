@@ -271,6 +271,8 @@ let defaultBonusDeferralPercent = 0.0
 let defaultVestYears = 3
 let defaultDegreesOfFreedom = 5.0
 let defaultChainedCpiGap = 0.002
+/// The bracket the bracket fill reaches when none is configured: the 12% bracket.
+let defaultBracketFillTopRate = 0.12
 let defaultTaxHouseholdSize = 2
 
 let noneCarried =

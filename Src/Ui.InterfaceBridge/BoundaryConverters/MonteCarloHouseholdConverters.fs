@@ -443,7 +443,7 @@ let ``convert [HouseholdConfigInput] to [Configuration]`` (input: HouseholdConfi
               cashBucketYears = input.policy.cashBucketYears
               bondBucketYears = input.policy.bondBucketYears
               acaCapMargin = input.policy.acaCapMargin * 1.0<usd>
-              bracketFillTopRate = input.policy.bracketFillTopRate
+              bracketFillTopRate = input.policy.bracketFillTopRate |> Option.defaultValue defaultBracketFillTopRate
               rothConversions =
                 input.policy.rothConversions
                 |> Map.toList

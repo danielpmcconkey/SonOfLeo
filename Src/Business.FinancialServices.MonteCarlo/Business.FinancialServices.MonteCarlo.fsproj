@@ -74,6 +74,12 @@
     <Compile Include="Rmd.fs" />
     <Compile Include="TaxSettlement.fs" />
     <Compile Include="RetirementMonth.fs" />
+    <Compile Include="DeterministicPath.fs" />
+    <Compile Include="AcaCap.fs" />
+    <Compile Include="BracketFill.fs" />
+    <Compile Include="Buckets.fs" />
+    <Compile Include="MonthSequence.fs" />
+    <Compile Include="AnnualPlan.fs" />
     <Compile Include="Percentile.fs" />
     <Compile Include="Grid.fs" />
     <Compile Include="PassRule.fs" />

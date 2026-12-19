@@ -203,14 +203,6 @@ let ``REQ-MC-8.2 the credit for a coverage year measures income against the prev
     }
     |> check
 
-[<Fact(Skip = "carried to slice 9: the credit takes a household size; the annual plan computes it from the configured tax household")>]
-let ``REQ-MC-8.2 with no configured tax household the credit uses the two-person poverty line`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 9: the credit takes a household size; the annual plan computes it from the configured tax household by year")>]
-let ``REQ-MC-8.2 a tax household of three configured for a year uses the three-person poverty line in that year only`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-8.2 ACA income of exactly 400 percent of the poverty line receives a credit at the 300-400 band's percentage`` () =
     // Four people, income 4 × 33,000 = 132,000: 10.22%; 18,000 − 13,490.40 = 4,509.60.
@@ -301,10 +293,6 @@ let ``REQ-MC-8.2 a tax household of no people fails, naming the year and the siz
 let ``REQ-MC-8.3 each month's marketplace outflow is the month's premium less one twelfth of the credit the year's plan estimated`` () =
     // January plan estimate 6,000 over its twelve months: 1,500 − 500 = 1,000.
     Assert.Equal("1000.00", Marketplace.outflowForMonth 6000.0<usd> 12 1500.0<usd> |> cents)
-
-[<Fact(Skip = "carried to slice 9: the outflow takes the plan's month count as an input; the annual plan sets it")>]
-let ``REQ-MC-8.3 in the Retirement Date's year the estimated credit is shared equally over the months from the Retirement Date's month to December`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-8.3 when actual income gives a larger credit than the estimate the December true-up refunds the difference`` () =

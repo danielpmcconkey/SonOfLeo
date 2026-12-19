@@ -331,6 +331,7 @@ let private optionalItems =
           "carriedFromWorkingLife.hsaUnreimbursedExpenses"
           "test.degreesOfFreedom"
           "economy.chainedCpiGap"
+          "policy.bracketFillTopRate"
           "economy.medicalTrendOverCpi"
           "economy.realWageDifferential" ]
 
@@ -527,13 +528,12 @@ let private undefaulted: (string * (Configuration -> obj) * obj * string * obj) 
       "policy.cashBucketYears", (fun c -> box c.policy.cashBucketYears), box 1.0, "2", box 2.0
       "policy.bondBucketYears", (fun c -> box c.policy.bondBucketYears), box 4.0, "5", box 5.0
       "policy.acaCapMargin", (fun c -> box c.policy.acaCapMargin), box 1000.0<usd>, "1500", box 1500.0<usd>
-      "policy.bracketFillTopRate", (fun c -> box c.policy.bracketFillTopRate), box 0.12, "0.22", box 0.22
       "healthcare.hsaCoverage", (fun c -> box c.healthcare.hsaCoverage), box Family, "\"SelfOnly\"", box SelfOnly
       "employment.serviceStart", (fun c -> box c.employment.serviceStart), box (LocalDate(2012, 8, 1)), "\"2014-02-17\"", box (LocalDate(2014, 2, 17))
       "healthcare.benchmarkPremiumAge21Today", (fun c -> box c.healthcare.benchmarkPremiumAge21Today), box 420.0<usdToday>, "455.5", box 455.5<usdToday> ]
 
 [<Fact>]
-let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used`` () =
+let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used`` () =
     result {
         let! exemplar = read exemplarJson
         let! changed =
@@ -552,7 +552,7 @@ let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the
     |> railroadWrapper
 
 [<Fact>]
-let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the bracket the bracket fill reaches, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item`` () =
+let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item`` () =
     let paths = undefaulted |> List.map (fun (path, _, _, _, _) -> path)
     Assert.Equal<(string * MonteCarloError list) list>(
         paths |> List.map (fun path -> path, [ HouseholdItemMissing path ]),
@@ -617,6 +617,24 @@ let ``REQ-MC-3.22 a given chained-CPI gap is the value used, replacing the 0.2 p
         let! h = edited [ put "economy.chainedCpiGap" "0.0035" ] |> read
         let! settings = settingsOf (cfg h)
         Assert.Equal(0.0035, settings.chainedGap, 12)
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-9.5 with no bracket for the bracket fill given, the bracket fill reaches the 12% bracket`` () =
+    result {
+        let! h = edited [ remove "policy.bracketFillTopRate" ] |> read
+        Assert.Equal(0.12, (cfg h).policy.bracketFillTopRate, 12)
+        return ()
+    }
+    |> railroadWrapper
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-9.5 a given bracket for the bracket fill is the value used, replacing the 12% default`` () =
+    result {
+        let! h = edited [ put "policy.bracketFillTopRate" "0.22" ] |> read
+        Assert.Equal(0.22, (cfg h).policy.bracketFillTopRate, 12)
         return ()
     }
     |> railroadWrapper
