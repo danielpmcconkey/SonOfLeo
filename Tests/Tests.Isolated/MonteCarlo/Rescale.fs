@@ -50,7 +50,7 @@ let ``REQ-MC-6.2 a tested pair of zero available and zero locked leaves every ho
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 before either Person is 59½, household cash, the brokerage and Roth IRA contribution basis are rescaled as available funds and every IRA as locked`` () =
+let ``REQ-MC-6.2 REQ-MC-6.5 before either Person is 59½, household cash, the brokerage and Roth IRA contribution basis are rescaled as available funds and every IRA as locked`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -66,23 +66,23 @@ let ``REQ-MC-6.2 the named last employer plan is rescaled as locked when it does
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 an employer plan other than the named last one is rescaled as locked while its owner is under 59½`` () =
+let ``REQ-MC-6.2 REQ-MC-6.5 an employer plan other than the named last one is rescaled as locked while its owner is under 59½`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 an IRA whose owner has reached 59½ by the Retirement Date is rescaled as available while the other Person's IRA, its owner under 59½, is rescaled as locked`` () =
+let ``REQ-MC-6.2 REQ-MC-6.5 an IRA whose owner has reached 59½ by the Retirement Date is rescaled as available while the other Person's IRA, its owner under 59½, is rescaled as locked`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 an IRA whose owner reaches 59½ in the month after the Retirement Date is rescaled as locked`` () =
+let ``REQ-MC-6.2 REQ-MC-6.5 an IRA whose owner reaches 59½ in the month after the Retirement Date is rescaled as locked`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 the basis of a Roth employer plan the policy rolls into the Roth IRA at the Retirement Date is rescaled as available contribution basis`` () =
+let ``REQ-MC-6.2 REQ-MC-9.11 the basis of a Roth employer plan the policy rolls into the Roth IRA at the Retirement Date is rescaled as available contribution basis`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-6.2 rescaling leaves the Projection Life's outstanding grants, Social Security earnings record and the year's wages at the Retirement Date unchanged`` () =
+let ``REQ-MC-6.2 REQ-MC-7.10 rescaling leaves the Projection Life's outstanding grants, Social Security earnings record and the year's wages at the Retirement Date unchanged`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]

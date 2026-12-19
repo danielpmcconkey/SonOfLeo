@@ -56,3 +56,42 @@ no requirement: REQ-MC-12.7 uses only start months whose history covers the wind
    Not named.
 4. REQ-MC-11.1 "the Portfolio and countable wealth at each year end": whether a Life that ends (Horizon or bankrupt)
    before December records a value for its last, partial year is not said. Not named.
+
+## Independent grading (test writer, before reading Src) and rulings applied — 2026-12-19
+
+No separate grader report exists for this slice; the test writer graded the 93 names against the verbatim
+requirements (`/tmp/mc/grader-input.sh` output) with the TestNameReview rubric before opening any Monte Carlo Src,
+then applied `rulings-general.md` and `s10-rulings.md`.
+
+### Names, weakest first
+
+| Score | Name (as drafted) | Weak against | Action |
+|---|---|---|---|
+| 50 | `REQ-MC-9.1 a Retirement Life given a policy other than the baseline withdraws as that policy decides` | vague outcome ("as that policy decides") | Reworded: `... makes that policy's withdrawals in each month, not the baseline's` |
+| 65 | `REQ-MC-11.2 two Lives with the same holdings at a year end but different cumulative inflation record the same nominal values and different cumulative inflation` | one instance; a stronger "deflate" form exists | Kept: it is the form that can fail if values are recorded in today's dollars; the sibling names carry the deflation pair |
+| 75 | `REQ-MC-11.1 equity reduced ... in a month after the Retirement Date ...` | ruling 2 settles that the Retirement Date's own month counts | Split by condition: `... in a month after the Retirement Date's month ...` and a new own-month name |
+| 78 | `REQ-MC-6.2 ... 59½ ...` (four names: before either Person is 59½; other employer plan under 59½; IRA reached 59½ by the Retirement Date; IRA reaching 59½ the month after) | age-in-a-month convention comes from REQ-MC-6.5 | Added REQ-MC-6.5 (general ruling) |
+| 80 | `REQ-MC-6.2 rescaling leaves ... the year's wages at the Retirement Date unchanged` | wages in the Retirement Date's year | Added REQ-MC-7.10 (general ruling) |
+| 80 | `REQ-MC-6.2 the basis of a Roth employer plan the policy rolls into the Roth IRA ...` | carrying basis as contribution basis is REQ-MC-9.11's text | Added REQ-MC-9.11 |
+| 80 | `REQ-MC-7.1 the Retirement Date's month's first plan counts the bucket arrangement's brokerage gains as year-to-date income` | the counting is REQ-MC-10.3's text | Added REQ-MC-10.3 |
+| 85 | `REQ-MC-6.2 a tested pair of zero available and zero locked leaves every holding of countable wealth at zero` | edge case | Kept |
+| ≥85 | the remaining 82 | — | Kept as drafted |
+
+Parallelism: REQ-MC-7.1 step (2) had a salary name but none for bonus and vesting proceeds; a sibling was added.
+
+### Uncovered clauses — names added (4)
+
+- REQ-MC-7.1 step (2) bonus and vesting: `REQ-MC-7.1 before the Retirement Date, a month's bonus and vesting proceeds arrive after that month's growth and earn no return in that month`
+- Ruling 2 (Forced Equity Sale in the Retirement Date's own month): `REQ-MC-11.1 equity reduced, net of equity bought, to fund outflows in the Retirement Date's own month with Drawdown deeper than the configured depth is recorded as a Forced Equity Sale of that month`
+- Ruling 3 (tie for the lowest Funded Ratio): `REQ-MC-11.1 when two months tie for a Retirement Life's lowest Funded Ratio, the earlier month is recorded`
+- Ruling 4 (no year-end value for a year whose December the Life does not live): `REQ-MC-11.1 a Retirement Life that ends before a year's December records no year-end Portfolio or countable wealth for that year`
+
+### Clauses deliberately not named here
+
+- REQ-MC-11.1 "The results database keeps each Life's record where the report uses it, and aggregates elsewhere" — the
+  stored part is cited by slice 14 (build plan PR-2); the Life's record itself is named here.
+- REQ-MC-5.9 "Market history is an input file versioned with the Run" — cited by the Run's slice (build plan, slice 14).
+- Ruling 1 (REQ-MC-9.1 applies to Retirement Lives only) — the names already say "a Retirement Life".
+- Ruling 5 (splice guard) — no requirement, no name.
+
+Slice 10 now owns 97 new names plus 19 carried (116).

@@ -30,6 +30,10 @@ let ``REQ-MC-7.1 before the Retirement Date, a month's salary contribution arriv
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
+let ``REQ-MC-7.1 before the Retirement Date, a month's bonus and vesting proceeds arrive after that month's growth and earn no return in that month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
 let ``REQ-MC-7.1 income received in a month is in household cash before that month's outflows are funded, so it funds them before any withdrawal`` () =
     Assert.Fail "placeholder: not yet written"
 
@@ -58,7 +62,7 @@ let ``REQ-MC-7.1 in the Retirement Date's month the buckets are arranged from th
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-7.1 the Retirement Date's month's first plan counts the bucket arrangement's brokerage gains as year-to-date income`` () =
+let ``REQ-MC-7.1 REQ-MC-10.3 the Retirement Date's month's first plan counts the bucket arrangement's brokerage gains as year-to-date income`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -106,7 +110,7 @@ let ``REQ-MC-9.1 a Retirement Life records the name, version and parameters of t
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.1 a Retirement Life given a policy other than the baseline withdraws as that policy decides`` () =
+let ``REQ-MC-9.1 a Retirement Life given a policy other than the baseline makes that policy's withdrawals in each month, not the baseline's`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -138,7 +142,11 @@ let ``REQ-MC-11.1 a Retirement Life that reaches the Horizon records not bankrup
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-11.1 equity reduced, net of equity bought, to fund outflows in a month after the Retirement Date with Drawdown deeper than the configured depth is recorded as a Forced Equity Sale of that month and net amount`` () =
+let ``REQ-MC-11.1 equity reduced, net of equity bought, to fund outflows in a month after the Retirement Date's month with Drawdown deeper than the configured depth is recorded as a Forced Equity Sale of that month and net amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 equity reduced, net of equity bought, to fund outflows in the Retirement Date's own month with Drawdown deeper than the configured depth is recorded as a Forced Equity Sale of that month`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -159,6 +167,10 @@ let ``REQ-MC-11.1 Forced Equity Sales in two months are each recorded with their
 
 [<Fact>]
 let ``REQ-MC-11.1 a Retirement Life records the lowest of its month-end Funded Ratios and the month it occurred`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 when two months tie for a Retirement Life's lowest Funded Ratio, the earlier month is recorded`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -187,6 +199,10 @@ let ``REQ-MC-11.1 a bankrupt Life whose Funded Ratio was never below K is not St
 
 [<Fact>]
 let ``REQ-MC-11.1 a Retirement Life records the Portfolio and countable wealth at each year end it lives through, countable wealth being the Portfolio less the HSA`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 a Retirement Life that ends before a year's December records no year-end Portfolio or countable wealth for that year`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
