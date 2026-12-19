@@ -132,8 +132,8 @@
     <Compile Include="InterfaceBridge\BalanceAccountRoutes.fs" />
     <Compile Include="DataAccessLayer\DalTests.fs" />
     <Compile Include="MonteCarlo\StartStateRead.fs" />
-    <Compile Include="MonteCarlo\ResultsStore.fs" />
     <Compile Include="MonteCarlo\MonteCarloCli.fs" />
+    <Compile Include="MonteCarlo\ResultsStore.fs" />
   </ItemGroup>
 
   <ItemGroup>

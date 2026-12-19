@@ -253,10 +253,9 @@ type ResultsStoreTests() =
                 Assert.Null(roth["contributionBasis"])
             })
 
-    [<Fact(Skip = "carried to slice 14: nothing explains a Run before slice 14, and the store cannot reach SonOfLeo")>]
-    member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
-        // Carried to slice 14 (s12-carried.md): no path explains a Run at this slice, and the store cannot reach SonOfLeo.
-        Assert.Fail "placeholder: carried to slice 14, see s12-carried.md"
+    // REQ-MC-2.2 "a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it
+    // stored, not the changed read" (carried from slice 12, s12-carried.md) is written in ResultsStoreExplainTests, at
+    // the end of this file: it needs SonOfLeo's shared fixture and a Run made through the CLI.
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored household configuration reads back equal to the one written, every field included`` () =
@@ -759,3 +758,52 @@ type ResultsStoreTests() =
                 let bySet (ss: ProjectedSplit.ProjectedSplit list) = ss |> List.sortBy (fun s -> s.assumptionSet)
                 Assert.Equal<ProjectedSplit.ProjectedSplit list>(bySet splits, bySet read)
             })
+
+
+// Carried from slice 12 (s12-carried.md), written in slice 14: a Run made through the CLI (form 5) against the shared
+// SonOfLeo fixture, then SonOfLeo's data for its as-of date changed, then the Run explained (its report). The harness is
+// MonteCarloCli.fs's. The Run, the entry and the directory are deleted in the finally.
+[<Collection("SharedTestData")>]
+type ResultsStoreExplainTests(fixture: TestDataFixture) =
+
+    [<Fact>]
+    member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
+        let asOf = fixture.Data.positions.d3.PlusDays 5
+        let directory = MonteCarloCli.Harness.freshDirectory ()
+        let mutable runId = None
+        let mutable entry = None
+        try
+            let _, startState = MonteCarloCli.Harness.readStartStateOn asOf
+            let path = IO.Path.Combine(directory, "household.json")
+            IO.File.WriteAllText(path, MonteCarloCli.Harness.householdJsonFor startState)
+            let made =
+                MonteCarloCli.Harness.cli
+                    [ "run"; "--household"; path; "--as-of"; MonteCarloCli.Harness.asOfText asOf; "--report-dir"; directory; "--threads"; "4" ]
+            runId <- Some(MonteCarloCli.Harness.runIdIn made)
+            // The household cash the Run stored: every ledger cash account of its stored Start State (the configuration
+            // counts them all as household cash and settles no liability from it).
+            let storedRun = (MonteCarloCli.Harness.stored runId.Value).run
+            let _, storedState = MonteCarloCli.Harness.storedStartState storedRun
+            let storedCash = storedState |> StartState.cashAccounts |> List.sumBy (fun b -> float b.balance)
+            // SonOfLeo's data for the as-of date changes: $9,000 more in F-1275, dated the day before.
+            entry <- Some(MonteCarloCli.Harness.postCashEntry asOf 9000.00M)
+            let _, changed = MonteCarloCli.Harness.readStartStateOn asOf
+            let changedCash = changed |> StartState.cashAccounts |> List.sumBy (fun b -> float b.balance)
+            Assert.Equal(storedCash + 9000.0, changedCash, 6)
+            let reportDirectory = IO.Path.Combine(directory, "explained")
+            IO.Directory.CreateDirectory reportDirectory |> ignore
+            let explained = MonteCarloCli.Harness.cli [ "report"; string runId.Value; "--report-dir"; reportDirectory ]
+            Assert.True((explained.exitCode = 0), $"report failed: {explained.stderr}")
+            let html = IO.Directory.GetFiles(reportDirectory, "*.html") |> Array.exactlyOne |> IO.File.ReadAllText
+            let text =
+                Text.RegularExpressions.Regex.Replace(
+                    Net.WebUtility.HtmlDecode(Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", " ")), @"\s+", " ")
+            let dollars (amount: float) =
+                "$" + Math.Round(amount, MidpointRounding.AwayFromZero).ToString("#,0", Globalization.CultureInfo.InvariantCulture)
+            let cashRow (amount: float) = $"Household cash less the debts settled from it at the start {dollars amount}"
+            Assert.Contains(cashRow storedCash, text)
+            Assert.DoesNotContain(cashRow changedCash, text)
+        finally
+            runId |> Option.iter MonteCarloCli.Harness.deleteRun
+            MonteCarloCli.Harness.deleteEntry entry
+            MonteCarloCli.Harness.deleteDirectory directory
