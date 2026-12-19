@@ -205,6 +205,27 @@ let piaInMonth
             | Ok cola -> go (round rounding (pia * (1.0 + cola))) (year + 1)
     go (float piaAtEligibility) eligibilityYear
 
+/// One Person's PIA with the cost-of-living increases through each year, kept as computed: piaInMonth's chain, each
+/// year's increase applied once, the same steps in the same order. Belongs to one Life.
+[<Sealed>]
+type PiaChain(rules: RulesData, valueOf: RulesProjection.RulesValue, eligibilityYear: int, piaAtEligibility: float<usd>) =
+    let rounding = (socialSecurityTables rules).piaRounding
+    // chain[k]: the PIA with the increases of the k years from the eligibility year.
+    let chain = ResizeArray<float>([ float piaAtEligibility ])
+    /// piaInMonth for the Person.
+    member _.InMonth(month: Month.Month) : Result<float<usd>, MonteCarloError> =
+        let lastColaYear = if Month.monthOfYear month = 12 then Month.year month else Month.year month - 1
+        let steps = max 0 (lastColaYear - eligibilityYear + 1)
+        let mutable error = None
+        while error.IsNone && chain.Count <= steps do
+            let year = eligibilityYear + chain.Count - 1
+            match valueOf year Rows.cola with
+            | Error e -> error <- Some e
+            | Ok cola -> chain.Add(round rounding (chain[chain.Count - 1] * (1.0 + cola)))
+        match error with
+        | Some e -> Error e
+        | None -> Ok(usd chain[steps])
+
 // Months early: the first rate for the first block of months, the further rate after it.
 let private reduction (firstRate: float) (firstMonths: float) (furtherRate: float) (monthsEarly: int) : float =
     let m = float monthsEarly
@@ -277,9 +298,9 @@ let spousalStart (person: Entitlement) (worker: Entitlement) : Month.Month =
 /// The Person's scheduled benefit for the month with the cost-of-living increases effective by `levelMonth` only: as
 /// scheduledBenefit, the PIAs taken at levelMonth's level (the year's need holds a benefit at its arrangement or
 /// refill month's level).
-let scheduledBenefitAtLevel
+let private scheduledBenefitWith
     (rules: RulesData)
-    (valueOf: RulesProjection.RulesValue)
+    (piaOf: Entitlement -> Month.Month -> Result<float<usd>, MonteCarloError>)
     (person: Entitlement)
     (worker: Entitlement)
     (levelMonth: Month.Month)
@@ -292,12 +313,12 @@ let scheduledBenefitAtLevel
         if Month.index month < Month.index person.firstBenefitMonth then
             return 0.0<usd>
         else
-            let! ownPia = piaInMonth rules valueOf person.eligibilityYear person.piaAtEligibility levelMonth
+            let! ownPia = piaOf person levelMonth
             let own = dollars (float ownPia * person.ownFactor)
             if Month.index month < Month.index start then
                 return own
             else
-                let! workerPia = piaInMonth rules valueOf worker.eligibilityYear worker.piaAtEligibility levelMonth
+                let! workerPia = piaOf worker levelMonth
                 let! fraction = frozenValue Rows.spousalFraction rules
                 let! factor = spousalFactor rules person.birthdate start
                 let half = fraction * float workerPia
@@ -305,6 +326,31 @@ let scheduledBenefitAtLevel
                 let excess = dollars (max 0.0 (half - float ownPia) * factor)
                 return min (max own spousal) (own + excess)
     }
+
+let scheduledBenefitAtLevel
+    (rules: RulesData)
+    (valueOf: RulesProjection.RulesValue)
+    (person: Entitlement)
+    (worker: Entitlement)
+    (levelMonth: Month.Month)
+    (month: Month.Month)
+    : Result<float<usd>, MonteCarloError> =
+    let piaOf (e: Entitlement) (m: Month.Month) = piaInMonth rules valueOf e.eligibilityYear e.piaAtEligibility m
+    scheduledBenefitWith rules piaOf person worker levelMonth month
+
+/// scheduledBenefit with each Person's PIA in a month (piaInMonth under the Life's rules values) read from their
+/// PiaChain: the person's, then the worker's.
+let scheduledBenefitFrom
+    (rules: RulesData)
+    (personPia: PiaChain)
+    (workerPia: PiaChain)
+    (person: Entitlement)
+    (worker: Entitlement)
+    (month: Month.Month)
+    : Result<float<usd>, MonteCarloError> =
+    let piaOf (e: Entitlement) (m: Month.Month) =
+        if obj.ReferenceEquals(e, person) then personPia.InMonth m else workerPia.InMonth m
+    scheduledBenefitWith rules piaOf person worker month month
 
 /// The Person's scheduled benefit for the month, on their own record and the worker's (the other Person). From the
 /// spousal start, the smaller of the larger of own and spousal benefit, and own benefit plus the reduced excess of

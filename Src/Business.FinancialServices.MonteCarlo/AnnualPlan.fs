@@ -237,7 +237,8 @@ let make
     let projected =
         { r with
             future = overlay.future
-            settings = { r.settings with tables = overlay.tables } }
+            settings = { r.settings with tables = overlay.tables }
+            healthcareMemo = Some(MonthMemo(planStart, projectedMonths)) }
     let rules = AcaCap.taxRules r.settings year
     let bracketTop = BracketFill.top rules c.policy.bracketFillTopRate
     let conversion = RothConversion.amountFor c.policy year
