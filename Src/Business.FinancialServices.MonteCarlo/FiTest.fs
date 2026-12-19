@@ -58,10 +58,11 @@ let inputsFrom
     | [ first; second ] ->
         let start = searchStart household
         let count = Month.monthsFrom start t.searchEnd + 1
+        let configured (m: Month.Month) = t.candidateMonths |> List.contains (Month.monthOfYear m)
         Ok
             { household = household
               asOfMonth = firstMonth household
-              candidates = List.init (max 0 count) (fun i -> start |> Month.addMonths i)
+              candidates = List.init (max 0 count) (fun i -> start |> Month.addMonths i) |> List.filter configured
               horizonLastMonth = lastMonth household
               lives = t.lives
               maxFailureRate = t.maxFailureRate

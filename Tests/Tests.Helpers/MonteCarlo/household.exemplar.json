@@ -132,7 +132,7 @@
     "supplementalPerPersonMonthlyToday": 220
   },
   "policy": {
-    "name": "baseline", "cashBucketYears": 1, "bondBucketYears": 4, "acaCapMargin": 1000,
+    "name": "baseline", "annualPlanMethod": "projection", "cashBucketYears": 1, "bondBucketYears": 4, "acaCapMargin": 1000,
     "bracketFillTopRate": 0.12, "rothConversions": {}, "rollRothEmployerPlanAtRetirement": true
   },
   "test": {

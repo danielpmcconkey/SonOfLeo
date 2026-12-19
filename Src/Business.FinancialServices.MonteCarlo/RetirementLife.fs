@@ -46,7 +46,8 @@ let policyReference (c: Configuration) : PolicyReference =
           "bondBucketYears", p.bondBucketYears
           "acaCapMargin", float p.acaCapMargin
           "bracketFillTopRate", p.bracketFillTopRate
-          "rollRothEmployerPlanAtRetirement", (if p.rollRothEmployerPlanAtRetirement then 1.0 else 0.0) ]
+          "rollRothEmployerPlanAtRetirement", (if p.rollRothEmployerPlanAtRetirement then 1.0 else 0.0)
+          $"annualPlanMethod.{planMethodName p.planMethod}", 1.0 ]
         @ conversions }
 
 /// The steps a month took, in the order it took them.

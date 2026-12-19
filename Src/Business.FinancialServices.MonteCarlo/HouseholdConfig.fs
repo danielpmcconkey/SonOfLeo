@@ -203,8 +203,20 @@ type Healthcare =
       supplementalPerPersonMonthlyToday: float<usdToday>
       acaTaxHouseholdByYear: Map<int, int> }
 
+/// How the annual plan is made (REQ-MC-9.2): on the year's totals (Estimate, the default), or by rehearsing the
+/// remaining months through the month rules (Projection).
+type PlanMethod =
+    | Estimate
+    | Projection
+
+let planMethodName (m: PlanMethod) : string =
+    match m with
+    | Estimate -> "estimate"
+    | Projection -> "projection"
+
 type Policy =
     { name: string
+      planMethod: PlanMethod
       cashBucketYears: float
       bondBucketYears: float
       acaCapMargin: float<usd>
@@ -226,6 +238,8 @@ type TestParameters =
       assumptionSets: string list
       searchStart: Month.Month option
       searchEnd: Month.Month
+      // The months of the year (1 to 12) whose first days are candidates (REQ-MC-12.1).
+      candidateMonths: int list
       gridStep: float<usdToday>
       gridCeiling: float<usdToday>
       lives: int
@@ -683,6 +697,23 @@ let private parameterProblems (startState: StartState) (c: Configuration) (searc
            problemUnless (t.searchEnd <= last) (fun () ->
                outOfRange "test.searchEnd" (Month.toString t.searchEnd) "a month before the Horizon")
        | None -> [])
+      problemUnless (not t.candidateMonths.IsEmpty) (fun () -> outOfRange "test.candidateMonths" "empty" "at least one month 1 to 12")
+      t.candidateMonths
+      |> List.filter (fun m -> m < 1 || m > 12)
+      |> List.map (fun m -> outOfRange "test.candidateMonths" (string m) "a month 1 to 12")
+      t.candidateMonths
+      |> List.countBy id
+      |> List.filter (fun (_, n) -> n > 1)
+      |> List.map (fun (m, _) -> outOfRange "test.candidateMonths" (string m) "each month named once")
+      (match searchStart with
+       | Some start when start <= t.searchEnd && not t.candidateMonths.IsEmpty ->
+           let count = Month.monthsFrom start t.searchEnd + 1
+           let anyConfigured =
+               Seq.init count (fun i -> start |> Month.addMonths i)
+               |> Seq.exists (fun m -> t.candidateMonths |> List.contains (Month.monthOfYear m))
+           problemUnless anyConfigured (fun () ->
+               outOfRange "test.candidateMonths" (String.Join(", ", t.candidateMonths)) "a month the search range holds")
+       | _ -> [])
       positive "test.gridStep" (float t.gridStep)
       problemUnless (t.gridCeiling >= t.gridStep) (fun () -> outOfRange "test.gridCeiling" (text (float t.gridCeiling)) "at least the grid step")
       problemUnless (t.lives > 0) (fun () -> outOfRange "test.lives" (string t.lives) "more than zero")

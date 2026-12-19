@@ -324,6 +324,7 @@ let private ``convert [TestInput] to [TestParameters]`` (problems: Problems) (in
       assumptionSets = input.assumptionSets
       searchStart = input.searchStart |> Option.map (month "test.searchStart")
       searchEnd = month "test.searchEnd" input.searchEnd
+      candidateMonths = input.candidateMonths |> Option.defaultValue [ 1..12 ]
       gridStep = input.gridStep * 1.0<usdToday>
       gridCeiling = input.gridCeiling * 1.0<usdToday>
       lives = input.lives
@@ -440,6 +441,14 @@ let ``convert [HouseholdConfigInput] to [Configuration]`` (input: HouseholdConfi
                 |> Map.ofList }
           policy =
             { name = input.policy.name
+              planMethod =
+                match input.policy.annualPlanMethod with
+                | None
+                | Some "estimate" -> Estimate
+                | Some "projection" -> Projection
+                | Some other ->
+                    problems.Add(HouseholdItemInvalid("policy.annualPlanMethod", other, "estimate or projection"))
+                    Estimate
               cashBucketYears = input.policy.cashBucketYears
               bondBucketYears = input.policy.bondBucketYears
               acaCapMargin = input.policy.acaCapMargin * 1.0<usd>

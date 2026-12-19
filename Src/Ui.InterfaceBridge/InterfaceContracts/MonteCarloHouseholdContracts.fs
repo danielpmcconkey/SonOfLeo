@@ -155,6 +155,7 @@ type HealthcareInput =
 
 type PolicyInput =
     { name: string
+      annualPlanMethod: string option
       cashBucketYears: float
       bondBucketYears: float
       acaCapMargin: float
@@ -174,6 +175,7 @@ type TestInput =
       assumptionSets: string list
       searchStart: string option
       searchEnd: string
+      candidateMonths: int list option
       gridStep: float
       gridCeiling: float
       lives: int

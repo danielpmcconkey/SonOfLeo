@@ -464,6 +464,183 @@ let makeWith
                   taxDeferredStillPlanned = stillPlanned taxDeferredAtYearEnd taxDeferredAfterGrowth taxDeferredUnplanned }
         }
 
+    // ---- the estimate (REQ-MC-9.2, method estimate): the year's totals, one calculation per iteration ----
+
+    // What the estimate reads that no plan value changes, computed once for the plan's iterations.
+    let computeEstimateBase () =
+        let p = scratch.state
+        resetFrom s.values p
+        let t0 = if conversion > 0.0<usd> then snd (convertToRoth projected t p) else t
+        let afterConversion = Array.copy p.values
+        let path = overlay.future
+        let monthly = Array.zeroCreate projectedMonths
+        let rec months (k: int) (outflows: float<usd>) (benchmark: float<usd> list) =
+            if k = projectedMonths then
+                Ok(outflows, benchmark)
+            else
+                let month = planStart |> Month.addMonths k
+                match income projected month p with
+                | Error e -> Error e
+                | Ok paid ->
+                    match RetirementMonth.outflows projected month PlanValues.nothingPlanned t0 with
+                    | Error e -> Error e
+                    | Ok out ->
+                        monthly[k] <- struct (paid, out, depreciationFor projected month)
+                        let benchmark =
+                            if out.marketplacePremium > 0.0<usd> then out.marketplacePremium :: benchmark else benchmark
+                        months (k + 1) (outflows + out.total) benchmark
+        // Income growth in each month after the plan's first, on the balances at the plan's start: the
+        // brokerage's yields (a cash holding's positive return) and household cash's return.
+        let k1 = min (projectedMonths - 1) 1
+        let cashReturn = path.cash[Month.monthsFrom path.firstMonth (planStart |> Month.addMonths k1)]
+        let mutable dividends = 0.0<usd>
+        let mutable interest = householdCash s * cashReturn
+        let mutable brokerage = 0.0<usd>
+        let mutable shortTermGain = 0.0<usd>
+        let mutable longTermGain = 0.0<usd>
+        for slot in 0 .. s.layout.slotCount - 1 do
+            if hasLots slot s then
+                let v = slotValue slot s
+                match s.layout.slotClass[slot] with
+                | AssetClassMapping.Stocks -> dividends <- dividends + v * path.stockYield
+                | AssetClassMapping.Bonds -> interest <- interest + v * path.bondYield
+                | AssetClassMapping.Cash -> interest <- interest + v * max 0.0 cashReturn
+                brokerage <- brokerage + v
+                let gain = v - slotBasis slot s
+                let longTerm = longTermFraction slot s
+                shortTermGain <- shortTermGain + gain * (1.0 - longTerm)
+                longTermGain <- longTermGain + gain * longTerm
+        months 0 0.0<usd> t0.marketplaceBenchmark
+        |> Result.map (fun (outflows, benchmark) ->
+            {| t0 = t0
+               afterConversion = afterConversion
+               monthly = monthly
+               outflows = outflows
+               benchmark = benchmark
+               dividendsPerMonth = dividends
+               interestPerMonth = interest
+               brokerage = brokerage
+               shortTermShare = (if brokerage > 0.0<usd> then float (shortTermGain / brokerage) else 0.0)
+               longTermShare = (if brokerage > 0.0<usd> then float (longTermGain / brokerage) else 0.0)
+               refillAtPeak =
+                   Month.monthOfYear lastMonth = 12
+                   && overlay.tables.atPeak[Month.monthsFrom overlay.tables.firstMonth lastMonth] |})
+    let estimateBase = lazy (computeEstimateBase ())
+
+    let estimate (cap: float<usd> option) (rmds: float<usd>) (plan: Plan) : Result<Projection, MonteCarloError> =
+        match estimateBase.Force() with
+        | Error e -> Error e
+        | Ok b ->
+            let p = scratch.state
+            let growthMonths = float (projectedMonths - 1)
+            let mutable paidIn = 0.0<usd>
+            let mutable socialSecurity = 0.0<usd>
+            let mutable rent = 0.0<usd>
+            let mutable spouseIncome = 0.0<usd>
+            let mutable rentalExpenses = 0.0<usd>
+            let mutable rentalLoanInterest = 0.0<usd>
+            let mutable depreciation = 0.0<usd>
+            let mutable refund = 0.0<usd>
+            for k in 0 .. projectedMonths - 1 do
+                let struct (paid: MonthIncome, out: MonthOutflows, dep: float<usd>) = b.monthly[k]
+                let ss = paid.primarySocialSecurity.paid + paid.spouseSocialSecurity.paid
+                socialSecurity <- socialSecurity + ss
+                rent <- rent + paid.rent
+                spouseIncome <- spouseIncome + paid.spouseIncome
+                rentalExpenses <- rentalExpenses + out.floor.rentalExpenses
+                rentalLoanInterest <- rentalLoanInterest + out.floor.rentalLoanInterest
+                depreciation <- depreciation + dep
+                refund <- refund - min 0.0<usd> out.carriedIn
+                paidIn <- paidIn + ss + paid.rent + paid.spouseIncome
+            let dividends = b.dividendsPerMonth * growthMonths
+            let interest = b.interestPerMonth * growthMonths
+            let outflows = b.outflows + plan.taxEstimate
+            let need = outflows - paidIn - dividends - interest - householdCash s - refund
+            let monthsBefore = projectedMonths - taxDeferredFirstMonths
+            let share (count: int) = need * float count / float projectedMonths
+            let soldBefore = max 0.0<usd> (share monthsBefore)
+            let soldAfter = max 0.0<usd> (share taxDeferredFirstMonths - plan.plannedWithdrawal)
+            let wanted = soldBefore + soldAfter
+            let sold = min wanted (max 0.0<usd> b.brokerage)
+            let beyond = wanted - sold
+            let drawn = plan.plannedWithdrawal + beyond
+            let topUp = max 0.0<usd> (rmds - drawn)
+            let i = b.t0.income
+            let withoutRefill =
+                { i with
+                    wages = i.wages + spouseIncome
+                    taxDeferredDistributions = i.taxDeferredDistributions + drawn + topUp
+                    interest = i.interest + interest
+                    qualifiedDividends = i.qualifiedDividends + dividends
+                    shortTermGains = i.shortTermGains + sold * b.shortTermShare
+                    longTermGains = i.longTermGains + sold * b.longTermShare
+                    socialSecurityBenefits = i.socialSecurityBenefits + socialSecurity
+                    rent = i.rent + rent
+                    rentalExpenses = i.rentalExpenses + rentalExpenses
+                    rentalLoanInterest = i.rentalLoanInterest + rentalLoanInterest
+                    rentalDepreciation = i.rentalDepreciation + depreciation }
+            let refillGains =
+                if b.refillAtPeak then
+                    refillTargetsFor b.t0
+                    |> Result.map (fun targets ->
+                        let room =
+                            cap |> Option.map (fun c -> max 0.0<usd> (c - AcaCap.acaIncomeOf rules b.t0.carriedTax withoutRefill))
+                        resetFrom b.afterConversion p
+                        let placed = Buckets.refill ctx r.settings.retirementDate december targets room p
+                        if placed.sale.IsSome then placed.shortTermGain, placed.longTermGain else 0.0<usd>, 0.0<usd>)
+                else
+                    Ok(0.0<usd>, 0.0<usd>)
+            match refillGains with
+            | Error e -> Error e
+            | Ok(refillGainsST, refillGainsLT) ->
+            let income =
+                { withoutRefill with
+                    shortTermGains = withoutRefill.shortTermGains + refillGainsST
+                    longTermGains = withoutRefill.longTermGains + refillGainsLT }
+            let yearEnd = { b.t0 with income = income; marketplaceBenchmark = b.benchmark }
+            match yearTax projected.settings yearEnd with
+            | Error e -> Error e
+            | Ok tax ->
+            // The income still planned from each month: each month's own Social Security, rent less the rental's
+            // expenses, spouse's income and planned part, every later month's investment income, and the RMD still
+            // due in December.
+            let part = if taxDeferredFirstMonths = 0 then 0.0<usd> else plan.plannedWithdrawal / float taxDeferredFirstMonths
+            let acaStill = Array.zeroCreate projectedMonths
+            let taxDeferredStill = Array.zeroCreate projectedMonths
+            let mutable acaFrom = topUp
+            let mutable taxDeferredFrom = topUp
+            for k in projectedMonths - 1 .. -1 .. 0 do
+                let struct (paid: MonthIncome, out: MonthOutflows, dep: float<usd>) = b.monthly[k]
+                let planned = if bands[k] = BeforeFiftyNineAndAHalf then 0.0<usd> else part
+                acaFrom <-
+                    acaFrom
+                    + paid.primarySocialSecurity.paid
+                    + paid.spouseSocialSecurity.paid
+                    + paid.rent
+                    + paid.spouseIncome
+                    - out.floor.rentalExpenses
+                    - out.floor.rentalLoanInterest
+                    - dep
+                    + planned
+                taxDeferredFrom <- taxDeferredFrom + planned
+                acaStill[k] <- acaFrom
+                taxDeferredStill[k] <- taxDeferredFrom
+                if k > 0 then acaFrom <- acaFrom + b.dividendsPerMonth + b.interestPerMonth
+            let middleMonths = bands |> Array.filter (fun band -> band = FiftyNineAndAHalfToSixtyFive) |> Array.length
+            let gainShare = min 1.0 (max 0.0 (b.shortTermShare + b.longTermShare))
+            let perMonthSold = if taxDeferredFirstMonths = 0 then 0.0<usd> else min soldAfter (max 0.0<usd> b.brokerage) / float taxDeferredFirstMonths
+            Ok
+                { income = income
+                  tax = tax
+                  needOfMiddleBand = max 0.0<usd> (share middleMonths)
+                  outflows = outflows
+                  brokerageSold = bands |> Array.map (fun band -> if band = BeforeFiftyNineAndAHalf then 0.0<usd> else perMonthSold)
+                  brokerageGainShare = Array.create projectedMonths gainShare
+                  refillGains = refillGainsST + refillGainsLT
+                  yearEnd = yearEnd
+                  acaStillPlanned = acaStill
+                  taxDeferredStillPlanned = taxDeferredStill }
+
     // Before any projection: no tax on the year's income yet.
     let noTax: YearTax =
         { result =
@@ -618,7 +795,11 @@ let makeWith
     result {
         let! cap = AcaCap.capFor r t
         let! rmds = remainingMinimums r t
-        let step (plan: Plan) = project plan |> Result.bind (next cap rmds plan)
+        let measure =
+            match c.policy.planMethod with
+            | PlanMethod.Projection -> project
+            | PlanMethod.Estimate -> estimate cap rmds
+        let step (plan: Plan) = measure plan |> Result.bind (next cap rmds plan)
         return! solver step (initial cap rmds)
     }
 
