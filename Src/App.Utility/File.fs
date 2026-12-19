@@ -43,6 +43,14 @@ let readTextFileLines
     with ex ->
         Error(FileIoError ex)
 
+let readTextFile
+    (fullPath: string)
+    : Result<string, IAppError> =
+    try
+        File.ReadAllText(fullPath) |> Ok
+    with ex ->
+        Error(FileIoError ex)
+
 let writeTextFile
     (fullPath: string)
     (text: string)

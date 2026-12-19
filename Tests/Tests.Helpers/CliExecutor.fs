@@ -5,12 +5,14 @@ open System.Diagnostics
 type ExecutableCliForTesting =
     | SonOfLeoCli
     | Reports
+    | MonteCarloCli
 
 module ExecutableCliForTesting =
     let toString e =
         match e with
         | SonOfLeoCli -> "Ui.OperatorCli.dll"
         | Reports -> "Ui.ReportCli.dll"
+        | MonteCarloCli -> "Ui.MonteCarloCli.dll"
 
 module CliExecutor = 
     let testBinDir =

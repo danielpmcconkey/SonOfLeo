@@ -18,12 +18,15 @@ type MonteCarloError =
     | AssumptionSetConventionMissing of string * string
     | AssumptionSetConventionUnknown of string * string * string
     | AssumptionSetNameRepeated of string
+    | AssumptionSetNotInFile of string
     | AssumptionSetParameterMissing of string * string
     | AssumptionSetPersistenceOutOfRange of string * float
     | AssumptionSetRateNotAboveMinusOne of string * string * float
     | AssumptionSetCorrelationOutOfRange of string * string * float
     | AssumptionSetCorrelationsNotPositiveSemidefinite of string * float
     | AssumptionSetVolatilityNegative of string * string * float
+    | CodeVersionMismatch of string * string
+    | CodeVersionUnknown of string
     | EarningsRecordYearNotBeforeAsOfYear of int * int
     | EmbeddedResourceMissing of string
     | FatTailDegreesOfFreedomNotAboveTwo of float
@@ -72,10 +75,15 @@ type MonteCarloError =
     | MarketHistoryIsEmpty
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
+    | MarketHistoryVersionMissing
     | PlanDidNotConverge of string * int * int
     | ProjectionRecordMissingCandidate of string * string
     | RescaleLockedAmountWithoutLockedAccount of string * float
+    | ReplayWindowNotRecorded of string * string
+    | ReportDirectoryInsideRepository of string * string
     | ReplayStartMonthOutsideHistory of string * string * string
+    | RulesDataVersionMissing of string
+    | RulesDataVersionRepeated of string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
     | RulesRoundingModeUnknown of string * string
@@ -112,12 +120,15 @@ type MonteCarloError =
             | AssumptionSetConventionMissing(set, item) -> $"Assumption Set {set}: {item} needs a convention, Geometric or Arithmetic."
             | AssumptionSetConventionUnknown(set, item, convention) -> $"Assumption Set {set}: {item} has convention \"{convention}\"; it must be Geometric or Arithmetic."
             | AssumptionSetNameRepeated name -> $"Assumption Set {name} appears more than once."
+            | AssumptionSetNotInFile set -> $"The Run uses Assumption Set {set}, which the Assumption Sets file does not hold."
             | AssumptionSetParameterMissing(set, item) -> $"Assumption Set {set} does not give its {item}."
             | AssumptionSetPersistenceOutOfRange(set, value) -> $"Assumption Set {set}: inflation persistence {value} is outside (−1, 1)."
             | AssumptionSetRateNotAboveMinusOne(set, item, value) -> $"Assumption Set {set}: the {item} {value} is −100 percent or less, which has no monthly rate."
             | AssumptionSetCorrelationOutOfRange(set, pair, value) -> $"Assumption Set {set}: the {pair} correlation {value} is outside [−1, 1]."
             | AssumptionSetCorrelationsNotPositiveSemidefinite(set, stockBond) -> $"Assumption Set {set}: with the stock–bond correlation overridden to {stockBond}, its correlations are not positive semidefinite."
             | AssumptionSetVolatilityNegative(set, item, value) -> $"Assumption Set {set}: {item} volatility {value} is negative."
+            | CodeVersionMismatch(stored, running) -> $"The Run was made by code version {stored}; this is {running}. Check out the commit of {stored} to re-run it."
+            | CodeVersionUnknown version -> $"The code version \"{version}\" names no commit, so a Run made with it could never be reproduced by version; build from a git checkout."
             | EarningsRecordYearNotBeforeAsOfYear(year, asOfYear) -> $"The household configuration's item socialSecurity.primary.earningsRecord.{year} is not recognised: the primary Person's earnings record ends with {asOfYear - 1}, the year before the as-of year."
             | EmbeddedResourceMissing name -> $"The simulator's embedded resource {name} is missing from its assembly."
             | FatTailDegreesOfFreedomNotAboveTwo degrees -> $"The fat-tail degrees of freedom {degrees} must exceed 2."
@@ -169,11 +180,16 @@ type MonteCarloError =
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
+            | MarketHistoryVersionMissing -> "The market history's version file gives no version."
             | PlanDidNotConverge(life, year, limit) -> $"The annual plan for {year} of the {life} did not converge within {limit} iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
             | RescaleLockedAmountWithoutLockedAccount(retirementDate, amount) ->
                 $"A Retirement Life at {retirementDate} was given a locked amount of {amount}, but the household has no account locked then to hold it."
+            | ReplayWindowNotRecorded(candidate, start) -> $"The replay from {start} at the candidate {candidate} recorded no Funded Ratio at the end of its window."
+            | ReportDirectoryInsideRepository(directory, repository) -> $"The report directory {directory} is inside the repository working tree {repository}; a report holds the household's figures, so write it elsewhere."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
+            | RulesDataVersionMissing source -> $"The rules data {source} carries no version; a Run stores the version of the rules it used."
+            | RulesDataVersionRepeated version -> $"Two rules sets of the Run carry the version {version}; each rules set needs its own version."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."
             | RulesRoundingModeUnknown(row, mode) -> $"Rules row {row}: unknown rounding mode \"{mode}\"."
