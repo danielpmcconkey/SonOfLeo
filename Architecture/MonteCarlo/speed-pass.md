@@ -147,3 +147,30 @@ Exact speedups cannot close that gap. The plan's iteration count is the main mul
 - `Checks/run-all.sh`: 15 passed, 1 skipped (traceability, enforced on main).
 - `dotnet build SonOfLeo.slnx -m:2`: 0 warnings, 0 errors.
 - No test's expectations were edited.
+
+## 6. After the credit-cliff ruling (branch `montecarlo-build-cliff`, 2026-12-19)
+
+The plan now holds the expected credit at zero once it comes out zero after a positive pass (REQ-MC-9.2 *Solving*,
+`spec-edits.md` CL-1). The same benchmark, built against c7e212e (before) and the branch (after), 60 Lives each:
+
+| Retirement Date | Not converged, before | Not converged, after |
+|---|---|---|
+| 2028-01 | 32 | 4 |
+| 2031-01 | 26 | 0 |
+
+The four left at 2028-01 are not the credit cliff:
+- Three fail in 2039 with the credit already held at zero. Their tax estimate and ACA income are steady to cents (e.g.
+  10,830.0–10,830.5 and about 113,326, above the cap of 106,320), but the planned withdrawal cycles without settling over
+  passes 89–100: 80,104–80,821; 88,784–89,927; 71,809–72,267.
+- One fails in 2068 with no ACA cap and no credit. The planned withdrawal alternates 137,760.5–137,766.7 and the tax
+  estimate 30,185.6–30,189.3, pass by pass: a period-2 swing of about $5, above the $1 test.
+
+Timing (`speedbench-time.sh`, 40 Lives at 2031-01, 2 runs × rounds 2–5, machine shared): before, 22.0 ms per converged
+Life (16.2 ms over all Lives, the failing ones cut short); after, **24.0 ms per Life**, all 40 converged. The Lives that
+used to fail now live to the Horizon, and allocation is 27.4 MB per Life. The figures in §4 scale by about 24/21.
+
+LifeExactness re-recorded (`0x0E8973D549EC368F`). Life 6's 2037 and 2038 plans each pass once through a zero credit,
+on a pass the damped pace started (2037 pass 4, 2038 pass 8). Before the ruling, both converged back to a positive
+credit: 44,280 and 48,797. Under the ruling, both now plan the year without it, with planned withdrawals of 67,382 and
+67,202 (previously 36,797 and 59,019). The hold is triggered by any zero after a positive credit, including one on a
+transient pass, not only by a true back-and-forth. See `names/cliff-seen-to-fail.md`.
