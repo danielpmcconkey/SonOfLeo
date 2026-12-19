@@ -353,9 +353,29 @@ let pathOf (set: AssumptionSet) = DP.forAssumptionSet set 0.027 |> orFail
 // REQ-MC-9.2 — when a plan is made and what it covers
 // =============================================================================
 
-[<Fact(Skip = "carried to slice 10: who makes the plans, and in which months, is the Retirement Life's (build plan, slice 9: \"Who makes the plans is slice 10's Life\")")>]
+[<Fact>]
 let ``REQ-MC-9.2 a plan is made in each January after the Retirement Date and in the Retirement Date's month, and in no other month`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // A Retirement Life (Rescale.fs's harness, not rescaled) retiring June 2027, the Roth IRA's 100,000 its money and a
+    // fixed Floor of 1,000, lived to January 2029: plans are made in June 2027, January 2028 and January 2029 and in
+    // none of the other 17 months, and each month's plan step comes after its growth.
+    let c =
+        Rescale.lifeCase
+            (Rescale.lifeHousehold () |> RMT.configure (RMT.withFloor [ RMT.fixedLine "Example groceries" 1000.0 ]))
+            (RMT.zeroFuture ())
+            (m 2027 6)
+            (fun fx ->
+                F.put fx F.acctRothIra Stocks 100000.0
+                F.putBasis fx F.acctRothIra 100000.0)
+    let t = Rescale.traceWith (Rescale.inputsOf c (Some(m 2029 1))) c Unrescaled
+    check.Int(20, t.months.Length)
+    let planned = t.months |> List.filter (fun r -> r.plan.IsSome) |> List.map _.month
+    check.True("plans in June 2027, January 2028 and January 2029 only", (planned = [ m 2027 6; m 2028 1; m 2029 1 ]))
+    let withPlanStep = t.months |> List.filter (fun r -> r.steps |> List.contains Life.PlanStep) |> List.map _.month
+    check.True("the plan step only in those months", (withPlanStep = [ m 2027 6; m 2028 1; m 2029 1 ]))
+    for r in t.months do
+        if r.plan.IsSome then
+            check.True("growth before the plan", (List.findIndex ((=) Life.GrowthStep) r.steps < List.findIndex ((=) Life.PlanStep) r.steps))
 
 // A primary Person between 59½ and 65 (born 10 March 1965), the exemplar spouse on the marketplace at no premium; a
 // fixed Floor Line of 1,000 a month; 100,000 in the IRA. The band draws tax-deferred accounts first, so the planned

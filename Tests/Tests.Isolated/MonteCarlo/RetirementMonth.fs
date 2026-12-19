@@ -413,9 +413,34 @@ let ``REQ-MC-3.14 an Earnings Lump Sum in the Retirement Date's own month is a r
         near 10000.0 (float out.lumpSums)
         near 10000.0 (float out.total)
 
-[<Fact(Skip = "carried to slice 10: the Funded Ratio and its present value are the Retirement Life's (slice 10)")>]
+[<Fact>]
 let ``REQ-MC-3.14 a Lump Sum still to come adds the present value of its inflated amount in its month to the Funded Ratio's present value, and a Lump Sum already paid adds nothing`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // A 10,000 (today) Portfolio Lump Sum in March 2028; Retirement Date January 2027; expected inflation 3%, the
+    // configured real discount rate r. The Funded Ratio's present value at a month's end (price level 1 there, no
+    // healthcare, no Social Security counted) with the Lump Sum less the one without it: for a month m months before
+    // March 2028, 10,000 grown m months at expected inflation, 1.03^(m/12), and discounted m months at
+    // ((1 + r) × 1.03)^(m/12): 10,000 / (1 + r)^(m/12). December 2027 (m = 3) and February 2028 (m = 1) add that;
+    // March 2028's own end and June 2028's add nothing, the Lump Sum paid.
+    let pvAt (sums: LumpSum list) (month: Month.Month) =
+        let fx = buildOn (basic () |> configure (withLumpSums sums)) (zeroFuture ())
+        let r = (configuration fx.ctx.household).test.realDiscountRate
+        let rates = FundedRatio.rates 0.03 r fx.ctx.settings.medicalTrend fx.ctx.settings.realWageDifferential
+        let a = FundedRatio.annuities rates (FundedRatio.scheduleFor fx.ctx (m 2027 1))
+        let levels: FundedRatio.Levels =
+            { prices = 1.0<usd/usdToday>
+              healthcare = 0.0<usd>
+              socialSecurity = [] }
+        r, float (FundedRatio.presentValue a month levels)
+    let added (month: Month.Month) =
+        let r, withLump = pvAt [ lumpSum 10000.0 (m 2028 3) Portfolio ] month
+        let _, without = pvAt [] month
+        r, withLump - without
+    let r, december = added (m 2027 12)
+    check.Near(10000.0 / System.Math.Pow(1.0 + r, 3.0 / 12.0), december)
+    check.Near(10000.0 / System.Math.Pow(1.0 + r, 1.0 / 12.0), snd (added (m 2028 2)))
+    check.Near(0.0, snd (added (m 2028 3)))
+    check.Near(0.0, snd (added (m 2028 6)))
 
 // =============================================================================
 // REQ-MC-7.4 — returns, income and their tax

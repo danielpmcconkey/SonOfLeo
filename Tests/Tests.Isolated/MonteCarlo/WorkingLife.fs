@@ -219,16 +219,168 @@ let hsa = "Example HSA"
 
 let monthsOf (year: int) = [ 1..12 ] |> List.map (m year)
 
-let private carried10 =
-    "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it"
+
+// ---------------------------------------------------------------------------------------------
+// The Retirement Life after the working months (the names carried here to slice 10)
+// ---------------------------------------------------------------------------------------------
+//
+// The household is lived through WorkingLife.step to the month before the Retirement Date, as above. Then its money is
+// replaced by household cash alone (the test's amount; every holding and contribution basis emptied), so nothing in
+// the Retirement Life can realise a gain or owe a tax on it; the Floor, Lump Sums, Loans, rental, spouse income and
+// healthcare cost are switched off and the policy keeps no cash or bond bucket, so nothing is charged or withdrawn.
+// The Life (Life.runRetirementOn, not rescaled: the pair Unrescaled) is then lived on the same flat Future, cut at
+// each month in turn. With every return zero, the household's money (every account's balance plus household cash)
+// can change in a Retirement Life's month only by what is paid in, so a constant total shows that nothing was paid.
+
+/// Assertions numbered in the order a test makes them. With MC_PERTURB=n in the environment the n-th assertion of every
+/// test has its expected value perturbed, so each assertion is seen to fail (s10-seen-to-fail.md). Unset, it does
+/// nothing. Used by slice 10's tests (Rescale.fs and the files after it) and the names carried to slice 10.
+type Check() =
+    let perturbAt =
+        match System.Environment.GetEnvironmentVariable "MC_PERTURB" with
+        | null
+        | "" -> 0
+        | s -> int s
+    let mutable n = 0
+    let next () =
+        n <- n + 1
+        n = perturbAt
+    member _.Near(expected: float, actual: float) =
+        let e = if next () then expected + 1.0 else expected
+        Assert.Equal(e, actual, 6)
+    member _.Within(tolerance: float, expected: float, actual: float) =
+        let e = if next () then expected + 10.0 * tolerance + 1.0 else expected
+        Assert.InRange(actual, e - tolerance, e + tolerance)
+    member _.Int(expected: int, actual: int) =
+        let e = if next () then expected + 1 else expected
+        Assert.Equal(e, actual)
+    member _.True(message: string, condition: bool) =
+        let c = if next () then not condition else condition
+        Assert.True(c, message)
+
+/// The configuration with nothing charged in a Retirement Life and no bucket kept.
+let private retiringQuietly (c: Configuration) : Configuration =
+    { c with
+        floor = []
+        lumpSums = []
+        loans = []
+        ledger = { c.ledger with excludedLiabilities = c.ledger.excludedLiabilities @ [ "X-2100" ] }
+        rental = None
+        spouseIncome = None
+        carriedFromWorkingLife = noneCarried
+        healthcare =
+            { c.healthcare with
+                benchmarkPremiumAge21Today = 0.0<usdToday>
+                outOfPocketPerPersonYearToday = 0.0<usdToday>
+                supplementalPerPersonMonthlyToday = 0.0<usdToday> }
+        policy =
+            { c.policy with
+                cashBucketYears = 0.0
+                bondBucketYears = 0.0 } }
+
+type private Retired =
+    { lived: Lived
+      /// The state at the Retirement Date (the working months' state with its money replaced).
+      atRetirement: float[]
+      inputs: Life.RetirementInputs }
+
+/// The household lived on a flat Future through the month before the Retirement Date, its money replaced by household
+/// cash; the primary Person's earnings of years not lived taken as 100,000 (they enter only Social Security, paid to
+/// no one before 2050 here).
+let private retireAt (retirementDate: Month.Month) (cash: float) (c: Configuration) : Retired =
+    let h = household young (retiringQuietly c)
+    let future = futureOf flat 720
+    let l = liveFuture future h (retirementDate |> Month.addMonths -1)
+    let s = stateAfter l (retirementDate |> Month.addMonths -1)
+    for slot in 0 .. s.layout.slotCount - 1 do
+        LS.setSlotValue slot 0.0<usd> s
+        LS.setSlotBasis slot 0.0<usd> s
+    for a in 0 .. l.ctx.runTables.accounts.Length - 1 do
+        LS.setContributionBasis a 0.0<usd> s
+    LS.setHsaUnreimbursed 0.0<usd> s
+    LS.setHouseholdCash (cash * 1.0<usd>) s
+    for year in Month.year (firstMonth h) .. Month.year retirementDate - 1 do
+        if System.Double.IsNaN(float (LS.earnings year s)) then
+            LS.setEarnings year 100000.0<usd> s
+    let inputs: Life.RetirementInputs =
+        { ctx = l.ctx
+          future = future
+          tables = l.tables
+          path =
+            { stock = 0.0
+              bond = 0.0
+              inflation = 0.0
+              cash = 0.0
+              stockYield = 0.0
+              bondYield = 0.0 }
+          fundedRatioRates =
+            FundedRatio.rates 0.0 (configuration h).test.realDiscountRate l.ctx.settings.medicalTrend l.ctx.settings.realWageDifferential
+          retirementDate = retirementDate
+          socialSecurityPaid = RetirementMonth.Payable
+          spouseIncomeCounted = false
+          replayWindowEnd = None
+          stopAtWindowEnd = false
+          historyEnds = None
+          life = "Life 1 of the test set" }
+    { lived = l
+      atRetirement = LS.snapshot s
+      inputs = inputs }
+
+/// The Retirement Life's state after the month given (the Life cut there).
+let private retiredThrough (r: Retired) (month: Month.Month) : LS.LifeState =
+    let s = LS.ofSnapshot r.lived.ctx.layout r.atRetirement
+    Life.runRetirementOn s { r.inputs with historyEnds = Some month } r.atRetirement Unrescaled |> orFail |> ignore
+    s
+
+/// Every account's balance plus household cash.
+let private moneyIn (r: Retired) (s: LS.LifeState) : float =
+    float (LS.householdCash s)
+    + (r.lived.ctx.runTables.accounts |> Array.sumBy (fun a -> float (LS.accountBalance a.index s)))
+
+/// The household's money after each Retirement Life month from the Retirement Date through the month given.
+let private moneyByMonth (r: Retired) (through: Month.Month) : (Month.Month * float) list =
+    [ 0 .. Month.monthsFrom r.inputs.retirementDate through ]
+    |> List.map (fun k ->
+        let month = r.inputs.retirementDate |> Month.addMonths k
+        month, moneyIn r (retiredThrough r month))
+
+/// The annual employer contribution each Retirement Life month paid, from the Life's trace through the month given.
+let private employerPaid (r: Retired) (through: Month.Month) : (Month.Month * float) list =
+    (Life.traceRetirement { r.inputs with historyEnds = Some through } r.atRetirement Unrescaled |> orFail).months
+    |> List.map (fun record -> record.month, float record.outcome.funded.employerContribution)
+
+/// Every grant's value in a state.
+let private grantValues (r: Retired) (s: LS.LifeState) : float list =
+    [ 0 .. s.layout.grantCount - 1 ] |> List.map (fun g -> float (LS.grantValue g s))
 
 // =============================================================================
 // When the primary Person works
 // =============================================================================
 
-[<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
+[<Fact>]
 let ``REQ-MC-3.4 no base salary, deferral, match or other monthly contribution is paid in any month that begins on or after the Retirement Date`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // Salary 120,000 (10,000 a month); pre-tax 6% and Roth 4% deferrals with a 3% match on 6% or more; 250 a month to
+    // the spouse IRA; the HSA at the family limit. Retirement Date 1 January 2027: December 2026, the last working
+    // month, pays 600 + 300 match into the 401k and 400 into the Roth 401k. From January 2027 the Retirement Life,
+    // starting from household cash 10,000 alone, holds 10,000 after every month to December 2027: nothing is paid in.
+    let c =
+        quiet ()
+        |> withPlan (fun p ->
+            { p with
+                pretaxDeferralPercent = 0.06
+                rothDeferralPercent = 0.04
+                matchSchedule = [ { deferralAtLeast = 0.06; employerPercent = 0.03 } ] })
+        |> withAccount "Example Spouse IRA" (fun a ->
+            { a with monthlyContribution = Some { amountToday = 250.0<usdToday>; indexation = FixedNominal } })
+        |> withAccount hsa (fun a -> { a with hsaContribution = Some(LimitLessEmployer 0.0<usdToday>) })
+        |> fun c -> { c with healthcare = { c.healthcare with hsaCoverage = Family } }
+    let r = retireAt (m 2027 1) 10000.0 c
+    check.Near(900.0, added r.lived plan (m 2026 12))
+    check.Near(400.0, added r.lived rothPlan (m 2026 12))
+    check.Near(250.0, added r.lived "Example Spouse IRA" (m 2026 12))
+    for month, money in moneyByMonth r (m 2027 12) do
+        check.Near(10000.0, money)
 
 // =============================================================================
 // Base salary
@@ -662,6 +814,18 @@ let private annualOn (asOf: LocalDate) (bands: AgePlusServiceBand list) (payCap:
 
 let private annual = annualOn Exemplar.asOf
 
+/// One band, 4%, of a pay cap of 1,000,000, paid in March; service from 1 August 2012.
+let private annualConfig (pay: BaseSalary) =
+    quiet ()
+    |> withEmployment (fun e -> { e with baseSalary = pay; serviceStart = LocalDate(2012, 8, 1) })
+    |> withPlan (fun p ->
+        { p with
+            annualEmployerContribution =
+                Some
+                    { payCap = 1000000.0<usd>
+                      paidMonth = 3
+                      bands = [ { agePlusServiceAtLeast = 0.0; percent = 0.04 } ] } })
+
 let private band (atLeast: float) (percent: float) =
     { agePlusServiceAtLeast = atLeast
       percent = percent }
@@ -738,13 +902,35 @@ let ``REQ-MC-3.6 the annual employer contribution earned in the year before the 
     for (w, _) in april.steps do
         near (if w.month = m 2027 3 then 5040.0 else 0.0) (added april plan w.month)
 
-[<Fact(Skip = "carried to slice 10: the payment after the Retirement Date is the Retirement Life's (Life.runRetirement); the Projection Life only carries the amount owed into the state at the candidate")>]
+[<Fact>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of January 1 still pays the annual contribution for the year before, in that year's configured month after the Retirement Date`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // One band, 4%, paid in March; base salary 120,000 from 1 January 2026, no raise. Retirement Date 1 January 2028:
+    // 2027 was worked whole, so its 4% × 120,000 = 4,800 is owed, and the Retirement Life pays it into the 401k in
+    // March 2028 and in no other month. From household cash 10,000: 10,000 after January and February, 14,800 after
+    // March to December.
+    let r = retireAt (m 2028 1) 10000.0 (annualConfig (salary 120000.0 (LocalDate(2026, 1, 1)) 0.0))
+    for month, paid in employerPaid r (m 2028 12) do
+        check.Near((if month = m 2028 3 then 4800.0 else 0.0), paid)
+    for month, money in moneyByMonth r (m 2028 12) do
+        check.Near((if month < m 2028 3 then 10000.0 else 14800.0), money)
 
-[<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
+[<Fact>]
 let ``REQ-MC-3.6 REQ-MC-3.4 a Retirement Date of December 1 pays no annual contribution for that year`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // One band, 4%, paid in March; base salary 120,000 from 1 January 2026. Retirement Date 1 December 2027: 2026's
+    // 4,800 was paid in March 2027 while working; 2027 is not worked to its end, so nothing is owed for it and March
+    // 2028 pays nothing. The Retirement Life (household cash 200,000 at the Retirement Date) pays no employer
+    // contribution in any month to December 2028, and its money after each month of 2028 is what it held after
+    // December 2027 (that December settles 2027's tax on the eleven months' wages).
+    let r = retireAt (m 2027 12) 200000.0 (annualConfig (salary 120000.0 (LocalDate(2026, 1, 1)) 0.0))
+    check.Near(4800.0, added r.lived plan (m 2027 3))
+    for _, paid in employerPaid r (m 2028 12) do
+        check.Near(0.0, paid)
+    let afterDecember = moneyIn r (retiredThrough r (m 2027 12))
+    for month, money in moneyByMonth r (m 2028 12) do
+        if month >= m 2028 1 then
+            check.Near(afterDecember, money)
 
 // =============================================================================
 // Other contributions
@@ -789,9 +975,25 @@ let ``REQ-MC-3.7 a dated lump contribution enters its account in its own month a
     for month in m 2026 12 :: monthsOf 2027 do
         near (if month = m 2027 4 then 7000.0 else 0.0) (added l "Example Roth IRA" month)
 
-[<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
+[<Fact>]
 let ``REQ-MC-3.7 REQ-MC-3.4 a lump contribution dated in a month that begins on or after the Retirement Date is not contributed`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // Lump contributions to the Roth IRA: 3,000 dated February 2027, 7,000 March 2027 and 5,000 June 2027. Retirement
+    // Date 1 March 2027: February's is contributed while working (the Roth IRA gains 3,000); the Retirement Life,
+    // from household cash 10,000, holds 10,000 after every month from March to November 2027 (December settles the
+    // year's tax on January's and February's wages): neither March's nor June's is contributed.
+    let c =
+        quiet ()
+        |> withAccount "Example Roth IRA" (fun a ->
+            { a with
+                lumpContributions =
+                    [ { month = m 2027 2; amount = 3000.0<usd> }
+                      { month = m 2027 3; amount = 7000.0<usd> }
+                      { month = m 2027 6; amount = 5000.0<usd> } ] })
+    let r = retireAt (m 2027 3) 10000.0 c
+    check.Near(3000.0, added r.lived "Example Roth IRA" (m 2027 2))
+    for _, money in moneyByMonth r (m 2027 11) do
+        check.Near(10000.0, money)
 
 [<Fact>]
 let ``REQ-MC-3.7 REQ-MC-3.4 a lump contribution dated in the month before the Retirement Date's month is contributed`` () =
@@ -876,9 +1078,15 @@ let ``REQ-MC-3.8 the bonus is paid in the configured month and in no other month
     for month in monthsOf 2027 do
         near (if month = m 2027 3 then 9000.0 else 0.0) (added l brokerage month)
 
-[<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
+[<Fact>]
 let ``REQ-MC-3.8 REQ-MC-3.4 no bonus is paid in a year whose Retirement Date is the 1st of the bonus month`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // A 15% bonus paid in March; base salary 120,000 from 1 January 2026 (a worked March would pay 18,000, half of it,
+    // 9,000, into the brokerage). Retirement Date 1 March 2027: the Retirement Life, from household cash 10,000, holds
+    // 10,000 after every month from March to November 2027 (December settles the year's tax): no bonus is paid.
+    let r = retireAt (m 2027 3) 10000.0 (quiet () |> withBonus 3)
+    for _, money in moneyByMonth r (m 2027 11) do
+        check.Near(10000.0, money)
 
 [<Fact>]
 let ``REQ-MC-3.8 REQ-MC-3.4 a bonus is paid in the year when the Retirement Date is the 1st of the month after the bonus month`` () =
@@ -968,13 +1176,32 @@ let ``REQ-MC-3.9 a grant vests all at once: its whole value is proceeds in its v
     for month in m 2026 12 :: monthsOf 2027 do
         near (if month = m 2027 3 then 15000.0 else 0.0) (added l brokerage month)
 
-[<Fact(Skip = "carried to slice 10: what is paid on or after the Retirement Date is the Retirement Life's (Life.runRetirement); WorkingLife.step is only ever a month before it")>]
+[<Fact>]
 let ``REQ-MC-3.9 REQ-MC-3.4 no new grant is made in a year whose grant day falls in a month that begins on or after the Retirement Date`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // A 40,000 grant on 15 March each year, vesting one year later. Retirement Date 1 March 2027: no grant is made in
+    // March 2027, so every grant's value is zero after each month from March 2027 to June 2028 (a March 2027 grant
+    // would be 40,000 until it vested in March 2028), and nothing vests into the household's money (10,000 after
+    // each month to November 2027).
+    let r = retireAt (m 2027 3) 10000.0 (grantsCase { outstanding = []; annual = Some(annualGrant 1) })
+    for k in 0..15 do
+        let s = retiredThrough r (m 2027 3 |> Month.addMonths k)
+        check.Near(0.0, grantValues r s |> List.sum)
+    for _, money in moneyByMonth r (m 2027 11) do
+        check.Near(10000.0, money)
 
-[<Fact(Skip = "carried to slice 10: forfeiture at the Retirement Date is the Retirement Life's (Life.runRetirement); the Projection Life works in every month")>]
+[<Fact>]
 let ``REQ-MC-3.9 a grant whose vesting month begins on the Retirement Date is forfeited and pays nothing`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // A grant of 30,000 on the as-of date vesting 15 March 2027 (flat Future: still 30,000 at the Retirement Date of
+    // 1 March 2027, so its vesting would put 15,000 into the brokerage). The Retirement Life forfeits it: its value is
+    // zero after March 2027, and the household's money (household cash 10,000) is 10,000 after each month from March
+    // to November 2027.
+    let r = retireAt (m 2027 3) 10000.0 (grantsCase { outstanding = [ outstanding 30000.0 (LocalDate(2027, 3, 15)) ]; annual = None })
+    check.Near(30000.0, grantValues r (LS.ofSnapshot r.lived.ctx.layout r.atRetirement) |> List.sum)
+    check.Near(0.0, grantValues r (retiredThrough r (m 2027 3)) |> List.sum)
+    for _, money in moneyByMonth r (m 2027 11) do
+        check.Near(10000.0, money)
 
 [<Fact>]
 let ``REQ-MC-3.9 a grant whose vesting month begins before the Retirement Date pays its full vesting value`` () =
@@ -983,9 +1210,24 @@ let ``REQ-MC-3.9 a grant whose vesting month begins before the Retirement Date p
     let l = live (household young (grantsCase { outstanding = [ outstanding 30000.0 (LocalDate(2027, 3, 15)) ]; annual = None })) (m 2027 3)
     near 385000.0 (balanceIn l brokerage (stateBefore l (m 2027 4)))
 
-[<Fact(Skip = "carried to slice 10: forfeiture at the Retirement Date is the Retirement Life's (Life.runRetirement); the Projection Life works in every month")>]
+[<Fact>]
 let ``REQ-MC-3.9 every grant outstanding at the Retirement Date whose vesting month begins on or after it is forfeited, including grants vesting years later`` () =
-    Assert.Fail carried10
+    let check = Check()
+    // Grants of 30,000 vesting 15 June 2027 and 20,000 vesting 15 March 2030 (flat Future: still 30,000 and 20,000 at
+    // the Retirement Date of 1 March 2027). The Retirement Life forfeits both: every grant's value is zero after
+    // March 2027, and from household cash 200,000 nothing vests into the household's money: after each month from
+    // March to November 2027 it is 200,000, and after each month from January 2028 to June 2030 it is what it was
+    // after December 2027 (which settles 2027's tax on January's and February's wages).
+    let grants =
+        [ outstanding 30000.0 (LocalDate(2027, 6, 15))
+          outstanding 20000.0 (LocalDate(2030, 3, 15)) ]
+    let r = retireAt (m 2027 3) 200000.0 (grantsCase { outstanding = grants; annual = None })
+    check.Near(50000.0, grantValues r (LS.ofSnapshot r.lived.ctx.layout r.atRetirement) |> List.sum)
+    check.Near(0.0, grantValues r (retiredThrough r (m 2027 3)) |> List.sum)
+    let afterDecember = moneyIn r (retiredThrough r (m 2027 12))
+    for month, money in moneyByMonth r (m 2030 6) do
+        if month <= m 2027 11 then check.Near(200000.0, money)
+        elif month >= m 2028 1 then check.Near(afterDecember, money)
 
 // =============================================================================
 // Net proceeds and the spending allowance

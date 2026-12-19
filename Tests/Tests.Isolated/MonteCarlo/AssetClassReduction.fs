@@ -181,10 +181,32 @@ let ``REQ-MC-9.5 REQ-MC-10.4 below the Equity Peak, a planned tax-deferred withd
     near 2000.0 (classIn fx acctBrokerage Stocks)
     near 50000.0 (householdClass fx Stocks)
 
-[<Fact(Skip = "carried to slice 10: whether a month is a Forced Equity Sale is judged and recorded by the Retirement Life (REQ-MC-11.1); slice 7 judges none")>]
+[<Fact>]
 let ``REQ-MC-10.4 a brokerage stock sale fully mirrored by an exchange in a month deeper in Drawdown than the configured depth is not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // RetirementLife.fs's mirrored case: a Retirement Life from September 2027, stocks 50% below their Peak (deeper than
+    // the configured depth); the brokerage sells its stocks (all gain, no ACA room to sell more) to fund a Floor of
+    // 1,000 and the month's tax instalment, and the Rollover IRA's 5,500 of cash is exchanged for as much stock. In
+    // September and October the sale is mirrored in full: stocks sold equal stocks bought, and no Forced Equity Sale.
+    let c = RetirementLife.mirroredCase 5500.0 0.50
+    let t = Rescale.traceWith (RetirementLife.cut c (m 2027 10)) c (Rescale.pairOf 50000.0 5500.0)
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        check.True("brokerage stocks are sold", (float f.stocksSold > 1000.0))
+        check.Near(float f.stocksSold, float f.stocksBought)
+        check.True("no Forced Equity Sale in the month", r.forcedEquitySale.IsNone)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
 
-[<Fact(Skip = "carried to slice 10: whether a month is a Forced Equity Sale is judged and recorded by the Retirement Life (REQ-MC-11.1); slice 7 judges none")>]
+[<Fact>]
 let ``REQ-MC-10.4 a brokerage stock sale only partly mirrored in a month deeper in Drawdown than the configured depth is a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // As above with only 500 of cash in the Rollover IRA: September's brokerage sale (over 1,000) is mirrored by 500
+    // of stock bought, so equity falls by the difference: a Forced Equity Sale of September at that net amount.
+    let c = RetirementLife.mirroredCase 500.0 0.50
+    let t = Rescale.traceWith (RetirementLife.cut c (m 2027 9)) c (Rescale.pairOf 50000.0 500.0)
+    let f = t.months.Head.outcome.funded.funded
+    check.True("brokerage stocks are sold", (float f.stocksSold > 1000.0))
+    check.Near(500.0, float f.stocksBought)
+    check.Int(1, t.outcome.forcedEquitySales.Length)
+    check.True("recorded for September 2027", (t.outcome.forcedEquitySales.Head.month = m 2027 9))
+    check.Near(float f.stocksSold - 500.0, float t.outcome.forcedEquitySales.Head.amount)

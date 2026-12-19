@@ -223,9 +223,36 @@ let ``REQ-MC-7.7 a capital loss beyond the year's limit is carried into the next
     let _, (_, next) = decemberOf fx future t
     near 7000.0 (float next.carriedTax.capitalLossCarryforward)
 
-[<Fact(Skip = "carried to slice 10: the Horizon ends the Retirement Life there")>]
+[<Fact>]
 let ``REQ-MC-7.9 an amount still carried when the Life reaches the Horizon is never charged and does not make the Life bankrupt`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // A Retirement Life (Rescale.fs's harness, not rescaled) of a primary Person born 20 December 1968, the Horizon at
+    // 61 (20 December 2029, so the Life's last month is December 2029), retiring January 2029 (60, in the 59½–65 band
+    // all year: the Rollover IRA funds outflows first). The Rollover IRA's 42,540.76 of stocks is the only money; a
+    // price-indexed Floor of 3,000 a month. Prices are flat to December 2028 and rise 2% a month from January 2029,
+    // which the plan (on the flat path) does not foresee: the year's withdrawals exceed the plan's, December's
+    // true-up is owed and, household cash being empty, drawn from the IRA, and the further tax on that draw, at
+    // 10% federal and 3.49% state, is carried towards January 2030, after the Horizon. The IRA then holds less
+    // than the amount carried, so charging it would leave the Life short; the Life ends in December 2029,
+    // not bankrupt, with the amount never charged.
+    let x =
+        F.setup (LocalDate(1968, 12, 20))
+        |> Rescale.horizon 61 (m 2029 6)
+        |> configure (withFloor [ pricedLine "Example groceries" 3000.0 ])
+    let f = zeroFuture ()
+    let future = { f with inflation = Array.init f.months (fun i -> if i >= at 2029 1 then 0.02 else 0.0) }
+    let c = Rescale.lifeCase x future (m 2029 1) (fun fx -> F.put fx F.acctRolloverIra Stocks 42540.763437)
+    let t = Rescale.trace c Unrescaled
+    let last = List.last t.months
+    check.True("the Life's last month is the Horizon's, December 2029", (last.month = m 2029 12))
+    let settled = last.outcome.settlement.Value
+    let drawn = float settled.funded.Value.taxDeferredDistributions
+    check.True("December's true-up is drawn from the IRA", drawn > 0.0)
+    check.Near(drawn * 0.1349, float settled.carriedToJanuary)
+    let outcome, s = Rescale.liveWith (Rescale.inputs c) c Unrescaled
+    let left = Rescale.balIn c s F.acctRolloverIra + Rescale.cashIn s
+    check.True("what is left is less than the amount carried", left < float settled.carriedToJanuary)
+    check.True("the Life is not bankrupt", outcome.bankruptcy.IsNone)
 
 // =============================================================================
 // REQ-MC-7.10 — the Retirement Date's year's wages
@@ -498,3 +525,4 @@ let ``REQ-MC-3.19 the spouse's record is used exactly as configured, with zero e
     let fx = buildOn (young () |> F.withSpouse (LocalDate(1963, 6, 15)) |> configure spouseRecord) future
     let r = retire fx future (m 2027 1) false
     near 90.0 (float r.spouseEntitlement.piaAtEligibility)
+
