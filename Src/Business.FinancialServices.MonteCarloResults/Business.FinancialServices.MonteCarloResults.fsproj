@@ -24,6 +24,7 @@
     <Compile Include="PositionCheck.fs" />
     <Compile Include="HouseholdPath.fs" />
     <Compile Include="UnsettledPlans.fs" />
+    <Compile Include="RunUnit.fs" />
     <Compile Include="StoredRun.fs" />
   </ItemGroup>
 

@@ -224,233 +224,538 @@ let private replayRow
               windowMonths = Month.monthsFrom key.candidate replay.windowEnd + 1
               fundedRatioAtWindowEnd = storedRatio window.fundedRatioAtEndOfLivedWindow }
 
-let private measureRows (key: RequirementKey) (measurement: FiTest.RequirementMeasurement) : RequirementMeasure.RequirementMeasure list =
-    let row (correlation: float) (futureSet: FutureSetId) (m: TestShare.Measurement) (testFailing: bool) : RequirementMeasure.RequirementMeasure =
-        { requirement = key
-          correlation = correlation
-          futureSet = futureSet
-          bankruptShare = m.bankrupt.share
-          bankruptStandardError = m.bankrupt.standardError
-          stressFreeShare = m.stressFree.share
-          stressFreeStandardError = m.stressFree.standardError
-          // No Life bankrupt: no median; the report shows none where the bankrupt share is zero.
-          medianYearsShort = m.medianYearsShortAmongBankrupt
-          testFailing = testFailing }
-    measurement.byCorrelation
-    |> List.collect (fun c ->
-        [ row c.measuredCorrelation Validation c.validation false
-          row c.measuredCorrelation Test c.test (c.testVerdict.bankruptShareFailing || c.testVerdict.stressFreeShareFailing) ])
-
 let private decidedBy (lives: int) (point: FiTest.PointResult) : DecidedBy =
     if point.failedOnReplay then ByReplay
     elif point.livesSimulated < lives then ByCounts
     else ByFull
 
-type private VariantRows =
-    { variantScopes: RunScope.RunScope list
-      variantGridPoints: GridPoint.GridPoint list
-      variantRequirements: Requirement.Requirement list
-      variantMeasures: RequirementMeasure.RequirementMeasure list
-      variantReplays: Result<ReplayResult.ReplayResult, IAppError> list }
+// ---- a Run's units → the results store's rows (REQ-MC-13.6) ----
 
-let private variantRows
-    (runId: Guid)
-    (inputs: FiTest.FiTestInputs)
-    (group: Scopes.ResidencyGroup)
-    (variant: FiTest.VariantResult)
-    : VariantRows =
-    let kind = kindOf group variant.searchedVariant
+/// Every scope of the Run, written with its header before any unit: each set's main search or sensitivity under each
+/// correlation value.
+let ``convert [FiTestInputs] to [RunScope list]`` (runId: Guid) (inputs: FiTest.FiTestInputs) : RunScope.RunScope list =
     let correlations = [ inputs.firstCorrelation; inputs.secondCorrelation ]
-    let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet
-    let perSearch =
-        variant.candidateResults
-        |> Array.toList
-        |> List.collect (fun c ->
-            let searched = ProjectedSplit.searches c.split
-            [ c.availableSearch; c.totalSearch ]
-            |> List.map (fun outcome ->
-                let key =
-                    { runId = runId
+    FiTest.groupsOfRun inputs
+    |> List.collect (fun group ->
+        group.searchedVariants
+        |> List.collect (fun variant ->
+            let kind = kindOf group variant
+            correlations
+            |> List.mapi (fun ordinal correlation ->
+                let scope: RunScope.RunScope =
+                    { scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlation
+                      runId = runId
                       kind = kind
                       rulesVersion = group.rulesVersion
                       assumptionSet = group.assumptionSet
-                      candidate = c.candidate
-                      search = outcome.search }
-                let requirement: Requirement.Requirement =
-                    { key = key
-                      amountToday =
-                        match outcome.requirement with
-                        | Requirement.Reachable amount -> Some amount
-                        | Requirement.Unreachable -> None
-                      leastPassingByCorrelation = outcome.searchesByCorrelation |> List.map _.result.leastPassing }
-                // A search not run (no locked funds) takes the Available search's points, which are stored once.
-                let points =
-                    if searched |> List.contains outcome.search then
-                        outcome.searchesByCorrelation
-                        |> List.collect (fun s ->
-                            s.points
-                            |> Array.toList
-                            |> List.map (fun p ->
-                                let point: GridPoint.GridPoint =
-                                    { scopeId = scopeId s.searchCorrelation
-                                      candidate = c.candidate
-                                      search = outcome.search
-                                      amountToday = p.amount
-                                      passed = p.passed
-                                      decidedBy = decidedBy inputs.lives p
-                                      livesEvaluated = p.livesSimulated
-                                      bankruptCount = p.bankruptCount
-                                      stressFreeCount = p.stressFreeCount }
-                                point))
-                    else
-                        []
-                let measures, replays =
-                    match outcome.measurement with
-                    | None -> [], []
-                    | Some m -> measureRows key m, m.replaysAtRequirement |> List.map (replayRow key m.measuredAmount)
-                requirement, points, measures, replays))
-    { variantScopes =
-        correlations
-        |> List.mapi (fun ordinal correlation ->
-            let scope: RunScope.RunScope =
-                { scopeId = scopeId correlation
-                  runId = runId
-                  kind = kind
+                      correlation = correlation
+                      correlationOrdinal = ordinal }
+                scope)))
+
+let private emptyRows: RunRows =
+    { scopes = []
+      projectionLives = []
+      projectedSplits = []
+      gridPoints = []
+      requirements = []
+      requirementMeasures = []
+      replayResults = []
+      retirementLives = []
+      presentPositions = []
+      positionChecks = []
+      householdPath = []
+      unsettledPlans = [] }
+
+let private groupProjectionRows (runId: Guid) (candidates: Month.Month[]) (projected: FiTest.GroupProjections) : RunRows =
+    let group = projected.projectedGroup
+    let groupKind = kindOf group group.projectionVariant
+    let projectionLives =
+        projected.projectionSets
+        |> List.collect (fun set ->
+            let scopeId = scopeIdOf runId groupKind group.rulesVersion group.assumptionSet set.projectionCorrelation
+            set.records
+            |> Array.toList
+            |> List.mapi (fun i record ->
+                let life: ProjectionLife.ProjectionLife =
+                    { scopeId = scopeId
+                      futureSet = set.projectionFutureSet
+                      n = i + 1
+                      firstCandidate = record.firstCandidate
+                      availableToday = deflated record.availableFunds record.cumulativeInflation
+                      countableToday = deflated record.countableWealth record.cumulativeInflation
+                      cumulativeInflation = record.cumulativeInflation }
+                life))
+    let splits =
+        projected.projectedSplits
+        |> Array.toList
+        |> List.mapi (fun k (split: Business.FinancialServices.MonteCarlo.ProjectedSplit.ProjectedSplit) ->
+            let row: ProjectedSplit.ProjectedSplit =
+                { runId = runId
+                  kind = groupKind
                   rulesVersion = group.rulesVersion
                   assumptionSet = group.assumptionSet
-                  correlation = correlation
-                  correlationOrdinal = ordinal }
-            scope)
-      variantGridPoints = perSearch |> List.collect (fun (_, points, _, _) -> points)
-      variantRequirements = perSearch |> List.map (fun (requirement, _, _, _) -> requirement)
-      variantMeasures = perSearch |> List.collect (fun (_, _, measures, _) -> measures)
-      variantReplays = perSearch |> List.collect (fun (_, _, _, replays) -> replays) }
+                  candidate = candidates.[k]
+                  availableToday = split.available
+                  lockedToday = split.locked
+                  medianN = split.medianLife }
+            row)
+    { emptyRows with
+        projectionLives = projectionLives
+        projectedSplits = splits }
 
-/// The rows a finished Run stores: every scope's grid points, Requirements and measurements, the replays at each
-/// Requirement, each residency group's Projection Lives and Projected Splits, the present-position test, the chart's and
-/// the approximation check's Retirement Lives, the position check and the household's path (design §9.2).
-let ``convert [FiTestResult] to [RunRows]``
+let private combineRows (a: RunRows) (b: RunRows) : RunRows =
+    { scopes = a.scopes @ b.scopes
+      projectionLives = a.projectionLives @ b.projectionLives
+      projectedSplits = a.projectedSplits @ b.projectedSplits
+      gridPoints = a.gridPoints @ b.gridPoints
+      requirements = a.requirements @ b.requirements
+      requirementMeasures = a.requirementMeasures @ b.requirementMeasures
+      replayResults = a.replayResults @ b.replayResults
+      retirementLives = a.retirementLives @ b.retirementLives
+      presentPositions = a.presentPositions @ b.presentPositions
+      positionChecks = a.positionChecks @ b.positionChecks
+      householdPath = a.householdPath @ b.householdPath
+      unsettledPlans = a.unsettledPlans @ b.unsettledPlans }
+
+/// One unit's rows: a candidate unit's grid points, a measurement unit's measures (and, under the first correlation
+/// value, the candidate's Requirements and the replays at them), a present-position unit's rows, or the last unit's
+/// rows that span candidates; with the group's Projection Lives and Projected Splits when it is the group's first unit
+/// stored. Together a Run's units give the rows of the whole Run.
+let ``convert [UnitResult] to [RunRows]``
     (runId: Guid)
     (inputs: FiTest.FiTestInputs)
-    (fiTest: FiTest.FiTestResult)
+    (unit: FiTest.UnitResult)
     : Result<RunRows, IAppError> =
-    let candidates = fiTest.candidateMonths
-    let groupRows (g: FiTest.GroupResult) =
-        let group = g.group
-        let groupKind = kindOf group group.projectionVariant
-        let variants = g.variantResults |> List.map (variantRows runId inputs group)
-        let projectionLives =
-            g.projections
-            |> List.collect (fun set ->
-                let scopeId = scopeIdOf runId groupKind group.rulesVersion group.assumptionSet set.projectionCorrelation
-                set.records
-                |> Array.toList
-                |> List.mapi (fun i record ->
-                    let life: ProjectionLife.ProjectionLife =
-                        { scopeId = scopeId
-                          futureSet = set.projectionFutureSet
-                          n = i + 1
-                          firstCandidate = record.firstCandidate
-                          availableToday = deflated record.availableFunds record.cumulativeInflation
-                          countableToday = deflated record.countableWealth record.cumulativeInflation
-                          cumulativeInflation = record.cumulativeInflation }
-                    life))
-        let splits =
-            g.splits
-            |> Array.toList
-            |> List.mapi (fun k (split: Business.FinancialServices.MonteCarlo.ProjectedSplit.ProjectedSplit) ->
-                let row: ProjectedSplit.ProjectedSplit =
-                    { runId = runId
-                      kind = groupKind
-                      rulesVersion = group.rulesVersion
-                      assumptionSet = group.assumptionSet
-                      candidate = candidates.[k]
-                      availableToday = split.available
-                      lockedToday = split.locked
-                      medianN = split.medianLife }
-                row)
-        let presentPositions =
-            match g.presentPosition with
-            | None -> []
-            | Some present ->
-                let replaysPassed = present.presentReplays |> List.forall _.passed
-                present.presentByCorrelation
-                |> List.collect (fun p ->
-                    let row futureSet (m: TestShare.Measurement) passed : PresentPosition.PresentPosition =
-                        { runId = runId
-                          assumptionSet = group.assumptionSet
-                          correlation = p.presentCorrelation
+    let groups = FiTest.groupsOfRun inputs |> List.toArray
+    let candidates = inputs.candidates |> List.toArray
+    let correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
+    let setOf (set: UnitOrder.RunSet) =
+        let group = groups.[set.groupIndex]
+        group, kindOf group group.searchedVariants.[set.variantIndex]
+    let keyOf (group: Scopes.ResidencyGroup) (kind: ScopeKind) (k: int) (search: SearchKind) : RequirementKey =
+        { runId = runId
+          kind = kind
+          rulesVersion = group.rulesVersion
+          assumptionSet = group.assumptionSet
+          candidate = candidates.[k]
+          search = search }
+    let own: Result<RunRows, IAppError> =
+        match unit.output with
+        | FiTest.CandidateDone o ->
+            let group, kind = setOf o.candidateSet
+            let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlations.[o.candidateCorrelation]
+            let points =
+                o.scans
+                |> List.collect (fun (search, points) ->
+                    points
+                    |> Array.toList
+                    |> List.map (fun p ->
+                        let point: GridPoint.GridPoint =
+                            { scopeId = scopeId
+                              candidate = candidates.[o.candidateIndex]
+                              search = search
+                              amountToday = p.amount
+                              passed = p.passed
+                              decidedBy = decidedBy inputs.lives p
+                              livesEvaluated = p.livesSimulated
+                              bankruptCount = p.bankruptCount
+                              stressFreeCount = p.stressFreeCount }
+                        point))
+            Ok { emptyRows with gridPoints = points }
+        | FiTest.MeasurementDone o ->
+            let group, kind = setOf o.measurementSet
+            let k = o.measurementCandidate
+            let searched = ProjectedSplit.searches o.measurementSplit
+            let requirements =
+                o.requirements
+                |> List.map (fun (search, requirement, byCorrelation) ->
+                    let row: Requirement.Requirement =
+                        { key = keyOf group kind k search
+                          amountToday =
+                            match requirement with
+                            | Requirement.Reachable amount -> Some amount
+                            | Requirement.Unreachable -> None
+                          leastPassingByCorrelation = byCorrelation }
+                    row)
+            // A search not run (no locked funds) takes the Available search's measurement, stored under each key.
+            let perOutcome =
+                [ AvailableSearch; TotalSearch ]
+                |> List.choose (fun search ->
+                    let scanned = if searched |> List.contains search then search else AvailableSearch
+                    o.measured
+                    |> List.tryFind (fun m -> m.measuredSearch = scanned)
+                    |> Option.map (fun m -> keyOf group kind k search, m))
+            let measures =
+                perOutcome
+                |> List.collect (fun (key, m) ->
+                    let c = m.measuredUnder
+                    let row (futureSet: FutureSetId) (share: TestShare.Measurement) (testFailing: bool) : RequirementMeasure.RequirementMeasure =
+                        { requirement = key
+                          correlation = c.measuredCorrelation
                           futureSet = futureSet
-                          bankruptShare = m.bankrupt.share
-                          stressFreeShare = m.stressFree.share
-                          replaysPassed = replaysPassed
-                          passed = passed }
-                    [ row Validation p.presentValidation p.validationPasses; row Test p.presentTest p.testPasses ])
-        variants, projectionLives, splits, presentPositions
-    let perGroup = fiTest.groups |> List.map groupRows
-    let variants = perGroup |> List.collect (fun (v, _, _, _) -> v)
-    let deciding = fiTest.groups.Head
-    let decidingScopeId =
-        scopeIdOf runId Main deciding.group.rulesVersion deciding.group.assumptionSet inputs.firstCorrelation
-    let chartLives =
-        match fiTest.chartLives with
-        | None -> []
-        | Some chart ->
-            let k = Array.findIndex ((=) chart.chartCandidate) candidates
-            let available, locked =
-                match ProjectedSplit.pair TotalSearch deciding.splits.[k] chart.chartTotalRequirement with
-                | Pair(available, locked) -> available, locked
-                | Unrescaled -> chart.chartTotalRequirement, 0.0<usdToday>
-            chart.outcomes
-            |> Array.toList
-            |> List.mapi (fun i outcome ->
-                retirementLifeRow runId TotalRequirementChart decidingScopeId Test (i + 1) chart.chartCandidate available locked outcome)
-    let approximationLives =
-        fiTest.approximation
-        |> List.map (fun a ->
-            let available = a.lifePosition.availableToday
-            let locked = max 0.0<usdToday> (a.lifePosition.countableToday - available)
-            retirementLifeRow runId ApproximationCheck decidingScopeId Test a.life a.approximationCandidate available locked a.approximationOutcome)
-    result {
-        let! replays = variants |> List.collect _.variantReplays |> convertListOfResultsToResultsList
-        return
-            { scopes = variants |> List.collect _.variantScopes
-              projectionLives = perGroup |> List.collect (fun (_, lives, _, _) -> lives)
-              projectedSplits = perGroup |> List.collect (fun (_, _, splits, _) -> splits)
-              gridPoints = variants |> List.collect _.variantGridPoints
-              requirements = variants |> List.collect _.variantRequirements
-              requirementMeasures = variants |> List.collect _.variantMeasures
-              replayResults = replays
-              retirementLives = chartLives @ approximationLives
-              presentPositions = perGroup |> List.collect (fun (_, _, _, present) -> present)
-              positionChecks =
-                fiTest.positionCheck.byCandidate
+                          bankruptShare = share.bankrupt.share
+                          bankruptStandardError = share.bankrupt.standardError
+                          stressFreeShare = share.stressFree.share
+                          stressFreeStandardError = share.stressFree.standardError
+                          medianYearsShort = share.medianYearsShortAmongBankrupt
+                          testFailing = testFailing }
+                    [ row Validation c.validation false
+                      row Test c.test (c.testVerdict.bankruptShareFailing || c.testVerdict.stressFreeShareFailing) ])
+            perOutcome
+            |> List.collect (fun (key, m) -> m.replaysAt |> Option.defaultValue [] |> List.map (replayRow key m.requirementAmount))
+            |> convertListOfResultsToResultsList
+            |> Result.map (fun replays ->
+                { emptyRows with
+                    requirements = requirements
+                    requirementMeasures = measures
+                    replayResults = replays })
+        | FiTest.PresentDone o ->
+            let group, _ = setOf o.presentSet
+            let p = o.presentMeasurement
+            let row futureSet (m: TestShare.Measurement) passed : PresentPosition.PresentPosition =
+                { runId = runId
+                  assumptionSet = group.assumptionSet
+                  correlation = p.presentCorrelation
+                  futureSet = futureSet
+                  bankruptShare = m.bankrupt.share
+                  stressFreeShare = m.stressFree.share
+                  replaysPassed = o.presentReplaysPassed
+                  passed = passed }
+            Ok { emptyRows with presentPositions = [ row Validation p.presentValidation p.validationPasses; row Test p.presentTest p.testPasses ] }
+        | FiTest.FinalDone o ->
+            let deciding = groups.[0]
+            let decidingScopeId = scopeIdOf runId Main deciding.rulesVersion deciding.assumptionSet inputs.firstCorrelation
+            let chartLives =
+                match o.finalChart with
+                | None -> []
+                | Some chart ->
+                    let k = Array.findIndex ((=) chart.chartCandidate) candidates
+                    let available, locked =
+                        match ProjectedSplit.pair TotalSearch o.finalDecidingSplits.[k] chart.chartTotalRequirement with
+                        | Pair(available, locked) -> available, locked
+                        | Unrescaled -> chart.chartTotalRequirement, 0.0<usdToday>
+                    chart.outcomes
+                    |> Array.toList
+                    |> List.mapi (fun i outcome ->
+                        retirementLifeRow runId TotalRequirementChart decidingScopeId Test (i + 1) chart.chartCandidate available locked outcome)
+            let approximationLives =
+                o.finalApproximation
+                |> List.map (fun a ->
+                    let available = a.lifePosition.availableToday
+                    let locked = max 0.0<usdToday> (a.lifePosition.countableToday - available)
+                    retirementLifeRow runId ApproximationCheck decidingScopeId Test a.life a.approximationCandidate available locked a.approximationOutcome)
+            Ok
+                { emptyRows with
+                    retirementLives = chartLives @ approximationLives
+                    positionChecks =
+                        o.finalPositionCheck.byCandidate
+                        |> List.map (fun c ->
+                            let check: PositionCheck.PositionCheck =
+                                { runId = runId
+                                  candidate = c.candidate
+                                  availableToday = c.position.availableToday
+                                  countableToday = c.position.countableToday
+                                  meets = c.meetsRequirement }
+                            check)
+                    householdPath =
+                        o.finalPath.sharesCrossed
+                        |> Array.toList
+                        |> List.mapi (fun k share ->
+                            let path: HouseholdPath.HouseholdPath =
+                                { runId = runId
+                                  candidate = candidates.[k]
+                                  shareCrossed = share }
+                            path)
+                    unsettledPlans =
+                        o.finalUnsettled
+                        |> List.map (fun c ->
+                            let counts: UnsettledPlans.UnsettledPlans =
+                                { runId = runId
+                                  assumptionSet = c.unsettledSet
+                                  lives = c.lives
+                                  livesWithUnsettledPlan = c.livesWithUnsettledPlan
+                                  plans = c.plans
+                                  unsettledPlans = c.unsettledPlans }
+                            counts) }
+    own
+    |> Result.map (fun rows ->
+        match unit.groupProjections with
+        | Some projected -> combineRows (groupProjectionRows runId candidates projected) rows
+        | None -> rows)
+
+/// The unit's own row: its name, place in the order stored, Lives, seconds, replay verdict and counts.
+let ``convert [UnitResult] to [RunUnit]`` (runId: Guid) (ordinal: int) (unit: FiTest.UnitResult) : RunUnit.RunUnit =
+    { runId = runId
+      unitName = unit.unitName
+      ordinal = ordinal
+      lives = unit.unitLives
+      seconds = unit.unitSeconds
+      replaysPassed =
+        match unit.output with
+        | FiTest.PresentDone o -> Some o.presentReplaysPassed
+        | _ -> None
+      tallies =
+        unit.unitTallies
+        |> List.map (fun t ->
+            { assumptionSet = t.unsettledSet
+              lives = t.lives
+              livesWithUnsettledPlan = t.livesWithUnsettledPlan
+              plans = t.plans
+              unsettledPlans = t.unsettledPlans }) }
+
+/// The units a Run has stored, as a resume reads them back: each candidate unit's grid points in grid order, each
+/// present-position unit's replay verdict, and every unit's counts. A stored unit the inputs do not name is an error.
+let ``convert [RunUnit list] to [stored units]``
+    (runId: Guid)
+    (inputs: FiTest.FiTestInputs)
+    (units: RunUnit.RunUnit list)
+    (gridPoints: GridPoint.GridPoint list)
+    : Result<Map<UnitOrder.UnitKey, FiTest.StoredUnit>, IAppError> =
+    let groups = FiTest.groupsOfRun inputs |> List.toArray
+    let candidates = inputs.candidates |> List.toArray
+    let correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
+    let keyByName = FiTest.unitsOf inputs |> List.map (fun key -> FiTest.unitNameOf inputs key, key) |> Map.ofList
+    let pointsByScope =
+        gridPoints |> List.groupBy (fun p -> p.scopeId, p.candidate) |> Map.ofList
+    let scansOf (set: UnitOrder.RunSet) (c: int) (k: int) : (SearchKind * FiTest.PointResult[]) list =
+        let group = groups.[set.groupIndex]
+        let kind = kindOf group group.searchedVariants.[set.variantIndex]
+        let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlations.[c]
+        let points = pointsByScope |> Map.tryFind (scopeId, candidates.[k]) |> Option.defaultValue []
+        [ AvailableSearch; TotalSearch ]
+        |> List.choose (fun search ->
+            match points |> List.filter (fun p -> p.search = search) |> List.sortBy (fun p -> p.amountToday) with
+            | [] -> None
+            | found ->
+                let asResults =
+                    found
+                    |> List.map (fun p ->
+                        let point: FiTest.PointResult =
+                            { amount = p.amountToday
+                              passed = p.passed
+                              failedOnReplay = (p.decidedBy = ByReplay)
+                              livesSimulated = p.livesEvaluated
+                              bankruptCount = p.bankruptCount
+                              stressFreeCount = p.stressFreeCount }
+                        point)
+                    |> List.toArray
+                Some(search, asResults))
+    units
+    |> List.map (fun unit ->
+        match keyByName |> Map.tryFind unit.unitName with
+        | None -> Error(ResultsStoredRowInconsistent("run_unit", $"the unit {unit.unitName} is not one of the Run's") :> IAppError)
+        | Some key ->
+            let scans =
+                match key with
+                | UnitOrder.CandidateUnit(set, c, k) -> scansOf set c k
+                | _ -> []
+            let stored: FiTest.StoredUnit =
+                { storedScans = scans
+                  storedReplaysPassed = unit.replaysPassed
+                  storedTallies =
+                    unit.tallies
+                    |> List.map (fun t ->
+                        { unsettledSet = t.assumptionSet
+                          lives = t.lives
+                          livesWithUnsettledPlan = t.livesWithUnsettledPlan
+                          plans = t.plans
+                          unsettledPlans = t.unsettledPlans }) }
+            Ok(key, stored))
+    |> convertListOfResultsToResultsList
+    |> Result.map Map.ofList
+
+// ---- an incomplete Run's provisional view (REQ-MC-13.7) ----
+
+/// One search of a candidate under one correlation value alone: its least grid amount at and above which every amount
+/// passes (None: unreachable), the shares its grid point's Lives gave there, and the failing amounts above a passing one.
+type ProgressSearch =
+    { progressSearch: SearchKind
+      leastPassing: float<usdToday> option
+      bankruptShare: float option
+      stressFreeShare: float option
+      failingAbovePassing: float<usdToday> list }
+
+type ProgressCorrelation =
+    { progressCorrelation: float
+      progressSearches: ProgressSearch list }
+
+/// One search's Requirement once both correlation values are stored (REQ-MC-12.4), with its shares under each value:
+/// the measurement's test set once measured, else the grid point's at the Requirement.
+type ProgressShares =
+    { sharesCorrelation: float
+      sharesBankrupt: float option
+      sharesStressFree: float option
+      measured: bool }
+
+type ProgressRequirement =
+    { requirementSearch: SearchKind
+      requirementAmount: float<usdToday> option
+      sharesByCorrelation: ProgressShares list }
+
+type ProgressCandidate =
+    { progressKind: ScopeKind
+      progressRulesVersion: string
+      progressAssumptionSet: string
+      progressCandidate: Month.Month
+      progressSplit: (float<usdToday> * float<usdToday>) option
+      byCorrelation: ProgressCorrelation list
+      requirements: ProgressRequirement list }
+
+type Progress =
+    { progressRunId: Guid
+      complete: bool
+      unitsDone: int
+      unitsRemaining: int
+      secondsPerLife: float option
+      hoursLeft: float option
+      // Each set's Projected Split by candidate, once its first unit is stored.
+      splits: ProjectedSplit.ProjectedSplit list
+      candidates: ProgressCandidate list }
+
+let private unitKind (name: string) = name.Split('|').[0]
+
+/// The provisional view of a Run from what it has stored. The hours left are the remaining units' Lives, each taken as
+/// the mean of the stored units of its kind (candidate, measurement, present position, last), at the seconds per Life
+/// the stored units took.
+let ``convert [stored progress] to [Progress]``
+    (runId: Guid)
+    (complete: bool)
+    (inputs: FiTest.FiTestInputs)
+    (units: RunUnit.RunUnit list)
+    (gridPoints: GridPoint.GridPoint list)
+    (splits: ProjectedSplit.ProjectedSplit list)
+    (measures: RequirementMeasure.RequirementMeasure list)
+    : Progress =
+    let groups = FiTest.groupsOfRun inputs |> List.toArray
+    let candidates = inputs.candidates |> List.toArray
+    let correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
+    let all = FiTest.unitsOf inputs |> List.map (fun key -> FiTest.unitNameOf inputs key, key)
+    let doneNames = units |> List.map _.unitName |> Set.ofList
+    let remaining = all |> List.filter (fun (name, _) -> not (doneNames.Contains name))
+    let lives = units |> List.sumBy _.lives
+    let secondsSpent = units |> List.sumBy _.seconds
+    let secondsPerLife = if lives > 0L then Some(secondsSpent / float lives) else None
+    let meanLives =
+        let overall = if units.IsEmpty then None else Some(float lives / float units.Length)
+        let byKind = units |> List.groupBy (fun u -> unitKind u.unitName) |> List.map (fun (kind, us) -> kind, us |> List.averageBy (fun u -> float u.lives)) |> Map.ofList
+        fun (name: string) -> byKind |> Map.tryFind (unitKind name) |> Option.orElse overall
+    let hoursLeft =
+        secondsPerLife
+        |> Option.bind (fun perLife ->
+            remaining
+            |> List.map (fun (name, _) -> meanLives name)
+            |> List.fold (fun sum lives -> Option.map2 (+) sum lives) (Some 0.0)
+            |> Option.map (fun remainingLives -> remainingLives * perLife / 3600.0))
+    let pointsBy = gridPoints |> List.groupBy (fun p -> p.scopeId, p.candidate, p.search) |> Map.ofList
+    let sharesOf (p: GridPoint.GridPoint) =
+        if p.livesEvaluated > 0 then
+            Some(float p.bankruptCount / float p.livesEvaluated), Some(float p.stressFreeCount / float p.livesEvaluated)
+        else
+            None, None
+    let aloneOf (scopeId: Guid) (candidate: Month.Month) (search: SearchKind) =
+        pointsBy
+        |> Map.tryFind (scopeId, candidate, search)
+        |> Option.map (fun points ->
+            let ascending = points |> List.sortBy _.amountToday |> List.toArray
+            let least = (GridSearch.ofDecisions (ascending |> Array.map _.amountToday) (ascending |> Array.map _.passed)).leastPassing
+            let atLeast = least |> Option.bind (fun amount -> ascending |> Array.tryFind (fun p -> p.amountToday = amount))
+            let lowestPassing = ascending |> Array.tryFind _.passed |> Option.map _.amountToday
+            let bankrupt, stressFree = atLeast |> Option.map sharesOf |> Option.defaultValue (None, None)
+            { progressSearch = search
+              leastPassing = least
+              bankruptShare = bankrupt
+              stressFreeShare = stressFree
+              failingAbovePassing =
+                match lowestPassing with
+                | None -> []
+                | Some lowest -> ascending |> Array.filter (fun p -> not p.passed && p.amountToday > lowest) |> Array.map _.amountToday |> Array.toList },
+            ascending)
+    let storedCandidateUnits =
+        all
+        |> List.choose (fun (name, key) ->
+            match key with
+            | UnitOrder.CandidateUnit(set, c, k) when doneNames.Contains name -> Some(set, c, k)
+            | _ -> None)
+    let progressCandidates =
+        storedCandidateUnits
+        |> List.groupBy (fun (set, _, k) -> set, k)
+        |> List.sortBy (fun ((set, k), _) -> set.groupIndex, set.variantIndex, k)
+        |> List.map (fun ((set, k), stored) ->
+            let group = groups.[set.groupIndex]
+            let kind = kindOf group group.searchedVariants.[set.variantIndex]
+            let candidate = candidates.[k]
+            let groupKind = kindOf group group.projectionVariant
+            let split =
+                splits
+                |> List.tryFind (fun s -> s.kind = groupKind && s.rulesVersion = group.rulesVersion && s.assumptionSet = group.assumptionSet && s.candidate = candidate)
+            let searched =
+                match split with
+                | Some s when s.lockedToday > 0.0<usdToday> -> [ AvailableSearch; TotalSearch ]
+                | _ -> [ AvailableSearch ]
+            let correlationsStored = stored |> List.map (fun (_, c, _) -> c) |> List.sort
+            let scopeOf c = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlations.[c]
+            let alone =
+                correlationsStored
                 |> List.map (fun c ->
-                    let check: PositionCheck.PositionCheck =
-                        { runId = runId
-                          candidate = c.candidate
-                          availableToday = c.position.availableToday
-                          countableToday = c.position.countableToday
-                          meets = c.meetsRequirement }
-                    check)
-              householdPath =
-                fiTest.householdPath.sharesCrossed
-                |> Array.toList
-                |> List.mapi (fun k share ->
-                    let path: HouseholdPath.HouseholdPath =
-                        { runId = runId
-                          candidate = candidates.[k]
-                          shareCrossed = share }
-                    path)
-              unsettledPlans =
-                fiTest.unsettledPlans
-                |> List.map (fun c ->
-                    let counts: UnsettledPlans.UnsettledPlans =
-                        { runId = runId
-                          assumptionSet = c.unsettledSet
-                          lives = c.lives
-                          livesWithUnsettledPlan = c.livesWithUnsettledPlan
-                          plans = c.plans
-                          unsettledPlans = c.unsettledPlans }
-                    counts) }
-    }
+                    c,
+                    searched |> List.choose (fun search -> aloneOf (scopeOf c) candidate search))
+            let requirements =
+                if correlationsStored.Length < correlations.Length then
+                    []
+                else
+                    searched
+                    |> List.map (fun search ->
+                        let byC = alone |> List.map (fun (c, found) -> c, found |> List.find (fun (s, _) -> s.progressSearch = search))
+                        let amount = byC |> List.map (fun (_, (s, _)) -> s.leastPassing) |> Requirement.combine
+                        let amountToday =
+                            match amount with
+                            | Requirement.Reachable a -> Some a
+                            | Requirement.Unreachable -> None
+                        { requirementSearch = search
+                          requirementAmount = amountToday
+                          sharesByCorrelation =
+                            byC
+                            |> List.map (fun (c, (_, points)) ->
+                                let measuredHere =
+                                    measures
+                                    |> List.tryFind (fun m ->
+                                        m.requirement.kind = kind && m.requirement.rulesVersion = group.rulesVersion
+                                        && m.requirement.assumptionSet = group.assumptionSet && m.requirement.candidate = candidate
+                                        && m.requirement.search = search && m.correlation = correlations.[c] && m.futureSet = Test)
+                                match measuredHere, amountToday with
+                                | Some m, _ ->
+                                    { sharesCorrelation = correlations.[c]
+                                      sharesBankrupt = Some m.bankruptShare
+                                      sharesStressFree = Some m.stressFreeShare
+                                      measured = true }
+                                | None, Some a ->
+                                    let bankrupt, stressFree =
+                                        points |> Array.tryFind (fun p -> p.amountToday = a) |> Option.map sharesOf |> Option.defaultValue (None, None)
+                                    { sharesCorrelation = correlations.[c]
+                                      sharesBankrupt = bankrupt
+                                      sharesStressFree = stressFree
+                                      measured = false }
+                                | None, None ->
+                                    { sharesCorrelation = correlations.[c]
+                                      sharesBankrupt = None
+                                      sharesStressFree = None
+                                      measured = false }) })
+            { progressKind = kind
+              progressRulesVersion = group.rulesVersion
+              progressAssumptionSet = group.assumptionSet
+              progressCandidate = candidate
+              progressSplit = split |> Option.map (fun s -> s.availableToday, s.lockedToday)
+              byCorrelation =
+                alone
+                |> List.map (fun (c, found) ->
+                    { progressCorrelation = correlations.[c]
+                      progressSearches = found |> List.map fst })
+              requirements = requirements })
+    { progressRunId = runId
+      complete = complete
+      unitsDone = units.Length
+      unitsRemaining = remaining.Length
+      secondsPerLife = secondsPerLife
+      hoursLeft = hoursLeft
+      splits = splits
+      candidates = progressCandidates }

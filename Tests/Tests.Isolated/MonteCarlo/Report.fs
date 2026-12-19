@@ -225,7 +225,8 @@ let private header () : StoredRunHeader.Run =
       policy = { policy = { name = "baseline"; version = 1 }; parameters = [] }
       codeVersion = "test"
       modelVersion = { major = 1; minor = 0 }
-      rerunOf = None }
+      rerunOf = None
+      inputsSha256 = None }
 
 let private storedRun () : StoredRun.StoredRun =
     { run = header ()

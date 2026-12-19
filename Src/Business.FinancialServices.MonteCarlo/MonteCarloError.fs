@@ -86,7 +86,11 @@ type MonteCarloError =
     | RulesDataVersionMissing of string
     | RulesDataVersionRepeated of string
     | RunFailedUnexpectedly of string * string
+    | RunInputsFingerprintMismatch of string * string * string
     | RunNotMarkedFailed of string * string * string
+    | RunNotResumable of string * string
+    | RunStoppedAfterUnits of string * int
+    | RunUnitNotStored of string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
     | RulesRoundingModeUnknown of string * string
@@ -195,6 +199,11 @@ type MonteCarloError =
             | RulesDataVersionMissing source -> $"The rules data {source} carries no version; a Run stores the version of the rules it used."
             | RulesDataVersionRepeated version -> $"Two rules sets of the Run carry the version {version}; each rules set needs its own version."
             | RunFailedUnexpectedly(runId, message) -> $"Run {runId} failed unexpectedly after its header was written: {message}"
+            | RunInputsFingerprintMismatch(runId, recorded, now) ->
+                $"Run {runId} cannot be resumed: its stored inputs no longer match the fingerprint its header recorded ({recorded}; now {now})."
+            | RunNotResumable(runId, status) -> $"Run {runId} cannot be resumed: it is {status}. Only a Run still running can be resumed."
+            | RunStoppedAfterUnits(runId, units) -> $"Run {runId} was stopped after {units} stored units; resume it by its id."
+            | RunUnitNotStored(unitName, message) -> $"The unit {unitName} could not be stored: {message}"
             | RunNotMarkedFailed(runId, failure, marking) ->
                 $"Run {runId} failed: {failure}\nIt could not be marked Failed, so its header still says Running: {marking}"
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."

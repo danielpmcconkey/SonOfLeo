@@ -40,7 +40,9 @@ type Run =
       policy: PolicyReference
       codeVersion: string
       modelVersion: ModelVersion
-      rerunOf: Guid option }
+      rerunOf: Guid option
+      // A fingerprint of the stored inputs, for a resume to check (REQ-MC-13.6); none on a Run stored before it.
+      inputsSha256: string option }
 
 type private FutureSetSizeJson = { futureSet: string; lives: int }
 
@@ -83,11 +85,11 @@ let persist (context: ResultsContext) (run: Run) : Result<unit, IAppError> =
         insert into montecarlo.run(run_id, started_at, completed_at, status, failure_message, as_of_date, start_state,
             household_config, rules_data_version, rules_data, alternate_rules, assumption_sets, market_history_version,
             market_history_sha256, market_history_csv, future_sets, policy, code_version, model_major, model_minor,
-            rerun_of)
+            rerun_of, inputs_sha256)
         values (@run_id, @started_at, @completed_at, @status, @failure_message, @as_of_date, @start_state::json,
             @household_config::json, @rules_data_version, @rules_data::json, @alternate_rules::json,
             @assumption_sets::json, @market_history_version, @market_history_sha256, @market_history_csv, @future_sets,
-            @policy, @code_version, @model_major, @model_minor, @rerun_of);"""
+            @policy, @code_version, @model_major, @model_minor, @rerun_of, @inputs_sha256);"""
     result {
         let status, failureMessage, completedAt = statusToColumns run.status
         let! alternateRules = Json.toJson run.alternateRules
@@ -114,7 +116,8 @@ let persist (context: ResultsContext) (run: Run) : Result<unit, IAppError> =
               { name = "@code_version"; value = CharString run.codeVersion }
               { name = "@model_major"; value = Integer run.modelVersion.major }
               { name = "@model_minor"; value = Integer run.modelVersion.minor }
-              { name = "@rerun_of"; value = NullableUniqueId run.rerunOf } ]
+              { name = "@rerun_of"; value = NullableUniqueId run.rerunOf }
+              { name = "@inputs_sha256"; value = NullableCharString run.inputsSha256 } ]
         return! executeResultsNonQuery (context |> getResultsTransaction) queryStatement parameters ExactlyOne
     }
 
@@ -143,7 +146,7 @@ let private reconstitute raw : Result<Run, IAppError> =
     result {
         let runId, startedAt, completedAt, statusStr, failureMessage, asOfDate, startState, householdConfig,
             rulesDataVersion, rulesData, alternateRulesJson, assumptionSets, marketHistoryVersion, marketHistorySha256,
-            marketHistoryCsv, futureSetsJson, policyJson, codeVersion, modelMajor, modelMinor, rerunOf = raw
+            marketHistoryCsv, futureSetsJson, policyJson, codeVersion, modelMajor, modelMinor, rerunOf, inputsSha256 = raw
         let! status = statusFromColumns statusStr failureMessage completedAt
         let! alternateRules = readHeaderJson<AlternateRulesFile list> runId "alternate_rules" alternateRulesJson
         let! futureSetsRaw = readHeaderJson<FutureSetSizeJson list> runId "future_sets" futureSetsJson
@@ -176,7 +179,8 @@ let private reconstitute raw : Result<Run, IAppError> =
               policy = policyReference
               codeVersion = codeVersion
               modelVersion = { major = modelMajor; minor = modelMinor }
-              rerunOf = rerunOf }
+              rerunOf = rerunOf
+              inputsSha256 = inputsSha256 }
     }
 
 let private mapRawForDbRead (row: RowReader) =
@@ -200,14 +204,15 @@ let private mapRawForDbRead (row: RowReader) =
     (row |> RowReader.getString "code_version"),
     (row |> RowReader.getInt "model_major"),
     (row |> RowReader.getInt "model_minor"),
-    (row |> RowReader.getUuidOption "rerun_of")
+    (row |> RowReader.getUuidOption "rerun_of"),
+    (row |> RowReader.getStringOption "inputs_sha256")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<Run, IAppError> =
     let select =
         "mcr.run_id, mcr.started_at, mcr.completed_at, mcr.status, mcr.failure_message, mcr.as_of_date, "
         + "mcr.start_state, mcr.household_config, mcr.rules_data_version, mcr.rules_data, mcr.alternate_rules, "
         + "mcr.assumption_sets, mcr.market_history_version, mcr.market_history_sha256, mcr.market_history_csv, "
-        + "mcr.future_sets, mcr.policy, mcr.code_version, mcr.model_major, mcr.model_minor, mcr.rerun_of"
+        + "mcr.future_sets, mcr.policy, mcr.code_version, mcr.model_major, mcr.model_minor, mcr.rerun_of, mcr.inputs_sha256"
     let parameters = [ { name = "@run_id"; value = UniqueId runId } ]
     readRows context select "montecarlo.run mcr" None "mcr.run_id = @run_id" "mcr.run_id" parameters mapRawForDbRead reconstitute
     |> Result.bind (fun runs ->

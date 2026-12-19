@@ -84,7 +84,8 @@ module private ResultsStoreData =
           policy = policy
           codeVersion = "3f9c2e1a"
           modelVersion = { major = 4; minor = 11 }
-          rerunOf = None }
+          rerunOf = None
+          inputsSha256 = None }
 
     /// A second Run differing from the first in every header field.
     let otherRun (runId: Guid) : Run.Run =

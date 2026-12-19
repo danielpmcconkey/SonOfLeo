@@ -13,6 +13,7 @@ open Business.FinancialServices.MonteCarlo.Requirement
 open Business.FinancialServices.MonteCarlo.ProjectedSplit
 open Business.FinancialServices.MonteCarlo.Replay
 open Business.FinancialServices.MonteCarlo.Scopes
+open Business.FinancialServices.MonteCarlo.UnitOrder
 
 let minimumLives = 1000
 
@@ -546,151 +547,6 @@ let private replayRecords
                   outcome = outcome }))
     if records |> Array.forall Option.isSome then Some(records |> Array.choose id |> Array.toList) else None
 
-type private MeasureItem =
-    { measureVariant: int
-      measureCandidate: int
-      measureSearch: SearchKind
-      measureCorrelation: int
-      measureSet: int
-      measureAmount: float<usdToday> }
-
-// At each Requirement: every validation and test Life under both correlations, and the replays lived on for the records.
-let private measurementPhase
-    (ctx: Context)
-    (groupIndex: int)
-    (group: ResidencyGroup)
-    (splits: ProjectedSplit[])
-    (requirements: Map<int * int * int, float<usdToday>>)
-    : Result<Map<int * int * int, RequirementMeasurement>, MonteCarloError> =
-    let variants = group.searchedVariants |> List.toArray
-    let reached = requirements |> Map.toArray
-    let items =
-        [| for (v, k, s), amount in reached do
-               for c in 0 .. ctx.correlations.Length - 1 do
-                   for set in 0 .. futureSets.Length - 1 do
-                       { measureVariant = v
-                         measureCandidate = k
-                         measureSearch = (if s = 0 then AvailableSearch else TotalSearch)
-                         measureCorrelation = c
-                         measureSet = set
-                         measureAmount = amount } |]
-    let measured: TestShare.Measurement option[] = Array.zeroCreate items.Length
-    let work (item: int) =
-        let m = items.[item]
-        let k = m.measureCandidate
-        let scope = group |> retirementScope variants.[m.measureVariant] m.measureSearch ctx.correlations.[m.measureCorrelation]
-        let tested = pair m.measureSearch splits.[k] m.measureAmount
-        let keyFor n =
-            [| groupIndex; phaseMeasurement; m.measureVariant; m.measureCorrelation; m.measureSet; n; k; searchIndex m.measureSearch |]
-        let requestFor n : LifeRequest =
-            { scope = scope
-              source = FromFutureSet futureSets.[m.measureSet]
-              n = n
-              candidate = ctx.candidates.[k]
-              pair = tested
-              stopAtWindowEnd = false }
-        measured.[item] <- fullSet ctx keyFor requestFor |> Option.map TestShare.measure
-    let replayed: ReplayRecord list option[] = Array.zeroCreate reached.Length
-    let replayWork (item: int) =
-        let (v, k, s), amount = reached.[item]
-        let search = if s = 0 then AvailableSearch else TotalSearch
-        let scope = group |> retirementScope variants.[v] search ctx.correlations.[0]
-        let requestFor start : LifeRequest =
-            { scope = scope
-              source = Replay start
-              n = splits.[k].medianLife
-              candidate = ctx.candidates.[k]
-              pair = pair search splits.[k] amount
-              stopAtWindowEnd = false }
-        let keyFor j = [| groupIndex; phaseReplaysAtRequirement; v; k; s; j |]
-        replayed.[item] <- replayRecords ctx keyFor requestFor k
-    runPhase ctx (items |> Array.map (fun m -> monthsLived ctx m.measureCandidate)) work
-    |> Result.bind (fun () -> runPhase ctx (reached |> Array.map (fun ((_, k, _), _) -> monthsLived ctx k)) replayWork)
-    |> Result.map (fun () ->
-        let perRequirement = ctx.correlations.Length * futureSets.Length
-        reached
-        |> Array.mapi (fun item ((v, k, s), amount) ->
-            let byCorrelation =
-                [ for c in 0 .. ctx.correlations.Length - 1 ->
-                      let at set = measured.[item * perRequirement + c * futureSets.Length + set].Value
-                      let test = at 1
-                      { measuredCorrelation = ctx.correlations.[c]
-                        validation = at 0
-                        test = test
-                        testVerdict = TestShare.failing ctx.inputs.maxFailureRate ctx.inputs.minStressFreeShare test } ]
-            let search = if s = 0 then AvailableSearch else TotalSearch
-            let measurement =
-                { measuredAmount = amount
-                  measuredPair = pair search splits.[k] amount
-                  byCorrelation = byCorrelation
-                  replaysAtRequirement = replayed.[item].Value
-                  testShareFailing =
-                    byCorrelation
-                    |> List.exists (fun (m: CorrelationMeasurement) ->
-                        m.testVerdict.bankruptShareFailing || m.testVerdict.stressFreeShareFailing) }
-            (v, k, s), measurement)
-        |> Map.ofArray)
-
-let private assembleVariants
-    (ctx: Context)
-    (group: ResidencyGroup)
-    (splits: ProjectedSplit[])
-    (scans: (ScanTask * PointResult[])[])
-    (measurements: Map<int * int * int, RequirementMeasurement>)
-    : VariantResult list =
-    let scanned = scans |> Array.map (fun (t, points) -> (t.variantIndex, t.correlationIndex, t.candidateIndex, searchIndex t.scanSearch), points) |> Map.ofArray
-    group.searchedVariants
-    |> List.mapi (fun v variant ->
-        let candidateResults =
-            ctx.candidates
-            |> Array.mapi (fun k candidate ->
-                let split = splits.[k]
-                let outcome (search: SearchKind) : SearchOutcome =
-                    let scannedSearch = if searches split |> List.contains search then search else AvailableSearch
-                    let s = searchIndex scannedSearch
-                    let byCorrelation =
-                        [ for c in 0 .. ctx.correlations.Length - 1 ->
-                              let points = scanned.[(v, c, k, s)]
-                              { searchCorrelation = ctx.correlations.[c]
-                                points = points
-                                result = GridSearch.ofDecisions ctx.amounts (points |> Array.map _.passed) } ]
-                    { search = search
-                      searchesByCorrelation = byCorrelation
-                      requirement = byCorrelation |> List.map (fun (c: CorrelationSearch) -> c.result.leastPassing) |> combine
-                      measurement = measurements |> Map.tryFind (v, k, s) }
-                let available = outcome AvailableSearch
-                let total = outcome TotalSearch
-                { candidate = candidate
-                  split = split
-                  availableSearch = available
-                  totalSearch = total
-                  candidateRequirement =
-                    { availableRequirement = available.requirement
-                      totalRequirement = total.requirement } })
-        { searchedVariant = variant
-          candidateResults = candidateResults })
-
-let private requirementsToMeasure
-    (splits: ProjectedSplit[])
-    (scans: (ScanTask * PointResult[])[])
-    (ctx: Context)
-    (variantCount: int)
-    : Map<int * int * int, float<usdToday>> =
-    let scanned = scans |> Array.map (fun (t, points) -> (t.variantIndex, t.correlationIndex, t.candidateIndex, searchIndex t.scanSearch), points) |> Map.ofArray
-    [| for v in 0 .. variantCount - 1 do
-           for k in 0 .. ctx.candidates.Length - 1 do
-               for search in searches splits.[k] -> v, k, searchIndex search |]
-    |> Array.choose (fun (v, k, s) ->
-        let leastPassing =
-            [ for c in 0 .. ctx.correlations.Length - 1 ->
-                  (GridSearch.ofDecisions ctx.amounts (scanned.[(v, c, k, s)] |> Array.map _.passed)).leastPassing ]
-        match combine leastPassing with
-        | Reachable amount -> Some((v, k, s), amount)
-        | Unreachable -> None)
-    |> Map.ofArray
-
-// The deciding set's chart Lives: its test Retirement Lives under the first correlation at the Total Requirement of the
-// candidate by which half the Projection Lives have crossed, else of the latest reachable candidate.
 let private chartPhase
     (ctx: Context)
     (groupIndex: int)
@@ -782,116 +638,8 @@ let private approximationPhase
             outcomes
         |> Array.toList)
 
-// Retiring on the first of the month after the as-of date as the household stands: every Life from its own state.
-let private presentPositionPhase
-    (ctx: Context)
-    (groupIndex: int)
-    (group: ResidencyGroup)
-    (splits: ProjectedSplit[])
-    : Result<PresentPosition option, MonteCarloError> =
-    let next = ctx.inputs.asOfMonth |> Month.addMonths 1
-    match ctx.candidates |> Array.tryFindIndex ((=) next) with
-    | None -> Ok None
-    | Some k ->
-        let items = [| for c in 0 .. ctx.correlations.Length - 1 do for set in 0 .. futureSets.Length - 1 do c, set |]
-        let measured: RetirementOutcome[] option[] = Array.zeroCreate items.Length
-        let work (item: int) =
-            let c, set = items.[item]
-            let scope = group |> retirementScope Baseline AvailableSearch ctx.correlations.[c]
-            let requestFor n : LifeRequest =
-                { scope = scope
-                  source = FromFutureSet futureSets.[set]
-                  n = n
-                  candidate = next
-                  pair = Unrescaled
-                  stopAtWindowEnd = false }
-            measured.[item] <- fullSet ctx (fun n -> [| groupIndex; phasePresentPosition; c; set; n |]) requestFor
-        let replayed: ReplayRecord list option[] = Array.zeroCreate 1
-        let replayWork (_: int) =
-            let scope = group |> retirementScope Baseline AvailableSearch ctx.correlations.[0]
-            let requestFor start : LifeRequest =
-                { scope = scope
-                  source = Replay start
-                  n = splits.[k].medianLife
-                  candidate = next
-                  pair = Unrescaled
-                  stopAtWindowEnd = false }
-            replayed.[0] <- replayRecords ctx (fun j -> [| groupIndex; phasePresentReplays; j |]) requestFor k
-        runPhase ctx (Array.create items.Length 1) work
-        |> Result.bind (fun () -> runPhase ctx [| 1 |] replayWork)
-        |> Result.map (fun () ->
-            let replays = replayed.[0].Value
-            let replaysPass = replays |> List.forall _.passed
-            let verdict (outcomes: RetirementOutcome[]) =
-                let measurement = TestShare.measure outcomes
-                let passesCounts = PassRule.passesCounts ctx.thresholds measurement.bankrupt.count measurement.stressFree.count
-                measurement, passesCounts && replaysPass
-            let byCorrelation =
-                [ for c in 0 .. ctx.correlations.Length - 1 ->
-                      let at set = measured.[c * futureSets.Length + set].Value |> verdict
-                      let validation, validationPasses = at 0
-                      let test, testPasses = at 1
-                      { presentCorrelation = ctx.correlations.[c]
-                        presentValidation = validation
-                        validationPasses = validationPasses
-                        presentTest = test
-                        testPasses = testPasses } ]
-            Some
-                { presentCandidate = next
-                  presentByCorrelation = byCorrelation
-                  presentReplays = replays })
-
 let private sumPoints (scans: (ScanTask * PointResult[])[]) : int64 =
     scans |> Array.sumBy (fun (_, points) -> points |> Array.sumBy (fun p -> int64 p.livesSimulated))
-
-type private GroupRun =
-    { result: GroupResult
-      lives: int64 }
-
-let private runGroup (ctx: Context) (groupIndex: int) (group: ResidencyGroup) : Result<GroupRun, MonteCarloError> =
-    let allCandidates = Array.init ctx.candidates.Length id
-    let variantCount = group.searchedVariants.Length
-    projectionPhase ctx groupIndex group
-    |> Result.bind (fun projections ->
-        let splits = ctx.candidates |> Array.map (fun candidate -> compute candidate projections.[projectionSlot 0 Validation])
-        replayTablePhase ctx groupIndex group splits allCandidates
-        |> Result.bind (fun (table, replayLives) ->
-            scanPhase ctx groupIndex group splits table allCandidates (Array.init ctx.correlations.Length id)
-            |> Result.bind (fun scans ->
-                let toMeasure = requirementsToMeasure splits scans ctx variantCount
-                measurementPhase ctx groupIndex group splits toMeasure
-                |> Result.bind (fun measurements ->
-                    let presentPosition =
-                        if group.kind = MainSearch then presentPositionPhase ctx groupIndex group splits else Ok None
-                    presentPosition
-                    |> Result.map (fun present ->
-                        let projectionSets =
-                            [ for c in 0 .. ctx.correlations.Length - 1 do
-                                  for set in futureSets ->
-                                      { projectionCorrelation = ctx.correlations.[c]
-                                        projectionFutureSet = set
-                                        records = projections.[projectionSlot c set] } ]
-                        let measuredLives =
-                            toMeasure
-                            |> Map.toSeq
-                            |> Seq.sumBy (fun ((_, k, _), _) -> int64 (4 * ctx.inputs.lives + ctx.replayStarts.[k].Length))
-                        let presentLives =
-                            present
-                            |> Option.map (fun p -> int64 (4 * ctx.inputs.lives + p.presentReplays.Length))
-                            |> Option.defaultValue 0L
-                        { result =
-                            { group = group
-                              projections = projectionSets
-                              splits = splits
-                              qualifyingReplayStarts = ctx.replayStarts |> Array.map Array.toList
-                              variantResults = assembleVariants ctx group splits scans measurements
-                              presentPosition = present }
-                          lives =
-                            int64 (projections.Length * ctx.inputs.lives)
-                            + replayLives
-                            + sumPoints scans
-                            + measuredLives
-                            + presentLives })))))
 
 let private context (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Context =
     let candidates = inputs.candidates |> List.toArray
@@ -922,6 +670,623 @@ let private groupsOf (inputs: FiTestInputs) : ResidencyGroup list =
 let private confirmEnoughLives (inputs: FiTestInputs) : Result<unit, MonteCarloError> =
     if inputs.lives < minimumLives then Error(FutureSetLivesBelowMinimum inputs.lives) else Ok()
 
+// ---- the Run's units (REQ-MC-13.6, 13.8) ----
+
+/// A candidate unit's scans under one correlation value: each search run at the candidate (the Total search only when
+/// the candidate has locked funds), with its grid points in grid order.
+type CandidateOutput =
+    { candidateSet: RunSet
+      candidateCorrelation: int
+      candidateIndex: int
+      scans: (SearchKind * PointResult[]) list }
+
+/// One search's measurement at its Requirement under one correlation value.
+type MeasuredSearch =
+    { measuredSearch: SearchKind
+      requirementAmount: float<usdToday>
+      measuredUnder: CorrelationMeasurement
+      // Under the first correlation value only: the replays at the Requirement.
+      replaysAt: ReplayRecord list option }
+
+/// A measurement unit: the searches of one candidate whose Requirement is reachable, measured under one correlation
+/// value. The unit under the first value also carries both searches' Requirements.
+type MeasurementOutput =
+    { measurementSet: RunSet
+      measurementCorrelation: int
+      measurementCandidate: int
+      measurementSplit: ProjectedSplit
+      requirements: (SearchKind * Requirement * float<usdToday> option list) list
+      measured: MeasuredSearch list }
+
+type PresentOutput =
+    { presentSet: RunSet
+      presentCorrelationIndex: int
+      presentMeasurement: PresentPositionMeasurement
+      // Under the first correlation value only: the replays, which run once.
+      presentReplaysRun: ReplayRecord list
+      presentReplaysPassed: bool }
+
+/// The Run's last unit: everything that spans candidates.
+type FinalOutput =
+    { finalCurve: CandidateRequirement[]
+      // The deciding set's Projected Splits, which the chart's Lives were rescaled by.
+      finalDecidingSplits: ProjectedSplit[]
+      finalPath: HouseholdPath.HouseholdPath
+      finalChart: ChartLives option
+      finalApproximation: ApproximationLife list
+      finalPositionCheck: PositionCheck.PositionCheck
+      // Over every unit of the Run, this one included.
+      finalUnsettled: UnsettledPlans list }
+
+type UnitOutput =
+    | CandidateDone of CandidateOutput
+    | MeasurementDone of MeasurementOutput
+    | PresentDone of PresentOutput
+    | FinalDone of FinalOutput
+
+/// A residency group's Projection Lives and Projected Splits, stored with the first of its units to be stored.
+type GroupProjections =
+    { projectedGroup: ResidencyGroup
+      projectedGroupIndex: int
+      projectionSets: ProjectionSet list
+      projectedSplits: ProjectedSplit[] }
+
+type UnitResult =
+    { unitKey: UnitKey
+      unitName: string
+      output: UnitOutput
+      groupProjections: GroupProjections option
+      unitLives: int64
+      // This unit's own counts, by Assumption Set in the configured order.
+      unitTallies: UnsettledPlans list
+      unitSeconds: float }
+
+/// What the Run reads back of a stored unit: a candidate unit's grid points, a present-position unit's replay verdict,
+/// and every unit's counts of unsettled plans.
+type StoredUnit =
+    { storedScans: (SearchKind * PointResult[]) list
+      // A present-position unit's: whether the replays passed.
+      storedReplaysPassed: bool option
+      storedTallies: UnsettledPlans list }
+
+/// Where a Run's units are kept as they finish (REQ-MC-13.6).
+type IUnitJournal =
+    /// The units already stored, read once before any unit runs.
+    abstract Stored: unit -> Result<Map<UnitKey, StoredUnit>, MonteCarloError>
+    /// Stores one unit whole. An error stops the Run there.
+    abstract Store: UnitResult -> Result<unit, MonteCarloError>
+
+/// The units of this execution, in the order they ran, and the Lives they simulated.
+type UnitsRun =
+    { results: UnitResult list
+      unitsLivesSimulated: int64 }
+
+let private presentIndexOf (inputs: FiTestInputs) : int option =
+    let next = inputs.asOfMonth |> Month.addMonths 1
+    inputs.candidates |> List.tryFindIndex ((=) next)
+
+/// Every unit of the Run in REQ-MC-13.8's order.
+let unitsOf (inputs: FiTestInputs) : UnitKey list =
+    UnitOrder.order (groupsOf inputs) 2 inputs.candidates.Length (presentIndexOf inputs).IsSome
+
+/// A unit's name as the results store keeps it.
+let unitNameOf (inputs: FiTestInputs) (key: UnitKey) : string =
+    UnitOrder.name (groupsOf inputs) (inputs.candidates |> List.toArray) key
+
+/// The residency groups, in the order their indices in a unit's key count.
+let groupsOfRun (inputs: FiTestInputs) : ResidencyGroup list = groupsOf inputs
+
+let private groupOfKey (key: UnitKey) : int option =
+    match key with
+    | CandidateUnit(set, _, _)
+    | MeasurementUnit(set, _, _)
+    | PresentUnit(set, _) -> Some set.groupIndex
+    | FinalUnit -> None
+
+let private zeroTallies (inputs: FiTestInputs) : UnsettledPlans list =
+    inputs.assumptionSets
+    |> List.map (fun set ->
+        { unsettledSet = set
+          lives = 0L
+          livesWithUnsettledPlan = 0L
+          plans = 0L
+          unsettledPlans = 0L })
+
+let private addTallies (sum: UnsettledPlans list) (more: UnsettledPlans list) : UnsettledPlans list =
+    sum
+    |> List.map (fun s ->
+        match more |> List.tryFind (fun m -> m.unsettledSet = s.unsettledSet) with
+        | None -> s
+        | Some m ->
+            { s with
+                lives = s.lives + m.lives
+                livesWithUnsettledPlan = s.livesWithUnsettledPlan + m.livesWithUnsettledPlan
+                plans = s.plans + m.plans
+                unsettledPlans = s.unsettledPlans + m.unsettledPlans })
+
+let private talliesOf (ctx: Context) : UnsettledPlans list =
+    ctx.inputs.assumptionSets
+    |> List.map (fun set ->
+        let counts = ctx.tallies.[set]
+        { unsettledSet = set
+          lives = counts.[0]
+          livesWithUnsettledPlan = counts.[1]
+          plans = counts.[2]
+          unsettledPlans = counts.[3] })
+
+let private leastPassingOf (ctx: Context) (points: PointResult[]) : float<usdToday> option =
+    (GridSearch.ofDecisions ctx.amounts (points |> Array.map _.passed)).leastPassing
+
+let private pointsOf (search: SearchKind) (scans: (SearchKind * PointResult[]) list) : PointResult[] =
+    scans |> List.find (fun (s, _) -> s = search) |> snd
+
+// A search not run (no locked funds) takes the Available search's points.
+let private scannedSearch (split: ProjectedSplit) (search: SearchKind) : SearchKind =
+    if searches split |> List.contains search then search else AvailableSearch
+
+type private GroupState =
+    { projections: ProjectionRecord[][]
+      splits: ProjectedSplit[] }
+
+let private projectionSetsOf (ctx: Context) (projections: ProjectionRecord[][]) : ProjectionSet list =
+    [ for c in 0 .. ctx.correlations.Length - 1 do
+          for set in futureSets ->
+              { projectionCorrelation = ctx.correlations.[c]
+                projectionFutureSet = set
+                records = projections.[projectionSlot c set] } ]
+
+let private candidateUnit
+    (ctx: Context)
+    (groups: ResidencyGroup[])
+    (state: GroupState)
+    (set: RunSet)
+    (c: int)
+    (k: int)
+    (firstCorrelationScans: (SearchKind * PointResult[]) list option)
+    : Result<CandidateOutput * int64, MonteCarloError> =
+    let group = groups.[set.groupIndex]
+    let alone = { group with searchedVariants = [ group.searchedVariants.[set.variantIndex] ] }
+    let replayTable =
+        match firstCorrelationScans with
+        | None -> replayTablePhase ctx set.groupIndex alone state.splits [| k |]
+        | Some(scans: (SearchKind * PointResult[]) list) ->
+            // The replays ran once, under the first correlation value: a point that failed on replay there fails here.
+            let allPass =
+                Array.init 1 (fun _ -> Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create ctx.amounts.Length true)))
+            for search, points in scans do
+                allPass.[0].[k].[searchIndex search] <- points |> Array.map (fun p -> not p.failedOnReplay)
+            Ok(createTable allPass, 0L)
+    replayTable
+    |> Result.bind (fun (table, replayLives) ->
+        scanPhase ctx set.groupIndex alone state.splits table [| k |] [| c |]
+        |> Result.map (fun scanned ->
+            { candidateSet = set
+              candidateCorrelation = c
+              candidateIndex = k
+              scans = scanned |> Array.toList |> List.map (fun (task, points) -> task.scanSearch, points) },
+            replayLives + sumPoints scanned))
+
+// At each reachable Requirement of the candidate: every validation and test Life under the unit's correlation value,
+// and, under the first value, the replays lived on for the records.
+let private measurementUnit
+    (ctx: Context)
+    (groups: ResidencyGroup[])
+    (state: GroupState)
+    (set: RunSet)
+    (c: int)
+    (k: int)
+    (scansByCorrelation: (SearchKind * PointResult[]) list list)
+    : Result<MeasurementOutput * int64, MonteCarloError> =
+    let group = groups.[set.groupIndex]
+    let v = set.variantIndex
+    let variant = group.searchedVariants.[v]
+    let split = state.splits.[k]
+    let leastPassing (search: SearchKind) =
+        scansByCorrelation |> List.map (fun scans -> pointsOf search scans |> leastPassingOf ctx)
+    let reached =
+        searches split
+        |> List.choose (fun search ->
+            match combine (leastPassing search) with
+            | Reachable amount -> Some(search, amount)
+            | Unreachable -> None)
+        |> List.toArray
+    let items = [| for search, amount in reached do for fs in 0 .. futureSets.Length - 1 -> search, amount, fs |]
+    let measured: TestShare.Measurement option[] = Array.zeroCreate items.Length
+    let work (item: int) =
+        let search, amount, fs = items.[item]
+        let scope = group |> retirementScope variant search ctx.correlations.[c]
+        let tested = pair search split amount
+        let keyFor n = [| set.groupIndex; phaseMeasurement; v; c; fs; n; k; searchIndex search |]
+        let requestFor n : LifeRequest =
+            { scope = scope
+              source = FromFutureSet futureSets.[fs]
+              n = n
+              candidate = ctx.candidates.[k]
+              pair = tested
+              stopAtWindowEnd = false }
+        measured.[item] <- fullSet ctx keyFor requestFor |> Option.map TestShare.measure
+    let replayed: ReplayRecord list option[] = Array.zeroCreate reached.Length
+    let replayWork (item: int) =
+        let search, amount = reached.[item]
+        let scope = group |> retirementScope variant search ctx.correlations.[0]
+        let requestFor start : LifeRequest =
+            { scope = scope
+              source = Replay start
+              n = split.medianLife
+              candidate = ctx.candidates.[k]
+              pair = pair search split amount
+              stopAtWindowEnd = false }
+        let keyFor j = [| set.groupIndex; phaseReplaysAtRequirement; v; k; searchIndex search; j |]
+        replayed.[item] <- replayRecords ctx keyFor requestFor k
+    let replays = if c = 0 then runPhase ctx (reached |> Array.map (fun _ -> monthsLived ctx k)) replayWork else Ok()
+    runPhase ctx (items |> Array.map (fun _ -> monthsLived ctx k)) work
+    |> Result.bind (fun () -> replays)
+    |> Result.map (fun () ->
+        let measuredSearches =
+            reached
+            |> Array.mapi (fun i (search, amount) ->
+                let at fs = measured.[i * futureSets.Length + fs].Value
+                let test = at 1
+                { measuredSearch = search
+                  requirementAmount = amount
+                  measuredUnder =
+                    { measuredCorrelation = ctx.correlations.[c]
+                      validation = at 0
+                      test = test
+                      testVerdict = TestShare.failing ctx.inputs.maxFailureRate ctx.inputs.minStressFreeShare test }
+                  replaysAt = if c = 0 then Some replayed.[i].Value else None })
+            |> Array.toList
+        let requirements =
+            if c = 0 then
+                [ AvailableSearch; TotalSearch ]
+                |> List.map (fun search ->
+                    let byCorrelation = leastPassing (scannedSearch split search)
+                    search, combine byCorrelation, byCorrelation)
+            else
+                []
+        let replayLives = if c = 0 then replayed |> Array.sumBy (fun r -> int64 r.Value.Length) else 0L
+        { measurementSet = set
+          measurementCorrelation = c
+          measurementCandidate = k
+          measurementSplit = split
+          requirements = requirements
+          measured = measuredSearches },
+        int64 items.Length * int64 ctx.inputs.lives + replayLives)
+
+// Retiring on the first of the month after the as-of date as the household stands: every Life from its own state,
+// under one correlation value, with the replays its verdict needs.
+let private presentUnit
+    (ctx: Context)
+    (groups: ResidencyGroup[])
+    (state: GroupState)
+    (set: RunSet)
+    (c: int)
+    (k: int)
+    (firstCorrelationReplaysPassed: bool option)
+    : Result<PresentOutput * int64, MonteCarloError> =
+    let groupIndex = set.groupIndex
+    let group = groups.[groupIndex]
+    let next = ctx.candidates.[k]
+    let measured: RetirementOutcome[] option[] = Array.zeroCreate futureSets.Length
+    let work (fs: int) =
+        let scope = group |> retirementScope Baseline AvailableSearch ctx.correlations.[c]
+        let requestFor n : LifeRequest =
+            { scope = scope
+              source = FromFutureSet futureSets.[fs]
+              n = n
+              candidate = next
+              pair = Unrescaled
+              stopAtWindowEnd = false }
+        measured.[fs] <- fullSet ctx (fun n -> [| groupIndex; phasePresentPosition; c; fs; n |]) requestFor
+    let replayed: ReplayRecord list option[] = Array.zeroCreate 1
+    let replayWork (_: int) =
+        let scope = group |> retirementScope Baseline AvailableSearch ctx.correlations.[0]
+        let requestFor start : LifeRequest =
+            { scope = scope
+              source = Replay start
+              n = state.splits.[k].medianLife
+              candidate = next
+              pair = Unrescaled
+              stopAtWindowEnd = false }
+        replayed.[0] <- replayRecords ctx (fun j -> [| groupIndex; phasePresentReplays; j |]) requestFor k
+    // The replays run once, under the first correlation value; under another, the verdict reads whether they passed.
+    let replays = if firstCorrelationReplaysPassed.IsNone then runPhase ctx [| 1 |] replayWork else Ok()
+    runPhase ctx (Array.create futureSets.Length 1) work
+    |> Result.bind (fun () -> replays)
+    |> Result.map (fun () ->
+        let replays = replayed.[0] |> Option.defaultValue []
+        let replaysPass = firstCorrelationReplaysPassed |> Option.defaultWith (fun () -> replays |> List.forall _.passed)
+        let verdict (outcomes: RetirementOutcome[]) =
+            let measurement = TestShare.measure outcomes
+            let passesCounts = PassRule.passesCounts ctx.thresholds measurement.bankrupt.count measurement.stressFree.count
+            measurement, passesCounts && replaysPass
+        let validation, validationPasses = verdict measured.[0].Value
+        let test, testPasses = verdict measured.[1].Value
+        { presentSet = set
+          presentCorrelationIndex = c
+          presentMeasurement =
+            { presentCorrelation = ctx.correlations.[c]
+              presentValidation = validation
+              validationPasses = validationPasses
+              presentTest = test
+              testPasses = testPasses }
+          presentReplaysRun = replays
+          presentReplaysPassed = replaysPass },
+        int64 futureSets.Length * int64 ctx.inputs.lives + int64 replays.Length)
+
+let private candidateRequirementsOf
+    (ctx: Context)
+    (split: ProjectedSplit)
+    (scansByCorrelation: (SearchKind * PointResult[]) list list)
+    : CandidateRequirement =
+    let requirement (search: SearchKind) =
+        scansByCorrelation |> List.map (fun scans -> pointsOf (scannedSearch split search) scans |> leastPassingOf ctx) |> combine
+    { availableRequirement = requirement AvailableSearch
+      totalRequirement = requirement TotalSearch }
+
+// The deciding set's curve from its stored or just-run scans, then the household's path, the chart's and percentile
+// Lives, the position check and the Run's counts of unsettled plans.
+let private finalUnit
+    (ctx: Context)
+    (groups: ResidencyGroup[])
+    (deciding: GroupState)
+    (scansOf: RunSet -> int -> int -> (SearchKind * PointResult[]) list)
+    (talliesBefore: UnsettledPlans list)
+    : Result<FinalOutput * int64, MonteCarloError> =
+    let decidingSet = { groupIndex = 0; variantIndex = 0 }
+    let curve =
+        Array.init ctx.candidates.Length (fun k ->
+            candidateRequirementsOf ctx deciding.splits.[k] [ for c in 0 .. ctx.correlations.Length - 1 -> scansOf decidingSet c k ])
+    let testRecords = deciding.projections.[projectionSlot 0 Test]
+    let path = HouseholdPath.compute ctx.candidates curve testRecords
+    chartPhase ctx 0 groups.[0] deciding.splits curve path
+    |> Result.bind (fun chart ->
+        approximationPhase ctx 0 groups.[0] testRecords curve
+        |> Result.map (fun approximation ->
+            let chartLives = chart |> Option.map (fun _ -> int64 ctx.inputs.lives) |> Option.defaultValue 0L
+            { finalCurve = curve
+              finalDecidingSplits = deciding.splits
+              finalPath = path
+              finalChart = chart
+              finalApproximation = approximation
+              finalPositionCheck = PositionCheck.compute ctx.inputs.ruleOf55Age ctx.inputs.household ctx.candidates curve
+              finalUnsettled = addTallies talliesBefore (talliesOf ctx) },
+            chartLives + int64 approximation.Length))
+
+// Units run one at a time, each in the first place of the given order whose units it reads are done; a unit's Lives run
+// in parallel within it. Each unit is stored whole before the next starts; units already stored are skipped, and their
+// grid points and counts read back.
+let private runUnitsWith
+    (ctx: Context)
+    (reorder: UnitKey list -> UnitKey list)
+    (journal: IUnitJournal)
+    : Result<UnitsRun, MonteCarloError> =
+    let groups = groupsOf ctx.inputs |> List.toArray
+    let correlationCount = ctx.correlations.Length
+    let units = unitsOf ctx.inputs |> reorder
+    journal.Stored()
+    |> Result.bind (fun stored ->
+        let scans = Collections.Generic.Dictionary<RunSet * int * int, (SearchKind * PointResult[]) list>(HashIdentity.Structural)
+        let replaysPassed = Collections.Generic.Dictionary<RunSet, bool>(HashIdentity.Structural)
+        for KeyValue(key, unit) in stored do
+            match key with
+            | CandidateUnit(set, c, k) -> scans.[(set, c, k)] <- unit.storedScans
+            | PresentUnit(set, 0) -> unit.storedReplaysPassed |> Option.iter (fun passed -> replaysPassed.[set] <- passed)
+            | _ -> ()
+        let finished = Collections.Generic.HashSet<UnitKey>(stored.Keys, HashIdentity.Structural)
+        let groupsStored = Collections.Generic.HashSet<int>(stored.Keys |> Seq.choose groupOfKey)
+        let states = Collections.Generic.Dictionary<int, GroupState>()
+        let mutable tallies = stored.Values |> Seq.fold (fun sum unit -> addTallies sum unit.storedTallies) (zeroTallies ctx.inputs)
+        let results = ResizeArray<UnitResult>()
+        let pending = ResizeArray<UnitKey>(units |> List.filter (fun key -> not (finished.Contains key)))
+        let ready (key: UnitKey) =
+            match key with
+            | FinalUnit -> pending.Count = 1
+            | other -> UnitOrder.dependsOn correlationCount other |> List.forall finished.Contains
+        // The group's Projection Lives, run the first time a unit of the group needs them: regenerated on a resume,
+        // never read back.
+        let stateOf (uctx: Context) (g: int) : Result<GroupState * int64, MonteCarloError> =
+            match states.TryGetValue g with
+            | true, state -> Ok(state, 0L)
+            | _ ->
+                projectionPhase uctx g groups.[g]
+                |> Result.map (fun projections ->
+                    let splits = ctx.candidates |> Array.map (fun candidate -> compute candidate projections.[projectionSlot 0 Validation])
+                    let state = { projections = projections; splits = splits }
+                    states.[g] <- state
+                    state, int64 (projections.Length * ctx.inputs.lives))
+        let runOne (key: UnitKey) : Result<UnitResult, MonteCarloError> =
+            let uctx = { ctx with tallies = ctx.inputs.assumptionSets |> List.map (fun set -> set, Array.zeroCreate 4) |> Map.ofList }
+            let stopwatch = Diagnostics.Stopwatch.StartNew()
+            let g = groupOfKey key |> Option.defaultValue 0
+            stateOf uctx g
+            |> Result.bind (fun (state, projectionLives) ->
+                let ran =
+                    match key with
+                    | CandidateUnit(set, c, k) ->
+                        let first = if c = 0 then None else Some scans.[(set, 0, k)]
+                        candidateUnit uctx groups state set c k first |> Result.map (fun (o, n) -> CandidateDone o, n)
+                    | MeasurementUnit(set, c, k) ->
+                        let byCorrelation = [ for c' in 0 .. correlationCount - 1 -> scans.[(set, c', k)] ]
+                        measurementUnit uctx groups state set c k byCorrelation |> Result.map (fun (o, n) -> MeasurementDone o, n)
+                    | PresentUnit(set, c) ->
+                        let k = (presentIndexOf ctx.inputs).Value
+                        let first = if c = 0 then None else Some replaysPassed.[set]
+                        presentUnit uctx groups state set c k first |> Result.map (fun (o, n) -> PresentDone o, n)
+                    | FinalUnit ->
+                        finalUnit uctx groups state (fun set c k -> scans.[(set, c, k)]) tallies
+                        |> Result.map (fun (o, n) -> FinalDone o, n)
+                ran
+                |> Result.map (fun (output, lives) ->
+                    let projectionsGo =
+                        match groupOfKey key with
+                        | Some group when not (groupsStored.Contains group) ->
+                            Some
+                                { projectedGroup = groups.[group]
+                                  projectedGroupIndex = group
+                                  projectionSets = projectionSetsOf ctx state.projections
+                                  projectedSplits = state.splits }
+                        | _ -> None
+                    { unitKey = key
+                      unitName = UnitOrder.name (Array.toList groups) ctx.candidates key
+                      output = output
+                      groupProjections = projectionsGo
+                      unitLives = projectionLives + lives
+                      unitTallies = talliesOf uctx
+                      unitSeconds = stopwatch.Elapsed.TotalSeconds }))
+        let mutable outcome = Ok()
+        while Result.isOk outcome && pending.Count > 0 do
+            let index = pending.FindIndex(fun key -> ready key)
+            let key = pending.[index]
+            pending.RemoveAt index
+            outcome <-
+                runOne key
+                |> Result.bind (fun unitResult ->
+                    journal.Store unitResult
+                    |> Result.map (fun () ->
+                        finished.Add key |> ignore
+                        groupOfKey key |> Option.iter (groupsStored.Add >> ignore)
+                        match unitResult.output with
+                        | CandidateDone o -> scans.[(o.candidateSet, o.candidateCorrelation, o.candidateIndex)] <- o.scans
+                        | PresentDone o when o.presentCorrelationIndex = 0 -> replaysPassed.[o.presentSet] <- o.presentReplaysPassed
+                        | _ -> ()
+                        tallies <- addTallies tallies unitResult.unitTallies
+                        results.Add unitResult))
+        outcome
+        |> Result.map (fun () ->
+            { results = List.ofSeq results
+              unitsLivesSimulated = results |> Seq.sumBy _.unitLives }))
+
+type private MemoryJournal() =
+    interface IUnitJournal with
+        member _.Stored() = Ok Map.empty
+        member _.Store _ = Ok()
+
+// The whole Run's result from its units, every one of which ran in this execution.
+let private assemble (ctx: Context) (run: UnitsRun) : FiTestResult =
+    let groups = groupsOf ctx.inputs
+    let outputs = run.results |> List.map (fun r -> r.unitKey, r.output) |> Map.ofList
+    let projectionsOf (g: int) =
+        run.results |> List.pick (fun r -> r.groupProjections |> Option.filter (fun p -> p.projectedGroupIndex = g))
+    let candidateScans set c k =
+        match outputs.[CandidateUnit(set, c, k)] with
+        | CandidateDone o -> o.scans
+        | _ -> failwith "a candidate unit's output is a candidate's"
+    let measuredOf set c k =
+        match outputs.[MeasurementUnit(set, c, k)] with
+        | MeasurementDone o -> o
+        | _ -> failwith "a measurement unit's output is a measurement"
+    let final =
+        match outputs.[FinalUnit] with
+        | FinalDone o -> o
+        | _ -> failwith "the last unit's output is the Run's"
+    let presentIndex = presentIndexOf ctx.inputs
+    let groupResults =
+        groups
+        |> List.mapi (fun g group ->
+            let projected = projectionsOf g
+            let splits = projected.projectedSplits
+            let variantResults =
+                group.searchedVariants
+                |> List.mapi (fun v variant ->
+                    let set = { groupIndex = g; variantIndex = v }
+                    let candidateResults =
+                        ctx.candidates
+                        |> Array.mapi (fun k candidate ->
+                            let split = splits.[k]
+                            let byCorrelation = [ for c in 0 .. ctx.correlations.Length - 1 -> candidateScans set c k ]
+                            let measurements = [ for c in 0 .. ctx.correlations.Length - 1 -> measuredOf set c k ]
+                            let outcome (search: SearchKind) : SearchOutcome =
+                                let scanned = scannedSearch split search
+                                let searched =
+                                    byCorrelation
+                                    |> List.mapi (fun c scans ->
+                                        let points = pointsOf scanned scans
+                                        { searchCorrelation = ctx.correlations.[c]
+                                          points = points
+                                          result = GridSearch.ofDecisions ctx.amounts (points |> Array.map _.passed) })
+                                let measurement =
+                                    match measurements |> List.map (fun m -> m.measured |> List.tryFind (fun s -> s.measuredSearch = scanned)) with
+                                    | Some first :: _ as all when all |> List.forall Option.isSome ->
+                                        let byC = all |> List.map (fun m -> m.Value.measuredUnder)
+                                        Some
+                                            { measuredAmount = first.requirementAmount
+                                              measuredPair = pair scanned split first.requirementAmount
+                                              byCorrelation = byC
+                                              replaysAtRequirement = first.replaysAt.Value
+                                              testShareFailing =
+                                                byC
+                                                |> List.exists (fun m -> m.testVerdict.bankruptShareFailing || m.testVerdict.stressFreeShareFailing) }
+                                    | _ -> None
+                                { search = search
+                                  searchesByCorrelation = searched
+                                  requirement = searched |> List.map _.result.leastPassing |> combine
+                                  measurement = measurement }
+                            let available = outcome AvailableSearch
+                            let total = outcome TotalSearch
+                            { candidate = candidate
+                              split = split
+                              availableSearch = available
+                              totalSearch = total
+                              candidateRequirement =
+                                { availableRequirement = available.requirement
+                                  totalRequirement = total.requirement } })
+                    { searchedVariant = variant
+                      candidateResults = candidateResults })
+            let presentPosition =
+                match presentIndex with
+                | Some k when UnitOrder.hasPresentUnit groups { groupIndex = g; variantIndex = 0 } ->
+                    let presentOf c =
+                        match outputs.[PresentUnit({ groupIndex = g; variantIndex = 0 }, c)] with
+                        | PresentDone o -> o
+                        | _ -> failwith "a present-position unit's output is a present position"
+                    let under = [ for c in 0 .. ctx.correlations.Length - 1 -> presentOf c ]
+                    Some
+                        { presentCandidate = ctx.candidates.[k]
+                          presentByCorrelation = under |> List.map _.presentMeasurement
+                          presentReplays = under.Head.presentReplaysRun }
+                | _ -> None
+            { group = group
+              projections = projected.projectionSets
+              splits = splits
+              qualifyingReplayStarts = ctx.replayStarts |> Array.map Array.toList
+              variantResults = variantResults
+              presentPosition = presentPosition })
+    { candidateMonths = ctx.candidates
+      groups = groupResults
+      curve = final.finalCurve
+      householdPath = final.finalPath
+      chartLives = final.finalChart
+      approximation = final.finalApproximation
+      positionCheck = final.finalPositionCheck
+      livesSimulated = run.unitsLivesSimulated
+      unsettledPlans = final.finalUnsettled }
+
+/// The Run's units on the given journal, in REQ-MC-13.8's order rearranged by `reorder` (identity for a Run): a unit
+/// the journal holds already is not run again. Checks N ≥ 1,000 as `run` does.
+let runUnits
+    (inputs: FiTestInputs)
+    (runner: ILifeRunner)
+    (parallelism: int)
+    (taskOrder: TaskOrder)
+    (reorder: UnitKey list -> UnitKey list)
+    (journal: IUnitJournal)
+    : Result<UnitsRun, MonteCarloError> =
+    confirmEnoughLives inputs
+    |> Result.bind (fun () -> runUnitsWith (context inputs runner parallelism taskOrder) reorder journal)
+
+/// `runAtStatedLives` with the units in REQ-MC-13.8's order rearranged by `reorder`: the seam for a test that the order
+/// changes no result (REQ-MC-13.8).
+let runAtStatedLivesInOrder
+    (inputs: FiTestInputs)
+    (runner: ILifeRunner)
+    (parallelism: int)
+    (taskOrder: TaskOrder)
+    (reorder: UnitKey list -> UnitKey list)
+    : Result<FiTestResult, MonteCarloError> =
+    let ctx = context inputs runner parallelism taskOrder
+    runUnitsWith ctx reorder (MemoryJournal()) |> Result.map (assemble ctx)
+
 /// The Run's orchestration below its N ≥ 1,000 check: every other step of `run`, at whatever number of Lives the
 /// inputs give. It is the seam the determinism tests use at a small N (REQ-MC-6.4); a Run always goes through `run`.
 let runAtStatedLives
@@ -930,47 +1295,12 @@ let runAtStatedLives
     (parallelism: int)
     (taskOrder: TaskOrder)
     : Result<FiTestResult, MonteCarloError> =
-    let ctx = context inputs runner parallelism taskOrder
-    let groups = groupsOf inputs
-    let rec runAll (index: int) (remaining: ResidencyGroup list) (finished: GroupRun list) =
-        match remaining with
-        | [] -> Ok(List.rev finished)
-        | group :: rest -> runGroup ctx index group |> Result.bind (fun done' -> runAll (index + 1) rest (done' :: finished))
-    runAll 0 groups []
-    |> Result.bind (fun runs ->
-        let deciding = runs.Head
-        let decidingGroup = deciding.result.group
-        let baseline = deciding.result.variantResults.Head
-        let curve = baseline.candidateResults |> Array.map _.candidateRequirement
-        let testRecords = deciding.result.projections |> List.find (fun p -> p.projectionCorrelation = ctx.correlations.[0] && p.projectionFutureSet = Test) |> _.records
-        let path = HouseholdPath.compute ctx.candidates curve testRecords
-        chartPhase ctx 0 decidingGroup deciding.result.splits curve path
-        |> Result.bind (fun chart ->
-            approximationPhase ctx 0 decidingGroup testRecords curve
-            |> Result.map (fun approximation ->
-                let chartLives = chart |> Option.map (fun _ -> int64 ctx.inputs.lives) |> Option.defaultValue 0L
-                { candidateMonths = ctx.candidates
-                  groups = runs |> List.map _.result
-                  curve = curve
-                  householdPath = path
-                  chartLives = chart
-                  approximation = approximation
-                  positionCheck = PositionCheck.compute inputs.ruleOf55Age inputs.household ctx.candidates curve
-                  livesSimulated =
-                    (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length
-                  unsettledPlans =
-                    inputs.assumptionSets
-                    |> List.map (fun set ->
-                        let counts = ctx.tallies.[set]
-                        { unsettledSet = set
-                          lives = counts.[0]
-                          livesWithUnsettledPlan = counts.[1]
-                          plans = counts.[2]
-                          unsettledPlans = counts.[3] }) })))
+    runAtStatedLivesInOrder inputs runner parallelism taskOrder id
 
-/// Runs the financial independence test, every Life through the runner. Lives of one task run in ascending n and every
-/// count, share and percentile is reduced in index order after its phase, so results are identical whatever the
-/// parallelism and task order; a failing Run names the same Life whatever they are.
+/// Runs the financial independence test, every Life through the runner. Units run one at a time in REQ-MC-13.8's order;
+/// Lives of one task run in ascending n and every count, share and percentile is reduced in index order after its
+/// phase, so results are identical whatever the parallelism and task order; a failing Run names the same Life whatever
+/// they are.
 let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Result<FiTestResult, MonteCarloError> =
     confirmEnoughLives inputs |> Result.bind (fun () -> runAtStatedLives inputs runner parallelism taskOrder)
 

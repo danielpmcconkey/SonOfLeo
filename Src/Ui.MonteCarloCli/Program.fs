@@ -13,6 +13,8 @@ let usage =
         [ "Usage:"
           "  MonteCarloCli run --household <file> --report-dir <directory> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]"
           "  MonteCarloCli rerun <run id> --report-dir <directory> [--threads <n>]"
+          "  MonteCarloCli resume <run id> --report-dir <directory> [--threads <n>]"
+          "  MonteCarloCli progress <run id> [--json]"
           "  MonteCarloCli report <run id> --report-dir <directory>"
           "  MonteCarloCli validate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]..."
           "  MonteCarloCli estimate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]" ]
@@ -20,6 +22,8 @@ let usage =
 type private Command =
     | Run of reportDirectory: string * MonteCarloRoutes.RunOptions
     | Rerun of MonteCarloRoutes.RerunOptions
+    | Resume of MonteCarloRoutes.ResumeOptions
+    | Progress of runId: Guid * asJson: bool
     | Report of runId: Guid * reportDirectory: string
     | Validate of MonteCarloRoutes.RunOptions
     | Estimate of MonteCarloRoutes.RunOptions
@@ -110,13 +114,34 @@ let private parse (args: string list) : Result<Command, MonteCarloCliError> =
                             { rerunOf = runId
                               reportDirectory = directory
                               threads = threads }))))
+    | "resume" :: id :: rest ->
+        runIdOf "resume" id
+        |> bind (fun runId ->
+            options "resume" (set [ "--report-dir"; "--threads" ]) rest []
+            |> bind (fun given ->
+                required "resume" "--report-dir" given
+                |> bind (fun directory ->
+                    threadsOf given
+                    |> Result.map (fun threads ->
+                        Resume
+                            { resumeRunId = runId
+                              resumeReportDirectory = directory
+                              resumeThreads = threads }))))
+    | "progress" :: id :: rest ->
+        runIdOf "progress" id
+        |> bind (fun runId ->
+            match rest with
+            | [] -> Ok(Progress(runId, false))
+            | [ "--json" ] -> Ok(Progress(runId, true))
+            | "--json" :: other :: _
+            | other :: _ -> Error(CliOptionUnknown("progress", other)))
     | "report" :: id :: rest ->
         runIdOf "report" id
         |> bind (fun runId ->
             options "report" (set [ "--report-dir" ]) rest []
             |> bind (required "report" "--report-dir")
             |> Result.map (fun directory -> Report(runId, directory)))
-    | [ ("rerun" | "report") as command ] -> Error(CliRunIdMissing command)
+    | [ ("rerun" | "report" | "resume" | "progress") as command ] -> Error(CliRunIdMissing command)
     | command :: _ -> Error(CliCommandUnknown command)
     | [] -> Error CliCommandMissing
 
@@ -134,6 +159,8 @@ let main args =
             match command with
             | Run(directory, options) -> MonteCarloRoutes.run log directory options
             | Rerun options -> MonteCarloRoutes.rerun log options
+            | Resume options -> MonteCarloRoutes.resume log options
+            | Progress(runId, asJson) -> MonteCarloRoutes.progress runId asJson
             | Report(runId, directory) -> MonteCarloRoutes.report runId directory
             | Validate options -> MonteCarloRoutes.validate options
             | Estimate options -> MonteCarloRoutes.estimate options)

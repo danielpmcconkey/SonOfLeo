@@ -98,6 +98,7 @@
     <Compile Include="HouseholdPath.fs" />
     <Compile Include="PositionCheck.fs" />
     <Compile Include="Scopes.fs" />
+    <Compile Include="UnitOrder.fs" />
     <Compile Include="FiTest.fs" />
     <Compile Include="Estimate.fs" />
   </ItemGroup>
