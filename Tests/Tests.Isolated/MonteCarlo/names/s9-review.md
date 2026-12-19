@@ -160,3 +160,55 @@ should-fix alongside: check rules coverage when the Run starts (each Person's el
 first value), so an uncovered household fails before any Life with a message naming the row, rather than mid-Life at
 the first benefit month. Once the data is in, the slice 9 tests' 65-plus Persons need no longer be made benefit-less
 or moved to 2038 (a later clean-up, not required).
+
+## Disposition (fixer, 2026-12-19)
+
+- **CR-1 / CR-2 / AR-1 — fixed.** One room function, `AnnualPlan.rooms`, used by the Life's months (`monthPlan`) and
+  by the plan's projection (the same `monthPlan`, with the plan's refill targets). A month's room is the cap less the
+  year-to-date income and the income still planned; the plan records the still-planned income per month as the
+  projection's income from that month's growth to the year's end less what the unplanned draws of that month and
+  the later ones added (funding beyond the planned part, its brokerage gains, Roth earnings, and December's refill
+  gains). So no month's draw is charged against its own room, and an earlier pass's unplanned draws are not reserved
+  against later passes (the ruling's "excluding that month's own unplanned draw" taken with REQ-MC-9.2's "income
+  still planned": an unplanned draw is never planned). `projectionMonthPlan` and `acaCapTaxDeferred` are gone; the
+  projection's refill takes the Life's year-end room. The withdrawal at the cap is solved on the year without the
+  refill's gains (the refill takes what room the year leaves). The rule-of-55 test and both December-refill tests
+  pass. The bracket room has the same form; its existing test (PlanFunding.fs, "from 65 an unplanned tax-deferred
+  withdrawal is limited to the bracket top ...") passes; no further twin was added.
+- **CR-3 / CR-11 / CR-12 — fixed.** `AnnualPlan.solvePaced pace life year step initial` owns the limit, the $1 test
+  and the failure; `solve` is the same with no damping; `make` passes its projection-and-next as the step. The three
+  names are written through `solve` with scripted steps. `PlanDidNotConverge` carries the limit and its message uses
+  it. The first plan's `projectedTax` is a zero tax record.
+- **CR-4 — fixed (ruling 3).** Net Need takes each Person's coverage, age rating, medical growth and Medicare rules
+  at the level month for all twelve months (one healthcare figure, counted for each window month from the Retirement
+  Date). Doc comment rewritten.
+- **CR-5 — fixed.** `SocialSecurity.scheduledBenefitAtLevel`: the benefit with the COLAs effective by the level month
+  only; Net Need uses it for every window month. The "Social Security beginning within the twelve months" test's
+  expected value follows (December 2027's COLA no longer counted): 24,000 − 10b.
+- **CR-6 — fixed.** `bracketFillTopRate: float option` in the contract, defaulted to
+  `HouseholdConfig.defaultBracketFillTopRate` (0.12) in the converter; design §8.1 lists the default. Two
+  configuration tests (absent → 0.12, given → its value); the slice 3 lists and the two "items without a default"
+  names drop the item.
+- **CR-7 — fixed.** The credit clamp is removed. The damping stays as a `Pace` (`damped`): it only chooses where the
+  next pass starts; acceptance is on an undamped step. Recorded in design I-9. Without the clamp every plan test
+  converges, the ACA-cliff case included (no oscillation to report).
+- **CR-8 — fixed.** New test: Floor 5,750, IRA only, benchmark 420; the year with the credit sits at about 85,629
+  (between the cap and the cutoff), without it at about 102,800. It failed against the Src (the plan settled on the
+  larger credit, 14,539.35: where the cap held W back, X was taken at the cap even when outflows forced the year past
+  the cutoff). Src fixed: X is the credit on the year the next pass projects, at the cap or beyond it where forced
+  draws take it there. The plan now settles on no credit, as design I-9 says.
+- **CR-9 — fixed.** No REQ ids in MonthSequence.fs comments.
+- **CR-10 / C-2 — fixed.** `Plan.expectedRequiredOutflows` (the projected months' outflows, Lump Sums included);
+  tested directly in the existing name beside the kept indirect check.
+- **AR-2 — fixed.** `RetirementMonth.floorChargeAt` and `personHealthcareAt` are the month's own Floor and healthcare
+  with the price level, coverage month and growth as parameters; the month and Net Need both call them.
+- **AR-3 — no action** (sanctioned, recorded).
+- **C-1 — fixed (data).** §8.4 and `socialSecurity.cola` now hold the enacted COLAs effective December 2000 to 2024
+  (SSA OACT, ssa.gov/oact/cola/colaseries.html, read 2026-12-19; the table's convention: the year effective with
+  December's benefit). The wage index (from 1951), wage base (from 1937) and bend points (derived from the wage index)
+  already reached back. `InitialState.prepare` refuses a Person whose eligibility year is before the COLA row's first
+  year, or indexing year before the wage index's (`SocialSecurityYearBeforeRulesData`, naming the Person, row and
+  year); two tests. spec-edits.md S9-2. The slice 9 tests' workarounds (benefit-less 1961 Persons, 2029 and 2038
+  years) weaken no assertion and are kept; their comments say so.
+- **C-6 — no change** (ruled; the lead raises it with Dan). **C-8 — spec edit** REQ-MC-9.2 (S9-1); the Src already
+  reinvested.

@@ -20,70 +20,39 @@ open Business.FinancialServices.MonteCarlo.RetirementMonth
 
 /// The year's Net Need, twelve months from `fromMonth`, at the Life's levels in `levelMonth` with no further
 /// inflation: the Floor Lines charged in each month (price-indexed lines at levelMonth's prices), each Person's
-/// healthcare at full premium with no premium tax credit (marketplace or Medicare as each month's coverage has it,
-/// rated by the Person's age in that month, at levelMonth's medical growth and rules year) and out-of-pocket; less the
-/// rent and Social Security scheduled in those months and, in its sensitivity, the spouse's income, each at
-/// levelMonth's level. Lump Sums are not part of it. Never negative.
+/// healthcare at full premium with no premium tax credit, as it stands in levelMonth for every month (its coverage,
+/// marketplace or Medicare, the age rating, levelMonth's medical growth and rules year: no change of coverage and no
+/// medical trend within the twelve months) and out-of-pocket; less the rent and Social Security scheduled in those
+/// months and, in its sensitivity, the spouse's income, each at levelMonth's level (a benefit with the cost-of-living
+/// increases effective by levelMonth only). Lump Sums are not part of it. Never negative.
 let netNeed (r: Retirement) (levelMonth: Month.Month) (fromMonth: Month.Month) (t: TaxState) : Result<float<usd>, MonteCarloError> =
     let ctx = r.settings.ctx
     let tables = r.settings.tables
     let runTables = ctx.runTables
     let retirementDate = r.settings.retirementDate
-    let h = (configuration ctx.household).healthcare
     let prices = WorkingLife.inflationThrough tables levelMonth
     let growth = medicalGrowthAt ctx tables levelMonth
     let levelYear = Month.year levelMonth
-    let lastLevelMonth = Month.create levelYear 12
     let persons = [ primary ctx.household; spouse ctx.household ]
-    let curve = (RulesData.tables ctx.rules).ageCurve
-    let medicareIncome = medicareIncomeOf ctx retirementDate t
-    // A benefit at the level month's level: as scheduled in the level month's year; in a later month, the level the
-    // Person's benefit has at the level year's end when it is being paid by then, otherwise its first amount.
     let socialSecurityAt (person: SocialSecurity.Entitlement) (worker: SocialSecurity.Entitlement) (month: Month.Month) =
-        let scheduled (m: Month.Month) = SocialSecurity.scheduledBenefit ctx.rules r.settings.valueOf person worker m
-        result {
-            let! now = scheduled month
-            if now <= 0.0<usd> || Month.year month = levelYear then
-                return now
-            else
-                let! atYearEnd = scheduled lastLevelMonth
-                return if atYearEnd > 0.0<usd> then atYearEnd else now
-        }
+        SocialSecurity.scheduledBenefitAtLevel ctx.rules r.settings.valueOf person worker levelMonth month
     let paid (scheduled: float<usd>) =
         match r.socialSecurityPaid with
         | Payable -> SocialSecurity.payableBenefit ctx.rules levelYear scheduled
         | Scheduled -> scheduled
-    let personHealth (p: StartState.Person) (month: Month.Month) : Result<float<usd>, MonteCarloError> =
-        result {
-            let! marketplace =
-                if Marketplace.isCovered retirementDate month p.birthdate then
-                    Marketplace.premiumForMonth curve h.benchmarkPremiumAge21Today growth (Ages.ageInMonths p.birthdate month / 12)
-                else
-                    Ok 0.0<usd>
-            let! medicare =
-                if Medicare.isCovered p.birthdate month then
-                    Medicare.premiumsForMonth
-                        ctx.rules
-                        r.settings.valueOf
-                        h.supplementalPerPersonMonthlyToday
-                        growth
-                        medicareIncome
-                        levelMonth
-                    |> Result.map Medicare.total
-                else
-                    Ok 0.0<usd>
-            return marketplace + medicare + OutOfPocket.forMonth h.outOfPocketPerPersonYearToday growth
-        }
-    let rec months (k: int) (total: float<usd>) =
+    let personHealth (p: StartState.Person) : Result<float<usd>, MonteCarloError> =
+        personHealthcareAt ctx r.settings.valueOf retirementDate t p.birthdate levelMonth growth
+        |> Result.map (fun h ->
+            h.marketplace + (h.medicare |> Option.map Medicare.total |> Option.defaultValue 0.0<usd>) + h.outOfPocket)
+    let rec months (health: float<usd>) (k: int) (total: float<usd>) =
         let month = fromMonth |> Month.addMonths k
         if k = 12 || month > runTables.lastMonth then
             Ok(max 0.0<usd> total)
         elif month < retirementDate then
-            months (k + 1) total
+            months health (k + 1) total
         else
             let i = monthIndex runTables month
-            let f = floorFor runTables retirementDate month
-            let floor = (f.priceIndexedToday + f.priceIndexedRentalToday) * prices + f.fixedNominal + f.fixedNominalRental
+            let floor = (floorChargeAt ctx retirementDate month prices).total
             let rent = rentFor runTables retirementDate month
             let spouseIncome =
                 if r.spouseIncomeCounted then
@@ -91,13 +60,15 @@ let netNeed (r: Retirement) (levelMonth: Month.Month) (fromMonth: Month.Month) (
                 else
                     0.0<usd>
             result {
-                let! health = persons |> List.map (fun p -> personHealth p month) |> sequenceResults
                 let! primarySs = socialSecurityAt r.primaryEntitlement r.spouseEntitlement month
                 let! spouseSs = socialSecurityAt r.spouseEntitlement r.primaryEntitlement month
-                let net = floor + List.sum health - rent - paid primarySs - paid spouseSs - spouseIncome
-                return! months (k + 1) (total + net)
+                let net = floor + health - rent - paid primarySs - paid spouseSs - spouseIncome
+                return! months health (k + 1) (total + net)
             }
-    months 0 0.0<usd>
+    result {
+        let! health = persons |> List.map personHealth |> sequenceResults
+        return! months (List.sum health) 0 0.0<usd>
+    }
 
 /// The buckets' targets: cash, the configured years of the year's need; bonds, the configured years of the same;
 /// stocks, the rest. yearNeed is the Net Need times (1 + the tax rate on withdrawal the Funded Ratio uses).

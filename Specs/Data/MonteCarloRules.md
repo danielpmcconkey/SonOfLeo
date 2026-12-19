@@ -317,8 +317,37 @@ simulator ignores that case.
 
 | Effective December of | COLA | Source |
 |---|---|---|
+| 2000 (paid from Jan 2001) | 3.5% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2001 (paid from Jan 2002) | 2.6% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2002 (paid from Jan 2003) | 1.4% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2003 (paid from Jan 2004) | 2.1% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2004 (paid from Jan 2005) | 2.7% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2005 (paid from Jan 2006) | 4.1% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2006 (paid from Jan 2007) | 3.3% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2007 (paid from Jan 2008) | 2.3% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2008 (paid from Jan 2009) | 5.8% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2009 (paid from Jan 2010) | 0.0% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2010 (paid from Jan 2011) | 0.0% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2011 (paid from Jan 2012) | 3.6% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2012 (paid from Jan 2013) | 1.7% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2013 (paid from Jan 2014) | 1.5% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2014 (paid from Jan 2015) | 1.7% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2015 (paid from Jan 2016) | 0.0% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2016 (paid from Jan 2017) | 0.3% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2017 (paid from Jan 2018) | 2.0% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2018 (paid from Jan 2019) | 2.8% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2019 (paid from Jan 2020) | 1.6% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2020 (paid from Jan 2021) | 1.3% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2021 (paid from Jan 2022) | 5.9% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2022 (paid from Jan 2023) | 8.7% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2023 (paid from Jan 2024) | 3.2% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
+| 2024 (paid from Jan 2025) | 2.5% | SSA Office of the Chief Actuary, Cost-of-Living Adjustments (ssa.gov/oact/cola/colaseries.html) |
 | 2025 (paid from Jan 2026) | 2.8% | 90 FR 49047 |
 | 2026 (paid from Jan 2027) | 3.6% ✔ | 91 FR 67380 |
+
+The rows 2000 to 2024 are the enacted adjustments as SSA's Office of the Chief Actuary lists them
+(the year the adjustment is effective with December's benefit, as above), read in that table on
+2026-12-19 (2026-12-19).
 
 **Projection:** CPI. Law uses CPI-W, third-quarter average over the third quarter of the last
 COLA year, rounded to the nearest 0.1% (20 CFR 404.275); the simulator uses the Life's

@@ -70,7 +70,7 @@ type MonteCarloError =
     | MarketHistoryIsEmpty
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
-    | PlanDidNotConverge of string * int
+    | PlanDidNotConverge of string * int * int
     | ProjectionRecordMissingCandidate of string * string
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
@@ -88,6 +88,7 @@ type MonteCarloError =
     | RulesTableBandInvalid of string * string
     | RulesTableYearMissing of string * int
     | SocialSecurityClaimingAgeBelowEligibility of int * int * int
+    | SocialSecurityYearBeforeRulesData of string * string * int * int
     | SpliceReplayStartsOutsideFuture of string * string * string
     | StartStateBalanceMissing of string
     | StartStateInvalid of MonteCarloError list
@@ -163,7 +164,7 @@ type MonteCarloError =
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
-            | PlanDidNotConverge(life, year) -> $"The annual plan for {year} of the {life} did not converge within 100 iterations."
+            | PlanDidNotConverge(life, year, limit) -> $"The annual plan for {year} of the {life} did not converge within {limit} iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
@@ -181,6 +182,7 @@ type MonteCarloError =
             | RulesTableBandInvalid(table, detail) -> $"Rules table {table}: {detail}."
             | RulesTableYearMissing(table, year) -> $"Rules table {table} has no entry for {year} or any year before it."
             | SocialSecurityClaimingAgeBelowEligibility(years, months, eligibilityAge) -> $"A Social Security claiming age of {years} years {months} months is below the eligibility age of {eligibilityAge}."
+            | SocialSecurityYearBeforeRulesData(person, row, year, first) -> $"The {person} Person's Social Security reads rules row {row} from {year}, before its first year {first}; the rules data cannot compute that benefit."
             | SpliceReplayStartsOutsideFuture(start, first, last) -> $"A replay starting {start} cannot be spliced onto a Future that runs from {first} to {last}."
             | StartStateBalanceMissing code -> $"The Account FetchBalances read returned no balance for ledger account {code}."
             | StartStateInvalid problems ->

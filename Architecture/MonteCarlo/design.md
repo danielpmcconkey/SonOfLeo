@@ -146,6 +146,17 @@ and the year, and fails the Run, as REQ-MC-9.2 says. It discards the whole overn
 what the spec says, and it is recorded as a risk, not an escalation (E-2 as ruled). Which Life a
 failing Run names is fixed by §6, whatever the thread order. Clarification (in REQ-MC-9.2): *"The
 plan's iteration starts from no withdrawal, no tax and no credit."*
+Damping (2026-12-18, slice 9 fixer ruling CR-7). `AnnualPlan.solvePaced` owns the limit and the $1
+test; the step is a parameter (`AnnualPlan.solve` is the same rule with no damping, which the tests
+drive with scripted steps). The plan's own iteration may start a pass from a damped withdrawal:
+after two plain passes, where the steps shrink by a steady ratio it extrapolates the rest (Aitken),
+and where they alternate without shrinking it starts from the midpoint of the last two. Damping only
+chooses where the next pass starts, as a way to reach the same fixed point sooner: a plan is
+accepted only on a pass whose undamped step changes none of W, T and X by $1 or more, so every
+accepted plan is a fixed point of F. No clamp holds the credit: a plan that does not settle fails
+the Run as REQ-MC-9.2 says. Where the cap holds W back, X is the credit on the year the next pass
+projects: at the cap, or beyond it where outflows the cap cannot hold back take the year past it, so
+from X = 0 a year straddling the credit's cliff settles on no credit (tested).
 
 **I-10. How the planned withdrawal is set in each band. (b)** In months of the 59½–65 band the
 planned withdrawal is what the outflows of those months still need after household cash and income,
@@ -1022,7 +1033,8 @@ amounts that the spec gives "in today's dollars" carry the suffix `Today`):
 The values shown are placeholders for shape. Optional items and their defaults are those the spec
 gives (bonus deferral 0, vest years 3, carried items 0, chained gap 0.2 points, degrees of freedom
 5, medical trend = Part B's, search start = the first of the month on or after the 55th birthday,
-tax household = the two Persons, real-wage differential = the rules data's). An option set to `null`
+tax household = the two Persons, real-wage differential = the rules data's, the bracket the bracket
+fill reaches = the 12% bracket, `bracketFillTopRate` 0.12). An option set to `null`
 takes its default.
 
 ### 8.2 Strict reading (REQ-MC-3.1)

@@ -9,6 +9,7 @@ open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarlo.AssetClassMapping
 open Business.FinancialServices.MonteCarlo.AssumptionSet
 open Business.FinancialServices.MonteCarlo.HouseholdConfig
+open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Tests.Isolated.MonteCarlo.WorkingLife
 
 module Exemplar = Tests.Helpers.MonteCarloExemplar
@@ -40,11 +41,11 @@ module RMT = Tests.Isolated.MonteCarlo.RetirementMonth
 // - born 15 January 1968: 59½ on 15 July 2027, so between 59½ and 65 from August 2027.
 // - the exemplar spouse, born 3 September 1978: 48 to September 2027, 49 from October; on the marketplace.
 // - spouse born 20 December 1961: 65 all 2027 (attains it 19 December 2026), on Medicare; set to claim at 70 (2031).
-// - A Person first eligible at 62 before 2025 cannot be paid a benefit: the rules data's cost-of-living adjustments
-//   start in 2025 (MonteCarloRules.md §8.4), and the benefit's COLA chain from the eligibility year fails
-//   (s9-step9-concerns.md). The 1961 Persons therefore have no earnings record and claim at 70, so no benefit falls
-//   in 2027 or the 2028 months a December refill looks at; the RMD names are lived in 2038 by Persons born 15
-//   January 1963 (75 in January 2038; claims at the exemplar's 70, 2033) and 10 June 1963 (claims at 67, 2030).
+// - The 1961 Persons have no earnings record and claim at 70, so no benefit falls in 2027 or the 2028 months a
+//   December refill looks at; the RMD names are lived in 2038 by Persons born 15 January 1963 (75 in January 2038;
+//   claims at the exemplar's 70, 2033) and 10 June 1963 (claims at 67, 2030). These choices were made when the rules
+//   data's cost-of-living adjustments began in 2025 (s9-step9-concerns.md C-1); the data now holds them from 2000,
+//   and the choices are kept, since none weakens what a test asserts.
 // - spouse born 15 January 1963: 62 in 2025; claiming at 62 her benefit is paid from 2025.
 // - spouse born 10 April 1964: 62 from April 2026; claiming at 62 the benefit starts May 2026 (§8.5).
 //
@@ -118,8 +119,7 @@ let hsaAccount = F.acctHsa
 let noSpouseBenefit (c: Configuration) =
     { c with socialSecurity = { c.socialSecurity with spouse = { c.socialSecurity.spouse with earningsRecord = Map.empty } } }
 
-/// The primary Person has no earnings record and so no benefit. The rules data's COLA starts in 2025, so a Person
-/// first eligible at 62 before 2025 (every Person 65 or older in 2027) cannot carry a benefit (step-9 concern).
+/// The primary Person has no earnings record and so no benefit.
 let noPrimaryBenefit (c: Configuration) =
     { c with socialSecurity = { c.socialSecurity with primary = { c.socialSecurity.primary with earningsRecord = Map.empty } } }
 
@@ -397,17 +397,18 @@ let ``REQ-MC-9.2 January's plan projects from the balances after January's growt
 
 [<Fact>]
 let ``REQ-MC-9.2 the plan's expected required outflows are the projected months' outflows plus each Lump Sum due in them at its scheduled amount`` () =
-    // The plan exposes no expected outflows of its own (s9-step9-concerns.md); between 59½ and 65 its planned
-    // withdrawal is the year's need, which is those outflows less household cash. Retired January 2027; the Floor
-    // 1,000 a month and a Lump Sum of 5,000 (today's dollars, prices flat) from the Portfolio in September 2027:
-    // 12,000 + 5,000 = 17,000 (no tax under the standard deductions).
+    // Retired January 2027; the Floor 1,000 a month and a Lump Sum of 5,000 (today's dollars, prices flat) from the
+    // Portfolio in September 2027: 12,000 + 5,000 = 17,000 (no tax under the standard deductions). The plan's own
+    // figure, and, between 59½ and 65, the planned withdrawal that funds them (those outflows less household cash).
     let check = Check()
     let setup =
         persons middle F.exemplarSpouseBorn
         |> floorThousand
         |> RMT.configure (RMT.withLumpSums [ RMT.lumpSum 5000.0 (m 2027 9) Portfolio ])
     let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 100000.0)
-    check.Within(1.0, 17000.0, w (planOf c))
+    let p = planOf c
+    check.Within(1.0, 17000.0, float p.expectedRequiredOutflows)
+    check.Within(1.0, 17000.0, w p)
 
 // =============================================================================
 // REQ-MC-9.2 — the projection's path
@@ -792,16 +793,80 @@ let ``REQ-MC-9.2 the first iteration starts from a zero planned withdrawal, a ze
     check.Near(0.0, float p.expectedCredit)
 
 [<Fact>]
+let ``REQ-MC-9.2 REQ-MC-9.7 in a year whose outflows put its ACA income just under the credit cutoff with the credit and over it without, the plan converges on the smaller credit`` () =
+    // The ACA-cliff case (build plan, slice 9; design I-9). Between 59½ and 65, both on the marketplace, benchmark
+    // 420, Floor 5,750 a month, only the IRA (the brokerage and Roth empty, so outflows the cap cannot hold back are drawn
+    // from it beyond the cap). Two years are self-consistent: with the credit, ACA income I = 69,000 + ΣP − credit(I) +
+    // tax(I), solved by hand at about 85,629, above the cap and under the cutoff 86,560; without it, I = 69,000 + ΣP +
+    // tax(I), about 102,800, over the cutoff. From no credit the plan reaches the smaller credit: none, its projected
+    // ACA income the second.
+    let check = Check()
+    let premiums = premiums1965 420.0 [ 1..12 ]
+    let withCredit = fixedPoint (fun x -> 69000.0 + List.sum premiums - credit premiums x povertyTwo + ordinaryTax2027 0 x) 70000.0
+    let withoutCredit = fixedPoint (fun x -> 69000.0 + List.sum premiums + ordinaryTax2027 0 x) 90000.0
+    let c = caseAt (belowCap 420.0 5750.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    check.True("with the credit the year sits between the cap and the cutoff", withCredit > cap2027 && withCredit < 86560.0)
+    check.Near(0.0, float p.expectedCredit)
+    check.Within(2.0, withoutCredit, float p.projectedTax.acaIncome)
+
+// The stopping rule through AnnualPlan.solve with an injected step (slice 9 ruling 1): the step is a script of
+// (planned withdrawal, tax estimate, expected credit) by pass, counting its calls. The start is a real plan's record
+// with every solved value zero.
+let private scriptedStart () : AP.Plan =
+    let c = caseAt (persons under59 F.exemplarSpouseBorn) (m 2027 1) ignore
+    { planOf c with
+        plannedWithdrawal = usd 0.0
+        taxEstimate = usd 0.0
+        expectedCredit = usd 0.0
+        iterations = 0 }
+
+let private scripted (values: int -> float * float * float) =
+    let mutable calls = 0
+    let step (plan: AP.Plan) =
+        calls <- calls + 1
+        let w, t, x = values calls
+        Ok { plan with plannedWithdrawal = usd w; taxEstimate = usd t; expectedCredit = usd x }
+    step, (fun () -> calls)
+
+[<Fact>]
 let ``REQ-MC-9.2 the iteration stops at the first pass in which none of tax estimate, planned withdrawal and expected credit changes by $1 or more`` () =
-    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+    // Pass 1: (1,000, 100, 50). Pass 2: the withdrawal moves 0.50 and the credit 0.90, but the tax estimate exactly
+    // $1.00: not converged. Pass 3: each moves less than $1 (0.99, 0.50, 0.99): the plan is pass 3's, and no fourth pass
+    // is made.
+    let check = Check()
+    let passes = [| 1000.0, 100.0, 50.0; 1000.5, 101.0, 50.9; 1001.49, 101.5, 51.89; 2000.0, 200.0, 100.0 |]
+    let step, calls = scripted (fun k -> passes[k - 1])
+    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(3, p.iterations)
+    check.Int(3, calls ())
+    check.Near(1001.49, w p)
+    check.Near(101.5, float p.taxEstimate)
+    check.Near(51.89, float p.expectedCredit)
 
 [<Fact>]
 let ``REQ-MC-9.2 a plan not converged after 100 iterations fails the Run with an error naming the Life and the year`` () =
-    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+    // The withdrawal rises by $2 every pass: after the 100th pass the solve fails, naming the Life and 2027, and makes
+    // no 101st pass.
+    let check = Check()
+    let step, calls = scripted (fun k -> 2.0 * float k, 0.0, 0.0)
+    match AP.solve lifeName 2027 step (scriptedStart ()) with
+    | Ok p -> Assert.Fail $"A plan that never settles converged after {p.iterations} passes"
+    | Error e ->
+        let message = (e :> App.Utility.IAppError.IAppError).ToMessage()
+        check.True("the error is the plan's non-convergence", (e = PlanDidNotConverge(lifeName, 2027, 100)))
+        check.True("the message names the Life and the year", message.Contains lifeName && message.Contains "2027")
+        check.Int(100, calls ())
 
 [<Fact>]
 let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the Run`` () =
-    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+    // The withdrawal rises by $2 a pass to the 99th and pass 100 repeats pass 99's values: converged on the 100th pass.
+    let check = Check()
+    let step, calls = scripted (fun k -> 2.0 * float (min k 99), 0.0, 0.0)
+    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(100, p.iterations)
+    check.Int(100, calls ())
+    check.Near(198.0, w p)
 
 // =============================================================================
 // REQ-MC-9.5, 9.6 — from 65
@@ -843,8 +908,7 @@ let ``REQ-MC-9.5 taxable Social Security counts toward the bracket fill, so a la
     // January 2029, both 65 or older and on Medicare (no marketplace, so no ACA cap). The primary Person has no
     // benefit; the spouse, born 15 January 1963 and claiming at 62, is paid her own benefit all 2029 (B a year from
     // the Life's schedule), on her configured record and on that record doubled. Far above the adjusted base, 85% of
-    // each benefit is taxable, so W + 0.85B is the same fill X both times: W1 − W2 = 0.85 (B2 − B1). (A spouse 65 in
-    // 2027 cannot carry a benefit: the rules data's COLA starts in 2025.)
+    // each benefit is taxable, so W + 0.85B is the same fill X both times: W1 − W2 = 0.85 (B2 − B1).
     let check = Check()
     let setupOf factor =
         persons over65 spouseEligible2025 |> floorThousand |> RMT.configure (noPrimaryBenefit >> spouseClaimsAt62 >> spouseEarningsTimes factor)
@@ -1153,3 +1217,44 @@ let ``REQ-MC-7.10 the estimate paid in instalments in the Retirement Date's year
     let p = planOf c
     check.Within(1.0, 4647.0, float p.taxEstimate)
     check.Within(0.2, 774.5, float (AP.valuesFor p (m 2027 7) c.t).taxInstalment)
+
+// =============================================================================
+// The rules data's reach (s9-step9-concerns.md C-1)
+// =============================================================================
+
+// The rules data's cost-of-living adjustments run from December 2000 (MonteCarloRules.md §8.4), so a Person first
+// eligible (62) in 1999 or earlier cannot be paid the benefit the law computes. The Run's context is prepared once,
+// before any Life.
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-7.2 a Person whose Social Security eligibility year comes before the rules data's first cost-of-living adjustment fails the Run before any Life is simulated, naming the Person, the series and the year`` () =
+    // The spouse born 10 March 1937: 62 in 1999, before the first adjustment, 2000.
+    let check = Check()
+    let h = F.householdOf (F.setup under59 |> F.withSpouse (LocalDate(1937, 3, 10)))
+    match Business.FinancialServices.MonteCarlo.InitialState.prepare h rules.Value settings.Value with
+    | Ok _ -> Assert.Fail "A spouse first eligible in 1999 was accepted"
+    | Error e ->
+        let message = (e :> App.Utility.IAppError.IAppError).ToMessage()
+        check.True("the error names the spouse, the COLA series and 1999", (e = SocialSecurityYearBeforeRulesData("spouse", "socialSecurity.cola", 1999, 2000)))
+        check.True("the message names the series and the year", message.Contains "socialSecurity.cola" && message.Contains "1999")
+
+[<Fact>]
+let ``REQ-MC-7.2 a Person first eligible in the rules data's first cost-of-living year is accepted and paid a benefit with every adjustment from that year`` () =
+    // The spouse born 10 March 1938: 62 in 2000, the first year the data holds. The household is accepted, and her
+    // primary insurance amount in January 2027 carries every enacted adjustment from December 2000 to December 2026:
+    // the product of (1 + COLA) over 2000–2026, each step rounded down to $0.10 (§8.1), worked from PIA 1,000.
+    let check = Check()
+    let h = F.householdOf (F.setup under59 |> F.withSpouse (LocalDate(1938, 3, 10)))
+    let ctx = Business.FinancialServices.MonteCarlo.InitialState.prepare h rules.Value settings.Value |> orFail
+    let colas =
+        [ 0.035; 0.026; 0.014; 0.021; 0.027; 0.041; 0.033; 0.023; 0.058; 0.0; 0.0; 0.036; 0.017; 0.015; 0.017; 0.0
+          0.003; 0.020; 0.028; 0.016; 0.013; 0.059; 0.087; 0.032; 0.025; 0.028; 0.036 ]
+    let byHand = colas |> List.fold (fun pia cola -> Math.Floor(Math.Round(pia * (1.0 + cola) * 10.0, 6)) / 10.0) 1000.0
+    let valueOf (year: int) (row: string) =
+        RulesData.row row ctx.rules
+        |> Result.bind (fun r ->
+            match RulesData.RulesRow.setValue year r with
+            | Some v -> Ok v
+            | None -> Error(RulesRowYearBeforeFirstValue(row, year, 0)))
+    let pia = SocialSecurity.piaInMonth ctx.rules valueOf 2000 (usd 1000.0) (m 2027 1) |> orFail
+    check.Near(byHand, float pia)

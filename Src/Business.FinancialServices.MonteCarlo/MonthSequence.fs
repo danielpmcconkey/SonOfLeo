@@ -39,7 +39,7 @@ type MonthOutcome =
       december: DecemberSteps option
       settlement: Settlement option }
 
-/// Steps 2 to 5 (REQ-MC-7.1): the annual employer contribution still owed, income, the required outflows and their
+/// Steps 2 to 5 of the month: the annual employer contribution still owed, income, the required outflows and their
 /// funding, with the plan's values for the month.
 let throughFunding (r: Retirement) (month: Month.Month) (plan: MonthPlan) (t: TaxState) (s: LifeState) =
     fundStep r month (plan.beforeFunding t) t s
@@ -69,7 +69,7 @@ let decemberBeforeSettlement
     }
 
 /// A month after its growth: steps 2 to 5, and in December the RMD top-up, the refill if at the Peak and the year's
-/// settlement, in REQ-MC-7.1's order. With settle false December stops before the settlement (the plan's
+/// settlement, in the month's order. With settle false December stops before the settlement (the plan's
 /// projection, which reads the year's tax instead).
 let afterGrowth
     (settle: bool)
@@ -107,7 +107,7 @@ let afterGrowth
                     next
     }
 
-/// One whole month after the Retirement Date in which no plan is made: growth, then the rest in REQ-MC-7.1's order,
+/// One whole month after the Retirement Date in which no plan is made: growth, then the rest in the month's order,
 /// December settled. A month whose plan is made after growth (each January, and the Retirement Date's month) is
 /// lived as growStep, the plan, then afterGrowth.
 let month (r: Retirement) (month: Month.Month) (plan: MonthPlan) (t: TaxState) (s: LifeState) : Result<MonthOutcome * TaxState, MonteCarloError> =

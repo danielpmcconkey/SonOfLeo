@@ -296,3 +296,30 @@ from the as-of date to the month` (WorkingLife.fs), its three expectations chang
 | PlanFunding.fs:285 | `REQ-MC-9.7 before 59½ in a marketplace year, the rule-of-55 employer plan is drawn only up to the ACA room, the rest of the month's need from Roth contribution basis` | assertion 1 | Assert.InRange() Failure: Value not in range / Range:  (5565.5 - 5566.5) / Actual: 0 |
 | PlanFunding.fs:266 | `REQ-MC-9.7 between 59½ and 65 in a marketplace year, when the brokerage and Roth are empty and the ACA room is used, tax-deferred accounts fund the month beyond the cap and the year's settled credit is zero` | assertion 1 | the year's distributions pass the cutoff |
 | PlanFunding.fs:267 | `REQ-MC-9.7 between 59½ and 65 in a marketplace year, when the brokerage and Roth are empty and the ACA room is used, tax-deferred accounts fund the month beyond the cap and the year's settled credit is zero` | assertion 2 | Assert.Equal() Failure: Values are not within 6 decimal places / Expected: 1 (rounded from 1) / Actual:   0 (rounded from 0) |
+
+## Fixer (2026-12-19)
+
+Tests added or changed by the slice 9 fixer, and the formerly failing tests now passing. Each was run with
+`MC_PERTURB=n` for n = 1 … 6 (or 5) against one build: every round up to the test's assertion count failed, the next
+passed. The configuration tests, which assert without `Check`, were perturbed by hand (the default 0.12 made 0.13 in
+`HouseholdConfig.defaultBracketFillTopRate`, the expected 0.22 made 0.23), run, seen to fail and restored.
+
+| Test (file) | Assertions | Rounds failed | Note |
+|---|---|---|---|
+| `REQ-MC-9.2 the iteration stops at the first pass in which none of ...` (AnnualPlan.fs) | 5 | 1–5 | new: scripted step through `AnnualPlan.solve` |
+| `REQ-MC-9.2 a plan not converged after 100 iterations fails the Run ...` (AnnualPlan.fs) | 3 | 1–3 | new |
+| `REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the Run` (AnnualPlan.fs) | 3 | 1–3 | new |
+| `REQ-MC-9.2 REQ-MC-9.7 in a year whose outflows put its ACA income just under the credit cutoff ... the plan converges on the smaller credit` (AnnualPlan.fs) | 3 | 1–3 | new (CR-8); also failed against the Src before the fix: expected credit 14,539.35 (the larger-credit fixed point), not 0 |
+| `REQ-MC-9.2 the plan's expected required outflows are ...` (AnnualPlan.fs) | 2 | 1–2 | assertion 1 (`expectedRequiredOutflows` 17,000) new (CR-10); assertion 2 the kept indirect check |
+| `REQ-MC-3.1 REQ-MC-7.2 a Person whose Social Security eligibility year comes before the rules data's first cost-of-living adjustment fails the Run ...` (AnnualPlan.fs) | 2 | 1–2 | new (C-1) |
+| `REQ-MC-7.2 a Person first eligible in the rules data's first cost-of-living year is accepted ...` (AnnualPlan.fs) | 1 | 1 | new (C-1); the PIA by hand over the 27 enacted COLAs |
+| `REQ-MC-10.1 Social Security beginning within the twelve months reduces the year's need ...` (Buckets.fs) | 3 | 1–3 | expected changed to 24,000 − 10b (benefit held at the level month, CR-5); 14,840 |
+| `REQ-MC-9.7 before 59½ in a marketplace year, the rule-of-55 employer plan is drawn only up to the ACA room ...` (PlanFunding.fs) | 2 | 1–2 | formerly failing; second assertion now reached |
+| `REQ-MC-10.3 REQ-MC-9.7 a refill's brokerage sale in a marketplace year is limited ...` (Buckets.fs) | 3 | 1–3 | formerly failing |
+| `REQ-MC-10.3 a target left unfilled for want of ACA room is filled at a later December refill ...` (Buckets.fs) | 2 | 1–2 | formerly failing |
+| `REQ-MC-10.1 the year's need takes healthcare at the arrangement or refill month's premiums ...` (Buckets.fs) | 1 | 1 | formerly failing |
+| `REQ-MC-10.1 the year's need takes Social Security and rent at the arrangement month's levels ...` (Buckets.fs) | 2 | 1–2 | formerly failing |
+| `REQ-MC-9.5 with no bracket configured, the bracket fill reaches the top of that year's 12% bracket` (AnnualPlan.fs) | 1 | 1 | formerly failing |
+| `REQ-MC-3.22 REQ-MC-9.5 with no bracket for the bracket fill given, the bracket fill reaches the 12% bracket` (HouseholdConfiguration.fs) | 1 | by hand | new (CR-6) |
+| `REQ-MC-3.22 REQ-MC-9.5 a given bracket for the bracket fill is the value used, replacing the 12% default` (HouseholdConfiguration.fs) | 1 | by hand | new (CR-6) |
+| `REQ-MC-3.1 for each required item ...`, `REQ-MC-3.22` / `REQ-MC-3.1 REQ-MC-3.22 for each item without a default ...` (HouseholdConfiguration.fs) | — | — | `policy.bracketFillTopRate` moved from the undefaulted list to the optional items; with the reader defaulting it and the lists unchanged, both failed ("Expected failure; got success"); the two names lose "the bracket the bracket fill reaches" (CR-6 makes it defaulted) |

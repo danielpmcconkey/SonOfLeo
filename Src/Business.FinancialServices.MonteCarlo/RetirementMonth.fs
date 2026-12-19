@@ -228,10 +228,10 @@ type FloorCharge =
       rentalExpenses: float<usd>
       rentalLoanInterest: float<usd> }
 
-let floorCharge (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : FloorCharge =
+/// The Floor charged in the month with its price-indexed lines at the price level given.
+let floorChargeAt (ctx: Context) (retirementDate: Month.Month) (month: Month.Month) (inflation: float<usd/usdToday>) : FloorCharge =
     let t = ctx.runTables
     let f = floorFor t retirementDate month
-    let inflation = WorkingLife.inflationThrough tables month
     let rentalLoan, rentalInterest =
         if month < retirementDate then
             0.0<usd>, 0.0<usd>
@@ -241,6 +241,9 @@ let floorCharge (ctx: Context) (tables: FutureTables) (retirementDate: Month.Mon
     { total = (f.priceIndexedToday + f.priceIndexedRentalToday) * inflation + f.fixedNominal + f.fixedNominalRental
       rentalExpenses = f.priceIndexedRentalToday * inflation + f.fixedNominalRental - rentalLoan
       rentalLoanInterest = rentalInterest }
+
+let floorCharge (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : FloorCharge =
+    floorChargeAt ctx retirementDate month (WorkingLife.inflationThrough tables month)
 
 /// Every Lump Sum of the month from the Retirement Date, whatever its configured funding, inflated from the as-of date.
 let lumpSumsFor (ctx: Context) (tables: FutureTables) (retirementDate: Month.Month) (month: Month.Month) : float<usd> =
@@ -278,17 +281,18 @@ type PersonHealthcare =
       medicare: Medicare.MonthlyPremiums option
       outOfPocket: float<usd> }
 
-let personHealthcare
+/// One Person's healthcare as it stands in `month` (coverage, age rating and Medicare's rules year), with healthcare
+/// amounts grown by `growth`.
+let personHealthcareAt
     (ctx: Context)
-    (tables: FutureTables)
     (valueOf: RulesProjection.RulesValue)
     (retirementDate: Month.Month)
     (t: TaxState)
     (birthdate: NodaTime.LocalDate)
     (month: Month.Month)
+    (growth: float<usd/usdToday>)
     : Result<PersonHealthcare, MonteCarloError> =
     let h = (configuration ctx.household).healthcare
-    let growth = medicalGrowthAt ctx tables month
     let age = Ages.ageInMonths birthdate month / 12
     result {
         if month < retirementDate then
@@ -319,6 +323,17 @@ let personHealthcare
               medicare = medicare
               outOfPocket = OutOfPocket.forMonth h.outOfPocketPerPersonYearToday growth }
     }
+
+let personHealthcare
+    (ctx: Context)
+    (tables: FutureTables)
+    (valueOf: RulesProjection.RulesValue)
+    (retirementDate: Month.Month)
+    (t: TaxState)
+    (birthdate: NodaTime.LocalDate)
+    (month: Month.Month)
+    : Result<PersonHealthcare, MonteCarloError> =
+    personHealthcareAt ctx valueOf retirementDate t birthdate month (medicalGrowthAt ctx tables month)
 
 /// Step 4: the month's required outflows. The marketplace premium is net of the plan's credit share (never more than
 /// the premium); the carried amount from last December is a January outflow, a negative one refunded to household

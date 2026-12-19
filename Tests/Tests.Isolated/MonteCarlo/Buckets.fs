@@ -157,15 +157,17 @@ let ``REQ-MC-10.1 the year's need takes healthcare at the arrangement or refill 
 
 [<Fact>]
 let ``REQ-MC-10.1 Social Security beginning within the twelve months reduces the year's need by the benefit for only the months it is paid`` () =
-    // The spouse born 10 February 1965 claims at 62: first paid March 2027 (§8.5). Floor 24,000 less the benefits the
-    // Life's schedule pays January to December 2027 (none in January or February).
+    // The spouse born 10 February 1965 claims at 62: first paid March 2027 (§8.5). Floor 24,000 less the benefit for
+    // the ten months March to December, none for January or February. The benefit is taken at January's level, before
+    // December 2027's cost-of-living increase (ruling CR-5), so each of the ten months at March's amount b (her first
+    // COLA is December of her eligibility year, 2027): 24,000 − 10b.
     let check = Check()
     let setup = persons under59 (LocalDate(1965, 2, 10)) |> floorOf 2000.0 |> RMT.configure spouseClaimsAt62
     let c = caseAt setup (m 2027 1) ignore
     check.Near(0.0, benefitsPaid setup (m 2027 1) [ m 2027 1; m 2027 2 ])
-    let paid = benefitsPaid setup (m 2027 1) (monthsOf 2027)
-    check.True("the benefit is paid from March", paid > 0.0)
-    check.Near(24000.0 - paid, year c)
+    let b = benefitsPaid setup (m 2027 1) [ m 2027 3 ]
+    check.True("the benefit is paid from March", b > 0.0)
+    check.Near(24000.0 - 10.0 * b, year c)
 
 [<Fact>]
 let ``REQ-MC-10.1 rent ending within the twelve months reduces the year's need only for the months it is received`` () =

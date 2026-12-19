@@ -75,6 +75,8 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
         let! limitRows = Deferrals.prepare rules
         let! wageBaseRow = rules |> RulesData.indexOf EarningsRecord.wageBaseRow
         let! ruleOf55Age = rules |> RulesProjection.lastSetValue TaxForYear.TaxRowIds.ruleOf55Age
+        do! SocialSecurity.dataCoverage rules "primary" (primary household).birthdate
+        do! SocialSecurity.dataCoverage rules "spouse" (spouse household).birthdate
         let planAccount = entryOf tables plan.account |> Option.defaultValue -1
         return
             { household = household
