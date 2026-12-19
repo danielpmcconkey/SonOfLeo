@@ -118,7 +118,8 @@ Used exactly as defined here throughout this spec.
   from the month onward is deterministic, the same for every Future: flows indexed to prices
   grow at the Assumption Set's expected inflation; healthcare grows at expected inflation plus
   the medical trend and is taken at full premium, with no premium tax credit and no
-  income-related surcharge; Social Security is the payable benefit (REQ-MC-7.3) as a flow indexed
+  income-related surcharge; Social Security is the payable benefit (REQ-MC-7.3; the scheduled benefit in the
+  scheduled-benefits sensitivity, REQ-MC-12.12, 2026-12-19) as a flow indexed
   to prices; fixed nominal flows stay fixed. Every flow is discounted at the nominal rate
   (1 + real discount rate) × (1 + expected inflation) − 1. When the present value is zero or
   less, the Life is fully funded and passes any minimum. (2026-12-17) The ratio is measured at
@@ -526,7 +527,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   its own factor, the basis never above the balance. The HSA is not rescaled. Where the Projection
   Life's available funds at *m* are zero, the available amount enters the brokerage at its
   configured target mix, with cost basis equal to the amount; where its locked funds are zero,
-  the locked amount enters the primary Person's employer plan at its configured target mix. The
+  the locked amount enters the primary Person's employer plan at its configured target mix if that
+  plan is locked at *m*, otherwise the first locked account (2026-12-19). The
   Life then steps from *m* to the Horizon, or until it is bankrupt.
   - *Why:* the tested money is what the curve asks about. Everything else about the household on
     the date — cost basis, grants, the year's salary — comes from the same Future the money
