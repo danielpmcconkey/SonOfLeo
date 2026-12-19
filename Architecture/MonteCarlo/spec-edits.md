@@ -162,3 +162,14 @@ bankruptcy, stress or passing. The Waived and Unenforceable tables are untouched
 | F-12 | REQ-MC-13.7 (sub-bullet) | A one-correlation Requirement is that value's least passing amount, its shares its grid point's (early-decided points count the Lives they ran); the measured figures replace them once measured; hours left are the remaining units' Lives at the stored seconds per Life. | Before both correlation values are done there is no Requirement as 12.4 defines it; the provisional figure needed a definition. | Build |
 | F-13 | REQ-MC-13.8 | New: coarse-to-fine order. | Dan: see the curve's shape within the first day. | Dan's ruling, brief Change 2 |
 | F-14 | REQ-MC-13.8 (sub-bullet) | Counting from the first configured candidate; the other sets in configured order; the sensitivities in REQ-MC-12.12's order, each first then second correlation value; a measurement runs once both values' units are stored; a present-position unit after its set's units under that value. | "Every 12th" needed a start, and the order of the units F-10 adds needed a place. | Build |
+
+### Rulings on the test agent's spec findings (step 9 before Src; `names/f2-names.md` F2-1 to F2-6)
+
+| # | Finding | Ruling and spec change |
+|---|---|---|
+| F2-1 | Do the refill's gains enter the tax estimate, and so the planned withdrawal? | Yes: they are income of the year for the tax estimate and the credit; only the ACA room for the planned withdrawal is figured without them (as the projection does). Spec text added. The committed name "the planned withdrawal is the same with or without the refill" is aimed wrong; renamed at step 9 to the room claim. |
+| F2-2 | Split of the need between two bands: by each band's own outflows, or by months? | By months: each band's share is the need times its months over the plan's months. Spec text added. |
+| F2-3 | Header complete at the last unit, yet results spanning candidates come after it. | The results spanning candidates are the Run's last unit; the header records the Run complete when it is stored. Spec text changed. |
+| F2-4 | Coarse to fine outside the deciding set's first correlation value. | It applies under every set, sensitivity and correlation value. Spec text added. |
+| F2-5 | A search range with no configured month. | Fails the Run before any Life. Spec text added. |
+| F2-6 | Resume of an unknown id or of a complete Run. | Refused, as is a failed Run. Spec text added. |

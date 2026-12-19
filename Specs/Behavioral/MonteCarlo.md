@@ -756,16 +756,18 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
       expected cash return (interest). Tax-advantaged accounts' income is not income of the
       year. The spouse's income, in its sensitivity, is wages as known.
     - The need is the outflows less the year's income paid to household cash, household cash at
-      the plan's start, and, in January, any refund carried from December. Its share in the
-      months whose band draws tax-deferred accounts first is met first by the planned
+      the plan's start, and, in January, any refund carried from December. Each band's share of it
+      is the need times that band's months over the plan's months. The share in the months whose
+      band draws tax-deferred accounts first is met first by the planned
       withdrawal; the rest, and the whole share of months before 59½, is sold from the
       brokerage. What the brokerage's balance at the plan's start cannot meet is counted as a
       tax-deferred distribution (ordinary income), the least favourable source.
     - The refill is made, on a copy of the state at the plan's start with December's targets,
       only when the expected path's stock index is at its Equity Peak in December. Its sale is
       limited to the room the ACA cap leaves after the year's other estimated income, and its
-      gains are those that sale realises; the planned withdrawal is solved on the year without
-      them, as under the projection.
+      gains are those that sale realises. They are income of the year for the tax estimate and
+      the credit; the room under the ACA cap for the planned withdrawal is figured on the year
+      without them, as under the projection.
     - Required minimum distributions not met by the planned withdrawal are distributed in
       December; a Roth conversion is taken at the plan's start, as under the projection.
     - The income still planned for the year's remaining months, seen from each month (the room
@@ -991,7 +993,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   the primary Person's 55th birthday, Dan, 2026-12-13.) Every rule that speaks of the candidates
   speaks of these; where a rule needs the first candidate at or after another, or adjacent
   candidates (REQ-MC-12.8), it takes the configured ones in date order. The candidate months are
-  at least one month number from 1 to 12, none twice. (2026-12-19)
+  at least one month number from 1 to 12, none twice; a search range holding no configured month
+  fails the Run before any Life. (2026-12-19)
   - *Why configurable:* a full Run each quarter and a shorter one each week, the weekly Run's
     months chosen from the full Run's results. (Dan, 2026-12-19: "maybe we only model Feb 1, May
     1, and Aug 1. … If I get to Aug 1 in any given year, it'd be stupid to not wait for the
@@ -1150,11 +1153,13 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
     replays at the Requirement, and the present-position test (REQ-MC-12.10) under one correlation
     value are units of their own. A set's Projected Split and stored Projection Lives are stored
     with its first unit. Results that span candidates (the household's path, the position check,
-    the percentile Lives, the chart's Lives, the counts of unsettled plans) are computed after the
-    last unit, from stored values and values regenerated from the Run's inputs. A resume keeps the
+    the percentile Lives, the chart's Lives, the counts of unsettled plans) are the Run's last
+    unit, computed after every other from stored values and values regenerated from the Run's
+    inputs; the header records the Run complete when it is stored. A resume keeps the
     Run's id, reads its inputs from the stored Run as a re-run does (REQ-MC-13.4), reads nothing
     from SonOfLeo, and refuses when the stored inputs no longer match the fingerprint the header
-    recorded for them. (2026-12-19)
+    recorded for them. A resume of an id with no stored Run, or of a Run already complete or
+    failed, is refused. (2026-12-19)
 - **REQ-MC-13.7** The stored units of an incomplete Run can be read while it runs, for a
   provisional view of the trend. A `progress <run-id>` command prints, from what is stored: the
   units done and remaining with the projected hours left; for each finished candidate, under each
@@ -1181,7 +1186,8 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
     the 1st): each pass takes, in date order, those not yet taken. The other sets run in their
     configured order; the sensitivities in REQ-MC-12.12's order (scheduled Social Security, the
     spouse's income, each alternate rules set as configured, parameter uncertainty); each set or
-    sensitivity runs under the first correlation value, then the second. A candidate's
+    sensitivity runs under the first correlation value, then the second, its candidates coarse to
+    fine as above. A candidate's
     measurement runs as soon as both its correlation values' units are stored; a present-position
     unit runs after its set's candidate units under that correlation value. (2026-12-19)
 
