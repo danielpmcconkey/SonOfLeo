@@ -19,7 +19,7 @@ let ``REQ-MC-9.2 January's plan projects from the balances after January's growt
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 the plan's expected required outflows include a Lump Sum due later in the year`` () =
+let ``REQ-MC-9.2 the plan's expected required outflows are the projected months' outflows plus each Lump Sum due in them at its scheduled amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -47,7 +47,7 @@ let ``REQ-MC-9.2 under parameter uncertainty the plan projects at the set's expe
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 two Futures with the same balances at the plan's start make the same plan`` () =
+let ``REQ-MC-9.2 two Futures with the same balances at the plan's start but different past and drawn returns make the same plan`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -59,11 +59,11 @@ let ``REQ-MC-9.2 a projected month whose outflow no source can fund leaves it un
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 the plan's required minimum distributions are in its projected income and its tax estimate`` () =
+let ``REQ-MC-9.2 the plan's projected income and tax estimate include each RMD due in the year's remaining months at its required amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 a Roth conversion the policy schedules for the year is in the plan's projected income and its tax estimate`` () =
+let ``REQ-MC-9.2 the plan's projected income and tax estimate include the year's scheduled Roth conversion at its full amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -71,7 +71,7 @@ let ``REQ-MC-9.2 with the primary Person under 59½ and the spouse over 65, the 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 in the year the primary Person reaches 59½, the planned withdrawal is taken in equal monthly parts over the months from 59½ and none in the months before`` () =
+let ``REQ-MC-9.2 REQ-MC-6.5 in the year the primary Person reaches 59½, the planned withdrawal is taken in equal monthly parts over the months from 59½ and none in the months before`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -99,7 +99,7 @@ let ``REQ-MC-9.2 between 59½ and 65 the solved planned withdrawal funds the pro
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 a year whose income meets its outflows and owes no tax plans no withdrawal, no tax and no credit`` () =
+let ``REQ-MC-9.2 the first iteration starts from a zero planned withdrawal, a zero tax estimate and a zero expected credit`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -131,7 +131,7 @@ let ``REQ-MC-9.5 taxable Social Security counts toward the bracket fill, so a la
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.5 qualified dividends and long-term gains do not count toward the bracket fill`` () =
+let ``REQ-MC-9.5 qualified dividends and long-term gains do not count toward the bracket fill: adding them leaves the planned withdrawal unchanged`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -140,10 +140,6 @@ let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred 
 
 [<Fact>]
 let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred withdrawal exceeds the bracket top and no RMD is due, the plan takes no tax-deferred withdrawal`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.6 between 59½ and 65 in a marketplace year, when ACA income without any tax-deferred withdrawal exceeds the cap, the plan takes no tax-deferred withdrawal`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -159,15 +155,15 @@ let ``REQ-MC-9.7 ACA income planned exactly at the credit cutoff less the margin
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.7 non-taxable Social Security counts in the ACA income the cap limits`` () =
+let ``REQ-MC-9.7 non-taxable Social Security counts in the ACA income the cap limits, so a larger non-taxable benefit plans a smaller withdrawal by the same amount`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.7 the cap applies in a year in which only the spouse is on the marketplace`` () =
+let ``REQ-MC-9.7 in a year only the spouse is on the marketplace, the planned withdrawal stops where ACA income reaches the credit cutoff less the configured margin`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.7 in a year neither Person is on the marketplace, the planned withdrawal is not limited by the credit cutoff`` () =
+let ``REQ-MC-9.7 in a year neither Person is on the marketplace, the planned withdrawal passes the credit cutoff less the configured margin to fund the band's need in full`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -175,11 +171,11 @@ let ``REQ-MC-9.7 from 65 in a year the younger spouse is still on the marketplac
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.7 in the Retirement Date's year, wages below the cutoff count toward the ACA income the cap limits`` () =
+let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year, wages below the cutoff count toward the ACA income the cap limits`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.7 in the Retirement Date's year whose wages alone exceed the credit cutoff there is no cap, and the planned withdrawal is the band's need in full`` () =
+let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year whose wages alone exceed the credit cutoff there is no cap, and the planned withdrawal is the band's need in full`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -192,4 +188,16 @@ let ``REQ-MC-8.6 between 59½ and 65, below the ACA cap, tax-deferred accounts f
 
 [<Fact>]
 let ``REQ-MC-8.6 a higher configured benchmark premium changes the planned withdrawal only by the larger outflow it must fund, not the cap it is held to`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 in a historical replay the plan projects inflation, cash return and income yields at the Assumption Set's expected values, not the replayed ones`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.7 REQ-MC-10.3 between 59½ and 65 in a marketplace year, the arrangement's realised gains reduce the planned tax-deferred withdrawal by the same amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-8.6 the year's premium tax credit and Medicare surcharge are computed from the income the policy actually produced, the bracket fill and any cap overrun included`` () =
     Assert.Fail "placeholder: not yet written"

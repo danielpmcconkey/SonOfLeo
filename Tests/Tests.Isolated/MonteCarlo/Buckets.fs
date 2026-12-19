@@ -31,7 +31,7 @@ let ``REQ-MC-10.1 the year's need takes healthcare at full premium with no premi
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.1 the year's need takes healthcare at the month's premium and cost levels with no medical trend over the twelve months`` () =
+let ``REQ-MC-10.1 the year's need takes healthcare at the arrangement or refill month's premiums, costs and coverage for all twelve months, with no medical trend and no change of coverage within them`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -51,7 +51,7 @@ let ``REQ-MC-10.1 at a December refill the targets are recomputed from the Net N
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.1 the targets are household totals, met by cash and bonds summed across accounts`` () =
+let ``REQ-MC-10.1 the targets are household totals: cash and bonds summed across accounts equal the targets whatever their split`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -67,11 +67,11 @@ let ``REQ-MC-10.2 with no employer plan available under the rule of 55, the cash
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.2 the brokerage holds cash and bonds only for what the tax-deferred accounts cannot hold`` () =
+let ``REQ-MC-10.2 the brokerage's cash and bonds equal the part of the buckets the tax-deferred accounts cannot hold`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-10.2 every Roth account holds only stocks after the arrangement`` () =
+let ``REQ-MC-10.2 the arrangement leaves every Roth account's balance unchanged and held entirely in stocks`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -128,4 +128,12 @@ let ``REQ-MC-10.3 a target left unfilled for want of ACA room is filled at a lat
 
 [<Fact>]
 let ``REQ-MC-10.3 a refill's realised gains are taxed in that December's settlement`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-10.1 the year's need takes Social Security and rent at the arrangement month's levels with no cost-of-living increase over the twelve months`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-10.3 an arrangement's brokerage sale in a year no Person is on the marketplace fills the targets in full, limited by no credit cutoff`` () =
     Assert.Fail "placeholder: not yet written"

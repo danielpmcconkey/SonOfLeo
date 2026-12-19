@@ -19,11 +19,11 @@ let ``REQ-MC-9.2 after household cash, the month's planned tax-deferred part fun
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 between 59½ and 65, what a month lacks after its planned part comes from tax-deferred accounts up to the ACA room, then the brokerage, then Roth`` () =
+let ``REQ-MC-9.2 between 59½ and 65, what a month lacks after household cash and its planned part comes from tax-deferred accounts up to the ACA room, then the brokerage, then Roth`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 before 59½, what a month lacks after household cash comes from the brokerage before any tax-deferred account`` () =
+let ``REQ-MC-9.2 before 59½, what a month lacks after household cash and its planned part comes from the brokerage before any tax-deferred account`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -39,7 +39,7 @@ let ``REQ-MC-9.2 an unplanned tax-deferred withdrawal adds no tax to its month's
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.2 in a year whose wages alone exceed the credit cutoff, an unplanned tax-deferred withdrawal between 59½ and 65 is limited by no cap`` () =
+let ``REQ-MC-9.2 REQ-MC-7.10 in a year whose wages alone exceed the credit cutoff, an unplanned tax-deferred withdrawal between 59½ and 65 is limited by no cap`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -47,7 +47,7 @@ let ``REQ-MC-9.5 from 65, a month's planned part beyond its outflows is reinvest
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-9.5 from 65, once the bracket room is used, the brokerage funds what the month still lacks, then Roth`` () =
+let ``REQ-MC-9.5 from 65, what a month lacks after household cash and its planned part comes from tax-deferred accounts up to the bracket room, then the brokerage, then Roth`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -56,4 +56,8 @@ let ``REQ-MC-9.7 between 59½ and 65 in a marketplace year, when the brokerage a
 
 [<Fact>]
 let ``REQ-MC-9.7 before 59½ in a marketplace year, the rule-of-55 employer plan is drawn only up to the ACA room, the rest of the month's need from Roth contribution basis`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 before 65 the HSA pays none of the month's qualified medical costs, household cash funding them`` () =
     Assert.Fail "placeholder: not yet written"
