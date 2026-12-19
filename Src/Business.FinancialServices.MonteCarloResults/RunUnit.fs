@@ -19,13 +19,15 @@ type UnitTally =
       plans: int64
       unsettledPlans: int64 }
 
-/// One stored unit of a Run (REQ-MC-13.6): its name, its place in the order the units were stored, the Lives it
-/// simulated and the seconds it took, a present-position unit's replay verdict, and its counts of unsettled plans.
+/// One stored unit of a Run: its name, its place in the order the units were stored, the Retirement Lives it simulated,
+/// the Projection Lives stored with it, the seconds it took, a present-position unit's replay verdict, and its counts
+/// of unsettled plans.
 type RunUnit =
     { runId: Guid
       unitName: string
       ordinal: int
       lives: int64
+      projectionLives: int64
       seconds: float
       replaysPassed: bool option
       tallies: UnitTally list }
@@ -35,6 +37,7 @@ type private RunUnitJson =
       unit_name: string
       ordinal: int
       lives: int64
+      projection_lives: int64
       seconds: float
       replays_passed: bool option
       tallies: string }
@@ -46,21 +49,29 @@ let private toJsonRow (unit: RunUnit) : Result<RunUnitJson, IAppError> =
           unit_name = unit.unitName
           ordinal = unit.ordinal
           lives = unit.lives
+          projection_lives = unit.projectionLives
           seconds = unit.seconds
           replays_passed = unit.replaysPassed
           tallies = tallies })
 
-let persist (context: ResultsContext) (unit: RunUnit) : Result<unit, IAppError> =
+let persistBatch (context: ResultsContext) (units: RunUnit list) : Result<unit, IAppError> =
     let queryStatement =
         """
-        insert into montecarlo.run_unit(run_id, unit_name, ordinal, lives, seconds, replays_passed, tallies)
-        select r.run_id, r.unit_name, r.ordinal, r.lives, r.seconds, r.replays_passed, r.tallies::jsonb
+        insert into montecarlo.run_unit(run_id, unit_name, ordinal, lives, projection_lives, seconds, replays_passed,
+            tallies)
+        select r.run_id, r.unit_name, r.ordinal, r.lives, r.projection_lives, r.seconds, r.replays_passed,
+            r.tallies::jsonb
         from jsonb_to_recordset(@rows) as r(run_id uuid, unit_name text, ordinal int, lives bigint,
-            seconds double precision, replays_passed boolean, tallies text);"""
-    unit |> toJsonRow |> Result.bind (fun row -> insertRows context queryStatement [ row ])
+            projection_lives bigint, seconds double precision, replays_passed boolean, tallies text);"""
+    units
+    |> List.map toJsonRow
+    |> convertListOfResultsToResultsList
+    |> Result.bind (insertRows context queryStatement)
+
+let persist (context: ResultsContext) (unit: RunUnit) : Result<unit, IAppError> = persistBatch context [ unit ]
 
 let private reconstitute raw : Result<RunUnit, IAppError> =
-    let runId, unitName, ordinal, lives, seconds, replaysPassed, talliesJson = raw
+    let runId, unitName, ordinal, lives, projectionLives, seconds, replaysPassed, talliesJson = raw
     result {
         let! tallies =
             Json.fromJson<UnitTally list> talliesJson
@@ -76,6 +87,7 @@ let private reconstitute raw : Result<RunUnit, IAppError> =
               unitName = unitName
               ordinal = ordinal
               lives = lives
+              projectionLives = projectionLives
               seconds = seconds
               replaysPassed = passed
               tallies = tallies }
@@ -86,6 +98,7 @@ let private mapRawForDbRead (row: RowReader) =
     (row |> RowReader.getString "unit_name"),
     (row |> RowReader.getInt "ordinal"),
     (row |> RowReader.getInt64 "lives"),
+    (row |> RowReader.getInt64 "projection_lives"),
     (row |> RowReader.getDouble "seconds"),
     (row |> RowReader.getStringOption "replays_passed"),
     (row |> RowReader.getString "tallies")
@@ -95,7 +108,7 @@ let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<RunUnit list, 
     let parameters = [ { name = "@run_id"; value = UniqueId runId } ]
     readRows
         context
-        "mcru.run_id, mcru.unit_name, mcru.ordinal, mcru.lives, mcru.seconds, mcru.replays_passed::text as replays_passed, mcru.tallies::text as tallies"
+        "mcru.run_id, mcru.unit_name, mcru.ordinal, mcru.lives, mcru.projection_lives, mcru.seconds, mcru.replays_passed::text as replays_passed, mcru.tallies::text as tallies"
         "montecarlo.run_unit mcru"
         None
         "mcru.run_id = @run_id"

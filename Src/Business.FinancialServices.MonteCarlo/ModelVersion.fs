@@ -2,7 +2,8 @@ module Business.FinancialServices.MonteCarlo.ModelVersion
 
 type ModelVersion = { major: int; minor: int }
 
-let current = { major = 1; minor = 0 }
+// 2.0: the annual plan's method became configurable, with the estimate the default (follow-up build, 2026-12-19).
+let current = { major = 2; minor = 0 }
 
 type PolicyId = { name: string; version: int }
 

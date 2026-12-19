@@ -51,6 +51,7 @@ module StoredRunUnit = Business.FinancialServices.MonteCarloResults.RunUnit
 type private MonteCarloAuditableAction =
     | MonteCarloRunStart
     | MonteCarloRunCompletion
+    | MonteCarloUnitStore
     | MonteCarloRunRead
 
     interface IAuditableAction with
@@ -74,7 +75,7 @@ type RerunOptions =
       reportDirectory: string
       threads: int }
 
-/// What `resume` is given (REQ-MC-13.6).
+/// What `resume` is given.
 type ResumeOptions =
     { resumeRunId: Guid
       resumeReportDirectory: string
@@ -268,32 +269,8 @@ let confirmSameCodeVersion (stored: string) (running: string) : Result<unit, IAp
 
 let private historyVersionText (history: MarketHistory.MarketHistory) = history.version |> Option.defaultValue ""
 
-/// A fingerprint of a Run's stored inputs (REQ-MC-13.6): SHA-256, as lowercase hex, over every input a re-run or a
-/// resume reads from the header, each part prefixed with its length so no two sets of inputs run together the same.
-let inputsFingerprint (run: StoredRunHeader.Run) : string =
-    let invariant (value: float) = value.ToString("R", Globalization.CultureInfo.InvariantCulture)
-    let parts =
-        [ LocalDatePattern.Iso.Format run.asOfDate
-          run.startState
-          run.householdConfig
-          run.rulesDataVersion
-          run.rulesData
-          string run.alternateRules.Length ]
-        @ (run.alternateRules |> List.collect (fun file -> [ file.version; file.contents ]))
-        @ [ run.assumptionSets
-            run.marketHistoryVersion
-            run.marketHistorySha256
-            run.marketHistoryCsv
-            run.futureSets |> List.map (fun size -> $"{futureSetToString size.futureSet}={size.lives}") |> String.concat ","
-            $"{run.policy.policy.name}|{run.policy.policy.version}"
-            run.policy.parameters |> List.map (fun (name, value) -> $"{name}={invariant value}") |> String.concat ","
-            run.codeVersion
-            $"{run.modelVersion.major}.{run.modelVersion.minor}" ]
-    let framed = parts |> List.map (fun part -> $"{part.Length}:{part}") |> String.concat ""
-    Security.Cryptography.SHA256.HashData(Text.Encoding.UTF8.GetBytes framed) |> Convert.ToHexStringLower
-
-/// The Run's header as it is written before any Life (REQ-MC-13.2, 2.2, 4.4, 5.9, 9.1), with the fingerprint of its
-/// inputs (REQ-MC-13.6).
+/// The Run's header as it is written before any Life, with the fingerprint of its
+/// inputs.
 let header (runId: Guid) (startedAt: Instant) (codeVersion: string) (rerunOf: Guid option) (prepared: PreparedRun) : StoredRunHeader.Run =
     let lives = prepared.fiTestInputs.lives
     let unfingerprinted: StoredRunHeader.Run =
@@ -316,7 +293,7 @@ let header (runId: Guid) (startedAt: Instant) (codeVersion: string) (rerunOf: Gu
           modelVersion = ModelVersion.current
           rerunOf = rerunOf
           inputsSha256 = None }
-    { unfingerprinted with inputsSha256 = Some(inputsFingerprint unfingerprinted) }
+    { unfingerprinted with inputsSha256 = Some(StoredRunHeader.inputsFingerprint unfingerprinted) }
 
 /// A stored Run's inputs, as it read them: a rerun reads nothing from SonOfLeo (REQ-MC-2.2, 13.4).
 let sourcesOf (stored: StoredRunHeader.Run) : Result<RunSources, IAppError> =
@@ -423,7 +400,7 @@ let unsettledPlansLines (counts: FiTest.UnsettledPlans list) : string list =
 /// Makes the Run's Life runner from its inputs: the real runner, its Projection-Life store bounded by the memory budget.
 type RunnerFactory = LifeRunner.RunnerInputs -> ILifeRunner
 
-// Stores each unit whole, its rows and its run_unit row in one results operation, as the Run finishes it (REQ-MC-13.6).
+// Stores each unit whole, its rows and its run_unit row in one results operation, as the Run finishes it.
 // Stopping after a given number of stored units is the seam that interrupts a Run for the resume tests: the Run stays
 // Running, as after a power loss.
 type private ResultsJournal
@@ -443,7 +420,7 @@ type private ResultsJournal
             let persisted =
                 ``convert [UnitResult] to [RunRows]`` runId inputs unit
                 |> Result.bind (fun rows ->
-                    inResults MonteCarloRunCompletion true (fun context ->
+                    inResults MonteCarloUnitStore true (fun context ->
                         persistRows context rows
                         |> Result.bind (fun () -> StoredRunUnit.persist context (``convert [UnitResult] to [RunUnit]`` runId ordinal unit))))
             match persisted with
@@ -492,7 +469,7 @@ let private storeUnitsAndComplete
             log $"Run {runId}: simulating on {threads} threads, {totalUnits - stored.Count} of {totalUnits} units to run."
             let runner = makeRunner prepared.runnerInputs
             let journal = ResultsJournal(log, runId, inputs, stored, totalUnits, stopAfter)
-            FiTest.runUnits inputs runner threads FiTest.LongestFirst id journal
+            FiTest.runUnits inputs runner threads FiTest.LongestFirst (fun () -> seconds stopwatch) id journal
             |> lift
             |> Result.bind (fun ran ->
                 let simulated = seconds stopwatch
@@ -661,7 +638,7 @@ let runPreparedWith
     }
 
 /// runPreparedWith, stopped once the given number of units are stored (0: after the header, before any unit): the seam
-/// that interrupts a Run for the resume tests (REQ-MC-13.6). The Run stays Running, as after a power loss, and the
+/// that interrupts a Run for the resume tests. The Run stays Running, as after a power loss, and the
 /// error names it, RunStoppedAfterUnits.
 let runPreparedStoppingAfter
     (makeRunner: RunnerFactory)
@@ -704,7 +681,7 @@ let rerun (log: string -> unit) (options: RerunOptions) : Result<string, IAppErr
     }
 
 /// A resume, on the runner the factory makes, stopped again after the given number of units when one is given: the seam
-/// the resume tests use (REQ-MC-13.6).
+/// the resume tests use.
 let resumeWith
     (makeRunner: RunnerFactory)
     (log: string -> unit)
@@ -725,9 +702,9 @@ let resumeWith
         do! confirmSameCodeVersion stored.codeVersion running
         do!
             match stored.inputsSha256 with
-            | None -> fail (RunNotResumable(string runId, "a Run stored without a fingerprint of its inputs"))
+            | None -> fail (RunNotFingerprinted(string runId))
             | Some recorded ->
-                let now = inputsFingerprint stored
+                let now = StoredRunHeader.inputsFingerprint stored
                 if recorded = now then Ok() else fail (RunInputsFingerprintMismatch(string runId, recorded, now))
         let! prepared = sourcesOf stored |> Result.bind prepare
         let! units = storedUnitsOf runId prepared.fiTestInputs
@@ -737,184 +714,14 @@ let resumeWith
     }
 
 /// resume: an interrupted Run, by its id, from its stored inputs (nothing is read from SonOfLeo): only the units not
-/// stored are simulated, then the Run is marked Completed and its report written (REQ-MC-13.6). Refused for a Run that
+/// stored are simulated, then the Run is marked Completed and its report written. Refused for a Run that
 /// is not Running, made by other code, or whose stored inputs no longer match the fingerprint its header recorded.
 let resume (log: string -> unit) (options: ResumeOptions) : Result<string, IAppError> =
     budgetedRunner () |> Result.bind (fun makeRunner -> resumeWith makeRunner log None options)
 
-// ---- progress (REQ-MC-13.7) ----
+// ---- progress ----
 
-type private ProgressSharesJson =
-    { correlation: float
-      bankruptShare: float option
-      stressFreeShare: float option
-      fromMeasurement: bool
-      provisional: bool }
-
-type private ProgressRequirementJson =
-    { search: string
-      requirementToday: float option
-      shares: ProgressSharesJson list
-      provisional: bool }
-
-type private ProgressSearchJson =
-    { search: string
-      leastPassingToday: float option
-      bankruptShare: float option
-      stressFreeShare: float option
-      failingAbovePassingToday: float list
-      provisional: bool }
-
-type private ProgressCorrelationJson =
-    { correlation: float
-      searches: ProgressSearchJson list }
-
-type private ProgressSplitJson =
-    { availableToday: float
-      lockedToday: float
-      provisional: bool }
-
-type private ProgressSetSplitJson =
-    { kind: string
-      rulesVersion: string
-      assumptionSet: string
-      candidate: string
-      availableToday: float
-      lockedToday: float
-      provisional: bool }
-
-type private ProgressCandidateJson =
-    { kind: string
-      rulesVersion: string
-      assumptionSet: string
-      candidate: string
-      projectedSplit: ProgressSplitJson option
-      byCorrelation: ProgressCorrelationJson list
-      requirements: ProgressRequirementJson list }
-
-type private ProgressJson =
-    { runId: Guid
-      complete: bool
-      unitsDone: int
-      unitsRemaining: int
-      secondsPerLife: float option
-      hoursLeft: float option
-      provisional: bool
-      // Each set's Projected Split at every candidate, once the set's first unit is stored.
-      projectedSplits: ProgressSetSplitJson list
-      candidates: ProgressCandidateJson list }
-
-let private dollars (amount: float<usdToday>) = (float amount).ToString("N0", Globalization.CultureInfo.InvariantCulture)
-
-let private share (value: float option) =
-    value |> Option.map (fun v -> (v * 100.0).ToString("F1", Globalization.CultureInfo.InvariantCulture) + "%") |> Option.defaultValue "none"
-
-let private amountText (amount: float<usdToday> option) =
-    amount |> Option.map (fun a -> "$" + dollars a) |> Option.defaultValue "unreachable"
-
-let private progressText (progress: Progress) : string =
-    let hours =
-        match progress.hoursLeft with
-        | Some h -> $"about {h:F1} hours left"
-        | None -> "hours left not yet known"
-    let state = if progress.complete then "complete" else "incomplete"
-    let header =
-        [ $"Run {progress.progressRunId}: {state}"
-          $"Provisional: {progress.unitsDone} units done, {progress.unitsRemaining} remaining, {hours}" ]
-    let candidate (c: ProgressCandidate) =
-        let name = $"{scopeKindToString c.progressKind} {c.progressRulesVersion} {c.progressAssumptionSet}, {Month.toString c.progressCandidate}"
-        let split =
-            c.progressSplit
-            |> Option.map (fun (available, locked) -> $"Provisional: {name}: Projected Split available ${dollars available}, locked ${dollars locked}")
-            |> Option.toList
-        let alone =
-            c.byCorrelation
-            |> List.collect (fun under ->
-                under.progressSearches
-                |> List.map (fun s ->
-                    let failing =
-                        if s.failingAbovePassing.IsEmpty then "none"
-                        else s.failingAbovePassing |> List.map (fun a -> "$" + dollars a) |> String.concat ", "
-                    $"Provisional: {name}, correlation {under.progressCorrelation}, {searchToString s.progressSearch}: least passing {amountText s.leastPassing}, bankrupt {share s.bankruptShare}, Stress-free {share s.stressFreeShare}; failing above a passing amount: {failing}"))
-        let combined =
-            c.requirements
-            |> List.map (fun r ->
-                let shares =
-                    r.sharesByCorrelation
-                    |> List.map (fun s ->
-                        let source = if s.measured then "measured" else "grid point"
-                        $"correlation {s.sharesCorrelation}: bankrupt {share s.sharesBankrupt}, Stress-free {share s.sharesStressFree} ({source})")
-                    |> String.concat "; "
-                $"Provisional: {name}, {searchToString r.requirementSearch} Requirement {amountText r.requirementAmount}; {shares}")
-        split @ alone @ combined
-    let splits =
-        progress.splits
-        |> List.map (fun split ->
-            $"Provisional: Projected Split of {scopeKindToString split.kind} {split.rulesVersion} {split.assumptionSet} at {Month.toString split.candidate}: available ${dollars split.availableToday}, locked ${dollars split.lockedToday}")
-    header @ splits @ (progress.candidates |> List.collect candidate) |> String.concat Environment.NewLine
-
-let private progressJson (progress: Progress) : Result<string, IAppError> =
-    let amount (a: float<usdToday> option) = a |> Option.map float
-    Json.toJson
-        { runId = progress.progressRunId
-          complete = progress.complete
-          unitsDone = progress.unitsDone
-          unitsRemaining = progress.unitsRemaining
-          secondsPerLife = progress.secondsPerLife
-          hoursLeft = progress.hoursLeft
-          provisional = true
-          projectedSplits =
-            progress.splits
-            |> List.map (fun split ->
-                { kind = scopeKindToString split.kind
-                  rulesVersion = split.rulesVersion
-                  assumptionSet = split.assumptionSet
-                  candidate = Month.toString split.candidate
-                  availableToday = float split.availableToday
-                  lockedToday = float split.lockedToday
-                  provisional = true })
-          candidates =
-            progress.candidates
-            |> List.map (fun c ->
-                { kind = scopeKindToString c.progressKind
-                  rulesVersion = c.progressRulesVersion
-                  assumptionSet = c.progressAssumptionSet
-                  candidate = Month.toString c.progressCandidate
-                  projectedSplit =
-                    c.progressSplit
-                    |> Option.map (fun (available, locked) ->
-                        { availableToday = float available
-                          lockedToday = float locked
-                          provisional = true })
-                  byCorrelation =
-                    c.byCorrelation
-                    |> List.map (fun under ->
-                        { correlation = under.progressCorrelation
-                          searches =
-                            under.progressSearches
-                            |> List.map (fun s ->
-                                { search = searchToString s.progressSearch
-                                  leastPassingToday = amount s.leastPassing
-                                  bankruptShare = s.bankruptShare
-                                  stressFreeShare = s.stressFreeShare
-                                  failingAbovePassingToday = s.failingAbovePassing |> List.map float
-                                  provisional = true }) })
-                  requirements =
-                    c.requirements
-                    |> List.map (fun r ->
-                        { search = searchToString r.requirementSearch
-                          requirementToday = amount r.requirementAmount
-                          shares =
-                            r.sharesByCorrelation
-                            |> List.map (fun s ->
-                                { correlation = s.sharesCorrelation
-                                  bankruptShare = s.sharesBankrupt
-                                  stressFreeShare = s.sharesStressFree
-                                  fromMeasurement = s.measured
-                                  provisional = true })
-                          provisional = true }) }) }
-
-/// progress: what an incomplete (or complete) Run has stored, as a provisional view of the trend (REQ-MC-13.7): units
+/// progress: what an incomplete (or complete) Run has stored, as a provisional view of the trend: units
 /// done and remaining, hours left, and each finished candidate's Requirements, shares and failing amounts. Reads only,
 /// in a read-only results operation that holds no lock a Run's writes wait on; as JSON when asked.
 let progress (runId: Guid) (asJson: bool) : Result<string, IAppError> =
@@ -936,7 +743,7 @@ let progress (runId: Guid) (asJson: bool) : Result<string, IAppError> =
                 | Ended(RunCompleted, _) -> true
                 | _ -> false
             let view = ``convert [stored progress] to [Progress]`` runId complete prepared.fiTestInputs units points splits measures
-            if asJson then progressJson view else Ok(progressText view)))
+            if asJson then MonteCarloProgressWriter.toJson view else Ok(MonteCarloProgressWriter.toText view)))
 
 /// report: the stored Run's report, from stored content only.
 let report (runId: Guid) (reportDirectory: string) : Result<string, IAppError> =

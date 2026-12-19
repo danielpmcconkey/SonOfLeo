@@ -3,11 +3,11 @@ module Business.FinancialServices.MonteCarlo.UnitOrder
 open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarlo.Scopes
 
-/// A set in the sense of a Run's units (REQ-MC-13.6): one residency group's searched variant, so an Assumption Set's
+/// A set in the sense of a Run's units: one residency group's searched variant, so an Assumption Set's
 /// main search or a sensitivity.
 type RunSet = { groupIndex: int; variantIndex: int }
 
-/// One unit of a Run: what it stores as one, and what a resume skips once stored (REQ-MC-13.6). Correlations and
+/// One unit of a Run: what it stores as one, and what a resume skips once stored. Correlations and
 /// candidates are indices into the Run's correlation values and configured candidates.
 type UnitKey =
     | CandidateUnit of set: RunSet * correlation: int * candidate: int
@@ -15,9 +15,23 @@ type UnitKey =
     | PresentUnit of set: RunSet * correlation: int
     | FinalUnit
 
+/// A unit's kind.
+type UnitKind =
+    | CandidateKind
+    | MeasurementKind
+    | PresentKind
+    | FinalKind
+
+let kindOf (key: UnitKey) : UnitKind =
+    match key with
+    | CandidateUnit _ -> CandidateKind
+    | MeasurementUnit _ -> MeasurementKind
+    | PresentUnit _ -> PresentKind
+    | FinalUnit -> FinalKind
+
 let private passes = [ 12; 6; 3; 1 ]
 
-/// The candidates' indices coarse to fine (REQ-MC-13.8): every 12th counted from the first, then every 6th, every 3rd
+/// The candidates' indices coarse to fine: every 12th counted from the first, then every 6th, every 3rd
 /// and the rest, each pass in date order and taking only those not yet taken.
 let coarseToFine (count: int) : int list =
     let taken = Array.create count false
@@ -27,8 +41,8 @@ let coarseToFine (count: int) : int list =
                   taken.[i] <- true
                   yield i ]
 
-/// The sets in REQ-MC-13.8's order: the deciding set's main search, every other Assumption Set's main search in its
-/// configured order, then the sensitivities in REQ-MC-12.12's order (scheduled Social Security, the spouse's income,
+/// The sets in the units' order: the deciding set's main search, every other Assumption Set's main search in its
+/// configured order, then the sensitivities in the sensitivities' order (scheduled Social Security, the spouse's income,
 /// each alternate rules set, parameter uncertainty).
 let setsInOrder (groups: ResidencyGroup list) : RunSet list =
     let indexed = groups |> List.indexed
@@ -42,11 +56,11 @@ let setsInOrder (groups: ResidencyGroup list) : RunSet list =
         | [] -> []
     mains @ decidingSensitivities @ ofKind AlternateRulesSensitivity @ ofKind ParameterUncertaintySensitivity
 
-/// Only a main search's own set (not a sensitivity) runs the present-position test (REQ-MC-12.10).
+/// Only a main search's own set (not a sensitivity) runs the present-position test.
 let hasPresentUnit (groups: ResidencyGroup list) (set: RunSet) : bool =
     set.variantIndex = 0 && (List.item set.groupIndex groups).kind = MainSearch
 
-/// Every unit of a Run in REQ-MC-13.8's order. Each set runs under the first correlation value and then the second, its
+/// Every unit of a Run in the units' order. Each set runs under the first correlation value and then the second, its
 /// candidates coarse to fine; a candidate's two measurement units follow its second correlation value's unit, and a
 /// set's present-position unit under a value follows its candidate units under that value. The last unit spans the
 /// candidates.
@@ -63,10 +77,11 @@ let order (groups: ResidencyGroup list) (correlationCount: int) (candidateCount:
                   yield PresentUnit(set, c)
       yield FinalUnit ]
 
-/// The units a unit reads the results of. A candidate's replays run once (REQ-MC-12.7), under the first correlation
-/// value: a candidate unit under another value reads which grid amounts failed on replay from the first value's unit,
-/// and a present-position unit under another value reads whether the replays passed from the first value's. A
-/// measurement reads its candidate's units under every correlation value; the last unit reads every other.
+/// The units a unit reads the results of, apart from the last unit, which reads every other and runs once they are all
+/// done. A candidate's replays run once, under the first correlation value: a candidate unit under another value reads
+/// which grid amounts failed on replay from the first value's unit, and a present-position unit under another value
+/// reads whether the replays passed from the first value's. A measurement reads its candidate's units under every
+/// correlation value.
 let dependsOn (correlationCount: int) (key: UnitKey) : UnitKey list =
     match key with
     | CandidateUnit(set, c, k) when c > 0 -> [ CandidateUnit(set, 0, k) ]

@@ -331,6 +331,7 @@ module Resume =
         { unitName: string
           ordinal: int
           lives: int64
+          projectionLives: int64
           replaysPassed: bool option
           tallies: RunUnit.UnitTally list }
 
@@ -346,6 +347,7 @@ module Resume =
             { unitName = u.unitName
               ordinal = u.ordinal
               lives = u.lives
+              projectionLives = u.projectionLives
               replaysPassed = u.replaysPassed
               tallies = u.tallies })
 
@@ -976,21 +978,15 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         let r = reference fixture
         let s = sharedStopped fixture 6
         let stored = runUnits s.stoppedRunId
-        let secondsPerLife = (stored |> List.sumBy _.seconds) / float (stored |> List.sumBy _.lives)
+        let secondsPerLife = (stored |> List.sumBy _.seconds) / float (stored |> List.sumBy (fun u -> u.lives + u.projectionLives))
         // The remaining units' Lives, estimated as REQ-MC-13.7 says (F2-S11-3): each remaining unit's Retirement Lives at
         // the mean of the stored units of its kind, plus 2 × 2 × 1,000 Projection Lives for each set whose Projection
-        // Lives have not run. A unit's name is kind|set kind|rules|Assumption Set|...; the first stored unit of a set
-        // carries its Projection Lives.
+        // Lives have not run. A unit's name is kind|set kind|rules|Assumption Set|...; a unit's own Lives are its
+        // Retirement Lives, the Projection Lives stored with it apart.
         let projectionLives = 4000L
         let field (i: int) (name: string) = name.Split('|').[i]
         let setOf (name: string) = if field 0 name = "final" then None else Some(String.Join("|", name.Split('|').[1..3]))
-        let carriers =
-            stored
-            |> List.choose (fun u -> setOf u.unitName |> Option.map (fun set -> set, u))
-            |> List.groupBy fst
-            |> List.map (fun (_, us) -> (us |> List.minBy (fun (_, u) -> u.ordinal) |> snd).unitName)
-        let retirementLives (u: RunUnit.RunUnit) =
-            float (if carriers |> List.contains u.unitName then u.lives - projectionLives else u.lives)
+        let retirementLives (u: RunUnit.RunUnit) = float u.lives
         let meanOf (kind: string) =
             match stored |> List.filter (fun u -> field 0 u.unitName = kind) with
             | [] -> stored |> List.averageBy retirementLives

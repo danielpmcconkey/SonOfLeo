@@ -229,7 +229,7 @@ let private decidedBy (lives: int) (point: FiTest.PointResult) : DecidedBy =
     elif point.livesSimulated < lives then ByCounts
     else ByFull
 
-// ---- a Run's units → the results store's rows (REQ-MC-13.6) ----
+// ---- a Run's units → the results store's rows ----
 
 /// Every scope of the Run, written with its header before any unit: each set's main search or sensitivity under each
 /// correlation value.
@@ -489,6 +489,7 @@ let ``convert [UnitResult] to [RunUnit]`` (runId: Guid) (ordinal: int) (unit: Fi
       unitName = unit.unitName
       ordinal = ordinal
       lives = unit.unitLives
+      projectionLives = unit.unitProjectionLives
       seconds = unit.unitSeconds
       replaysPassed =
         match unit.output with
@@ -564,7 +565,7 @@ let ``convert [RunUnit list] to [stored units]``
     |> convertListOfResultsToResultsList
     |> Result.map Map.ofList
 
-// ---- an incomplete Run's provisional view (REQ-MC-13.7) ----
+// ---- an incomplete Run's provisional view ----
 
 /// One search of a candidate under one correlation value alone: its least grid amount at and above which every amount
 /// passes (None: unreachable), the shares its grid point's Lives gave there, and the failing amounts above a passing one.
@@ -579,7 +580,7 @@ type ProgressCorrelation =
     { progressCorrelation: float
       progressSearches: ProgressSearch list }
 
-/// One search's Requirement once both correlation values are stored (REQ-MC-12.4), with its shares under each value:
+/// One search's Requirement once both correlation values are stored, with its shares under each value:
 /// the measurement's test set once measured, else the grid point's at the Requirement.
 type ProgressShares =
     { sharesCorrelation: float
@@ -612,12 +613,8 @@ type Progress =
       splits: ProjectedSplit.ProjectedSplit list
       candidates: ProgressCandidate list }
 
-let private unitKind (name: string) = name.Split('|').[0]
-
-/// The provisional view of a Run from what it has stored (REQ-MC-13.7). The hours left are the remaining units' Lives at
-/// the seconds per Life the stored units took: each remaining unit's Retirement Lives taken as the mean of the stored
-/// units of its kind (candidate, measurement, present position, last; all stored units when none of its kind is), and
-/// the Projection Lives of each group of sets none of whose units is stored.
+/// The provisional view of a Run from what it has stored: the hours left by the core's estimate, and each finished
+/// candidate's figures read from its stored grid points and measurements.
 let ``convert [stored progress] to [Progress]``
     (runId: Guid)
     (complete: bool)
@@ -633,43 +630,25 @@ let ``convert [stored progress] to [Progress]``
     let all = FiTest.unitsOf inputs |> List.map (fun key -> FiTest.unitNameOf inputs key, key)
     let doneNames = units |> List.map _.unitName |> Set.ofList
     let remaining = all |> List.filter (fun (name, _) -> not (doneNames.Contains name))
-    let lives = units |> List.sumBy _.lives
-    let secondsSpent = units |> List.sumBy _.seconds
-    let secondsPerLife = if lives > 0L then Some(secondsSpent / float lives) else None
-    // A group's Projection Lives are counted with its first stored unit: 2 correlation values × 2 Future sets × N.
-    let projectionLives = int64 (correlations.Length * 2 * inputs.lives)
-    let groupOfName (name: string) =
-        all
-        |> List.tryFind (fun (n, _) -> n = name)
-        |> Option.bind (fun (_, key) ->
-            match key with
-            | UnitOrder.CandidateUnit(set, _, _)
-            | UnitOrder.MeasurementUnit(set, _, _)
-            | UnitOrder.PresentUnit(set, _) -> Some set.groupIndex
-            | UnitOrder.FinalUnit -> None)
-    let carriesProjections =
+    let keyOf = all |> Map.ofList
+    let storedKeys = units |> List.choose (fun u -> keyOf |> Map.tryFind u.unitName)
+    let costs =
         units
-        |> List.choose (fun u -> groupOfName u.unitName |> Option.map (fun g -> g, u))
-        |> List.groupBy fst
-        |> List.map (fun (_, us) -> (us |> List.minBy (fun (_, u) -> u.ordinal) |> snd).unitName)
-        |> Set.ofList
-    let retirementLives (u: RunUnit.RunUnit) =
-        float (if carriesProjections.Contains u.unitName then u.lives - projectionLives else u.lives)
-    let meanLives =
-        let overall = if units.IsEmpty then None else Some(units |> List.averageBy retirementLives)
-        let byKind = units |> List.groupBy (fun u -> unitKind u.unitName) |> List.map (fun (kind, us) -> kind, us |> List.averageBy retirementLives) |> Map.ofList
-        fun (name: string) -> byKind |> Map.tryFind (unitKind name) |> Option.orElse overall
-    let groupsStarted = units |> List.choose (fun u -> groupOfName u.unitName) |> Set.ofList
+        |> List.choose (fun u ->
+            keyOf
+            |> Map.tryFind u.unitName
+            |> Option.map (fun key ->
+                let cost: Estimate.UnitCost =
+                    { costKind = UnitOrder.kindOf key
+                      retirementLives = u.lives
+                      projectionLives = u.projectionLives
+                      seconds = u.seconds }
+                cost))
+    let groupsStarted = storedKeys |> List.choose FiTest.groupOfUnit |> Set.ofList
     let groupsToStart =
-        remaining |> List.choose (fun (name, _) -> groupOfName name) |> List.distinct |> List.filter (fun g -> not (groupsStarted.Contains g))
-    let hoursLeft =
-        secondsPerLife
-        |> Option.bind (fun perLife ->
-            remaining
-            |> List.map (fun (name, _) -> meanLives name)
-            |> List.fold (fun sum lives -> Option.map2 (+) sum lives) (Some 0.0)
-            |> Option.map (fun remainingLives ->
-                (remainingLives + float groupsToStart.Length * float projectionLives) * perLife / 3600.0))
+        remaining |> List.choose (fun (_, key) -> FiTest.groupOfUnit key) |> List.distinct |> List.filter (fun g -> not (groupsStarted.Contains g))
+    let secondsPerLife, hoursLeft =
+        Estimate.hoursLeft costs (remaining |> List.map (snd >> UnitOrder.kindOf)) groupsToStart.Length (FiTest.projectionLivesPerGroup inputs)
     let pointsBy = gridPoints |> List.groupBy (fun p -> p.scopeId, p.candidate, p.search) |> Map.ofList
     let sharesOf (p: GridPoint.GridPoint) =
         if p.livesEvaluated > 0 then

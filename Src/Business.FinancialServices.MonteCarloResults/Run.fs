@@ -2,6 +2,7 @@ module Business.FinancialServices.MonteCarloResults.Run
 
 open System
 open NodaTime
+open NodaTime.Text
 open App.Utility.IAppError
 open App.Utility.Result
 open App.Utility.Json
@@ -41,7 +42,7 @@ type Run =
       codeVersion: string
       modelVersion: ModelVersion
       rerunOf: Guid option
-      // A fingerprint of the stored inputs, for a resume to check (REQ-MC-13.6); none on a Run stored before it.
+      // A fingerprint of the stored inputs, for a resume to check; none on a Run stored before it.
       inputsSha256: string option }
 
 type private FutureSetSizeJson = { futureSet: string; lives: int }
@@ -78,6 +79,30 @@ let private policyToJson (policy: PolicyReference) : Result<string, IAppError> =
     let parameters =
         policy.parameters |> List.map (fun (name, value) -> { parameterName = name; parameterValue = value })
     Json.toJson { policyName = policy.policy.name; policyVersion = policy.policy.version; parameters = parameters }
+
+/// A fingerprint of a Run's stored inputs, which a resume checks: SHA-256, as lowercase hex, over every input a re-run or a
+/// resume reads from the header, each part prefixed with its length so no two sets of inputs run together the same.
+let inputsFingerprint (run: Run) : string =
+    let invariant (value: float) = value.ToString("R", Globalization.CultureInfo.InvariantCulture)
+    let parts =
+        [ LocalDatePattern.Iso.Format run.asOfDate
+          run.startState
+          run.householdConfig
+          run.rulesDataVersion
+          run.rulesData
+          string run.alternateRules.Length ]
+        @ (run.alternateRules |> List.collect (fun file -> [ file.version; file.contents ]))
+        @ [ run.assumptionSets
+            run.marketHistoryVersion
+            run.marketHistorySha256
+            run.marketHistoryCsv
+            run.futureSets |> List.map (fun size -> $"{futureSetToString size.futureSet}={size.lives}") |> String.concat ","
+            $"{run.policy.policy.name}|{run.policy.policy.version}"
+            run.policy.parameters |> List.map (fun (name, value) -> $"{name}={invariant value}") |> String.concat ","
+            run.codeVersion
+            $"{run.modelVersion.major}.{run.modelVersion.minor}" ]
+    let framed = parts |> List.map (fun part -> $"{part.Length}:{part}") |> String.concat ""
+    Security.Cryptography.SHA256.HashData(Text.Encoding.UTF8.GetBytes framed) |> Convert.ToHexStringLower
 
 let persist (context: ResultsContext) (run: Run) : Result<unit, IAppError> =
     let queryStatement =

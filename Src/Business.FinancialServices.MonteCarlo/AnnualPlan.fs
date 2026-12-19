@@ -464,7 +464,7 @@ let makeWith
                   taxDeferredStillPlanned = stillPlanned taxDeferredAtYearEnd taxDeferredAfterGrowth taxDeferredUnplanned }
         }
 
-    // ---- the estimate (REQ-MC-9.2, method estimate): the year's totals, one calculation per iteration ----
+    // ---- the estimate: the year's totals, one calculation per iteration ----
 
     // What the estimate reads that no plan value changes, computed once for the plan's iterations.
     let computeEstimateBase () =
@@ -554,7 +554,8 @@ let makeWith
                 paidIn <- paidIn + ss + paid.rent + paid.spouseIncome
             let dividends = b.dividendsPerMonth * growthMonths
             let interest = b.interestPerMonth * growthMonths
-            let outflows = b.outflows + plan.taxEstimate
+            // The tax estimate is paid in its instalments in the plan's months, which stop at the Horizon.
+            let outflows = b.outflows + TaxSettlement.instalment plan.taxEstimate planStart * float projectedMonths
             let need = outflows - paidIn - dividends - interest - householdCash s - refund
             let monthsBefore = projectedMonths - taxDeferredFirstMonths
             let share (count: int) = need * float count / float projectedMonths
@@ -628,7 +629,7 @@ let makeWith
                 if k > 0 then acaFrom <- acaFrom + b.dividendsPerMonth + b.interestPerMonth
             let middleMonths = bands |> Array.filter (fun band -> band = FiftyNineAndAHalfToSixtyFive) |> Array.length
             let gainShare = min 1.0 (max 0.0 (b.shortTermShare + b.longTermShare))
-            let perMonthSold = if taxDeferredFirstMonths = 0 then 0.0<usd> else min soldAfter (max 0.0<usd> b.brokerage) / float taxDeferredFirstMonths
+            let perMonthSold = if taxDeferredFirstMonths = 0 then 0.0<usd> else min soldAfter (max 0.0<usd> (b.brokerage - soldBefore)) / float taxDeferredFirstMonths
             Ok
                 { income = income
                   tax = tax

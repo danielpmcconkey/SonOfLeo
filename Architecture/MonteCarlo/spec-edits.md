@@ -193,3 +193,25 @@ bankruptcy, stress or passing. The Waived and Unenforceable tables are untouched
 | F2-T1 | The header is marked Completed in its own step just after the last unit is stored. | Kept. It is what lets a Run be stopped after its last unit and before it is marked complete (the brief's k = last), and a resume of such a Run stores nothing and marks it complete. |
 | F2-T2 | A Run asks again for scan Lives when it measures that amount. | Accepted as the test agent checked it (counts, not request sets). |
 | (none) | Replays at a candidate ran under both correlation values once the Run became units, so REQ-MC-12.7's "one replay Life for each candidate, tested pair and Assumption Set" broke (found by existing tests). | Src fixed before the tests: replays run once, under the first value; the second value's candidate unit reads which grid amounts failed on replay from the first's, and its present-position unit reads the replay verdict. |
+
+### Code and architecture review of the follow-up (2026-12-19)
+
+| # | Finding | Ruling |
+|---|---|---|
+| CR2-1 | Making the estimate the default changes what a Life does, but the model version stayed 1.0 (REQ-MC-13.3). | Raised to 2.0. |
+| CR2-2 | Nothing stops two processes working on one Run: a resume of a Run still running would collide with it and mark it Failed. | Not fixed in code: holding a lock for a Run's whole life needs a connection the data access layer does not offer. Documented (Src/README: do not resume a Run still running) and put to Dan in the build report. |
+| CR2-3 | The estimate counted the whole tax estimate as outflow; only the instalments in the plan's months are paid, and a Horizon before December cuts them. | Fixed: instalment × the plan's months. |
+| CR2-4 | The estimate's per-month brokerage sale for the tax-deferred-first band ignored what the earlier band had sold. | Fixed. |
+| CR2-5 | A unit order with no runnable unit threw. | Fixed: a typed error. |
+| CR2-6 | On a resume, a unit's seconds included regenerating Projection Lives its Lives did not count. | Fixed: those seconds are left out, and `run_unit` now keeps Projection Lives in a column of their own (`projection_lives`), so nothing infers them. |
+| CR2-7 | REQ-MC-13.7 said the set's Projected Split is reported "apart from the finished candidates". | The words dropped: every candidate's split is in the split section. |
+| CR2-8 | REQ-MC-13.6 makes the replays at a Requirement a unit of their own; the build runs them with the first value's measurement. | Spec follows the build: they run once, with the first correlation value's measurement unit. Wording changed. |
+| CR2-11 | The plan method is recorded as a policy parameter named `annualPlanMethod.<method>` = 1. | Kept: a stored policy is a list of named numbers, and the method's name has to be in it for the record and the fingerprint. |
+| CR2-12, 13 | A Run without a fingerprint got the "not running" message; unit stores were audited as Run completion. | Own error (RunNotFingerprinted); own audit action (MonteCarloUnitStore). |
+| CR2-14 | New source comments carried REQ traceability tags, which the project retired. | Removed. |
+| CR2-15 | Unit outputs are kept in memory for the whole Run. | Left: no worse than before; noted. |
+| AR2-1 | The core started its own stopwatch; the core has no clock. | Fixed: the caller passes the clock in. |
+| AR2-2, 3 | The progress view's hours-left estimate sat in the bridge and read the unit's kind from its name. | Moved to the core (`Estimate.hoursLeft`); kinds come from the unit's key. The figures read from grid points stay in the converter, which reads stored rows into the view. |
+| AR2-4, 5, 7 | Progress rendering in the routes; the fingerprint in the routes; RunUnit without `persistBatch`. | Moved to `ReportWriters/MonteCarloProgressWriter.fs`; to `Run.fs`; added. |
+| AR2-9 | Src/README usage and design.md's route list. | Updated. |
+| AR2-8, CR2-9, 10 | Tally field copies; comment on `dependsOn`; public helpers used only in their module. | Comment fixed; the rest left as nits (the order tests use the helpers). |

@@ -48,6 +48,7 @@
     <Compile Include="ReportWriters\InvestmentWealthHistoryWriter.fs" />
     <Compile Include="ReportWriters\NetWorthHistoryWriter.fs" />
     <Compile Include="ReportWriters\MonteCarloReportWriter.fs" />
+    <Compile Include="ReportWriters\MonteCarloProgressWriter.fs" />
     <Compile Include="CommandRoute.fs" />
     <Compile Include="Routes\PersonRoutes.fs" />
     <Compile Include="Routes\AccountRoutes.fs" />

@@ -74,6 +74,8 @@ checkout: a Run refuses a code version without a commit, and a build with uncomm
 ```
 dotnet run --project Src/Ui.MonteCarloCli -- run --household <file> --report-dir <directory> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]
 dotnet run --project Src/Ui.MonteCarloCli -- rerun <run id> --report-dir <directory> [--threads <n>]
+dotnet run --project Src/Ui.MonteCarloCli -- resume <run id> --report-dir <directory> [--threads <n>]
+dotnet run --project Src/Ui.MonteCarloCli -- progress <run id> [--json]
 dotnet run --project Src/Ui.MonteCarloCli -- report <run id> --report-dir <directory>
 dotnet run --project Src/Ui.MonteCarloCli -- validate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]...
 dotnet run --project Src/Ui.MonteCarloCli -- estimate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]
@@ -81,7 +83,7 @@ dotnet run --project Src/Ui.MonteCarloCli -- estimate --household <file> [--as-o
 
 `--as-of` defaults to today; `--threads` to the processor count (results do not depend on it). The household
 configuration lives outside the repository, and the report directory must too (the route refuses one inside a working
-tree). `estimate` prints the projected duration and warns above ten hours; run it before an overnight Run. `run`
+tree). `estimate` prints the projected duration and warns above ten hours; run it before an overnight Run. A Run stores its results as it goes, one unit at a time; an interrupted Run (power loss, a killed process) is continued by `resume <run id>`, which reads only the stored Run and runs only the units not stored. Do not resume a Run that is still running. `progress <run id>` prints, from what is stored, the units done and left, the hours left and each finished candidate's provisional Requirements; `--json` writes the same for a script. `run`
 prints the Run's id, the report's path, the Lives simulated, the wall time and Lives a second, and for each Assumption
 Set its count of unsettled plans (annual plans not converged within 100 iterations, REQ-MC-9.2), also written to the
 log, stored with the Run and shown in the report's Run facts. The memory the runner keeps Projection Lives in is

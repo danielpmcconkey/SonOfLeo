@@ -670,7 +670,7 @@ let private groupsOf (inputs: FiTestInputs) : ResidencyGroup list =
 let private confirmEnoughLives (inputs: FiTestInputs) : Result<unit, MonteCarloError> =
     if inputs.lives < minimumLives then Error(FutureSetLivesBelowMinimum inputs.lives) else Ok()
 
-// ---- the Run's units (REQ-MC-13.6, 13.8) ----
+// ---- the Run's units ----
 
 /// A candidate unit's scans under one correlation value: each search run at the candidate (the Total search only when
 /// the candidate has locked funds), with its grid points in grid order.
@@ -736,7 +736,10 @@ type UnitResult =
       unitName: string
       output: UnitOutput
       groupProjections: GroupProjections option
+      // Its Retirement Lives.
       unitLives: int64
+      // The group's Projection Lives, counted with the unit that stores them.
+      unitProjectionLives: int64
       // Projection Lives this execution ran again for a group whose Projection Lives an earlier execution stored.
       regeneratedLives: int64
       // This unit's own counts, by Assumption Set in the configured order.
@@ -751,7 +754,7 @@ type StoredUnit =
       storedReplaysPassed: bool option
       storedTallies: UnsettledPlans list }
 
-/// Where a Run's units are kept as they finish (REQ-MC-13.6).
+/// Where a Run's units are kept as they finish.
 type IUnitJournal =
     /// The units already stored, read once before any unit runs.
     abstract Stored: unit -> Result<Map<UnitKey, StoredUnit>, MonteCarloError>
@@ -767,7 +770,7 @@ let private presentIndexOf (inputs: FiTestInputs) : int option =
     let next = inputs.asOfMonth |> Month.addMonths 1
     inputs.candidates |> List.tryFindIndex ((=) next)
 
-/// Every unit of the Run in REQ-MC-13.8's order.
+/// Every unit of the Run in the units' order.
 let unitsOf (inputs: FiTestInputs) : UnitKey list =
     UnitOrder.order (groupsOf inputs) 2 inputs.candidates.Length (presentIndexOf inputs).IsSome
 
@@ -775,15 +778,19 @@ let unitsOf (inputs: FiTestInputs) : UnitKey list =
 let unitNameOf (inputs: FiTestInputs) (key: UnitKey) : string =
     UnitOrder.name (groupsOf inputs) (inputs.candidates |> List.toArray) key
 
-/// The residency groups, in the order their indices in a unit's key count.
-let groupsOfRun (inputs: FiTestInputs) : ResidencyGroup list = groupsOf inputs
+/// A group's Projection Lives: each correlation value's validation and test Lives.
+let projectionLivesPerGroup (inputs: FiTestInputs) : int64 = int64 (2 * futureSets.Length * inputs.lives)
 
-let private groupOfKey (key: UnitKey) : int option =
+/// The group of sets sharing Projection Lives that a unit belongs to; none for the last unit.
+let groupOfUnit (key: UnitKey) : int option =
     match key with
     | CandidateUnit(set, _, _)
     | MeasurementUnit(set, _, _)
     | PresentUnit(set, _) -> Some set.groupIndex
     | FinalUnit -> None
+
+/// The residency groups, in the order their indices in a unit's key count.
+let groupsOfRun (inputs: FiTestInputs) : ResidencyGroup list = groupsOf inputs
 
 let private zeroTallies (inputs: FiTestInputs) : UnsettledPlans list =
     inputs.assumptionSets
@@ -1060,6 +1067,7 @@ let private finalUnit
 // grid points and counts read back.
 let private runUnitsWith
     (ctx: Context)
+    (elapsed: unit -> float)
     (reorder: UnitKey list -> UnitKey list)
     (journal: IUnitJournal)
     : Result<UnitsRun, MonteCarloError> =
@@ -1076,7 +1084,7 @@ let private runUnitsWith
             | PresentUnit(set, 0) -> unit.storedReplaysPassed |> Option.iter (fun passed -> replaysPassed.[set] <- passed)
             | _ -> ()
         let finished = Collections.Generic.HashSet<UnitKey>(stored.Keys, HashIdentity.Structural)
-        let groupsStored = Collections.Generic.HashSet<int>(stored.Keys |> Seq.choose groupOfKey)
+        let groupsStored = Collections.Generic.HashSet<int>(stored.Keys |> Seq.choose groupOfUnit)
         let states = Collections.Generic.Dictionary<int, GroupState>()
         let mutable tallies = stored.Values |> Seq.fold (fun sum unit -> addTallies sum unit.storedTallies) (zeroTallies ctx.inputs)
         let results = ResizeArray<UnitResult>()
@@ -1099,10 +1107,11 @@ let private runUnitsWith
                     state, int64 (projections.Length * ctx.inputs.lives))
         let runOne (key: UnitKey) : Result<UnitResult, MonteCarloError> =
             let uctx = { ctx with tallies = ctx.inputs.assumptionSets |> List.map (fun set -> set, Array.zeroCreate 4) |> Map.ofList }
-            let stopwatch = Diagnostics.Stopwatch.StartNew()
-            let g = groupOfKey key |> Option.defaultValue 0
+            let started = elapsed ()
+            let g = groupOfUnit key |> Option.defaultValue 0
             stateOf uctx g
             |> Result.bind (fun (state, projectionLives) ->
+                let projected = elapsed ()
                 let ran =
                     match key with
                     | CandidateUnit(set, c, k) ->
@@ -1121,7 +1130,7 @@ let private runUnitsWith
                 ran
                 |> Result.map (fun (output, lives) ->
                     let projectionsGo =
-                        match groupOfKey key with
+                        match groupOfUnit key with
                         | Some group when not (groupsStored.Contains group) ->
                             Some
                                 { projectedGroup = groups.[group]
@@ -1135,32 +1144,37 @@ let private runUnitsWith
                       groupProjections = projectionsGo
                       // A group's Projection Lives count with the unit that stores them; regenerated on a resume, they
                       // count only in this execution's total.
-                      unitLives = (if projectionsGo.IsSome then projectionLives else 0L) + lives
+                      unitLives = lives
+                      unitProjectionLives = if projectionsGo.IsSome then projectionLives else 0L
                       regeneratedLives = if projectionsGo.IsSome then 0L else projectionLives
                       unitTallies = talliesOf uctx
-                      unitSeconds = stopwatch.Elapsed.TotalSeconds }))
+                      // Projection Lives run again on a resume are not this unit's: neither are their seconds.
+                      unitSeconds = elapsed () - (if projectionsGo.IsSome then started else projected) }))
         let mutable outcome = Ok()
         while Result.isOk outcome && pending.Count > 0 do
             let index = pending.FindIndex(fun key -> ready key)
-            let key = pending.[index]
-            pending.RemoveAt index
-            outcome <-
-                runOne key
-                |> Result.bind (fun unitResult ->
-                    journal.Store unitResult
-                    |> Result.map (fun () ->
-                        finished.Add key |> ignore
-                        groupOfKey key |> Option.iter (groupsStored.Add >> ignore)
-                        match unitResult.output with
-                        | CandidateDone o -> scans.[(o.candidateSet, o.candidateCorrelation, o.candidateIndex)] <- o.scans
-                        | PresentDone o when o.presentCorrelationIndex = 0 -> replaysPassed.[o.presentSet] <- o.presentReplaysPassed
-                        | _ -> ()
-                        tallies <- addTallies tallies unitResult.unitTallies
-                        results.Add unitResult))
+            if index < 0 then
+                outcome <- Error(RunUnitsNotOrderable(UnitOrder.name (Array.toList groups) ctx.candidates pending.[0]))
+            else
+                let key = pending.[index]
+                pending.RemoveAt index
+                outcome <-
+                    runOne key
+                    |> Result.bind (fun unitResult ->
+                        journal.Store unitResult
+                        |> Result.map (fun () ->
+                            finished.Add key |> ignore
+                            groupOfUnit key |> Option.iter (groupsStored.Add >> ignore)
+                            match unitResult.output with
+                            | CandidateDone o -> scans.[(o.candidateSet, o.candidateCorrelation, o.candidateIndex)] <- o.scans
+                            | PresentDone o when o.presentCorrelationIndex = 0 -> replaysPassed.[o.presentSet] <- o.presentReplaysPassed
+                            | _ -> ()
+                            tallies <- addTallies tallies unitResult.unitTallies
+                            results.Add unitResult))
         outcome
         |> Result.map (fun () ->
             { results = List.ofSeq results
-              unitsLivesSimulated = results |> Seq.sumBy (fun r -> r.unitLives + r.regeneratedLives) }))
+              unitsLivesSimulated = results |> Seq.sumBy (fun r -> r.unitLives + r.unitProjectionLives + r.regeneratedLives) }))
 
 type private MemoryJournal() =
     interface IUnitJournal with
@@ -1267,21 +1281,23 @@ let private assemble (ctx: Context) (run: UnitsRun) : FiTestResult =
       livesSimulated = run.unitsLivesSimulated
       unsettledPlans = final.finalUnsettled }
 
-/// The Run's units on the given journal, in REQ-MC-13.8's order rearranged by `reorder` (identity for a Run): a unit
-/// the journal holds already is not run again. Checks N ≥ 1,000 as `run` does.
+/// The Run's units on the given journal, in the units' order rearranged by `reorder` (identity for a Run): a unit the
+/// journal holds already is not run again. `elapsed` gives the seconds on the caller's clock, for each unit's time.
+/// Checks N ≥ 1,000 as `run` does.
 let runUnits
     (inputs: FiTestInputs)
     (runner: ILifeRunner)
     (parallelism: int)
     (taskOrder: TaskOrder)
+    (elapsed: unit -> float)
     (reorder: UnitKey list -> UnitKey list)
     (journal: IUnitJournal)
     : Result<UnitsRun, MonteCarloError> =
     confirmEnoughLives inputs
-    |> Result.bind (fun () -> runUnitsWith (context inputs runner parallelism taskOrder) reorder journal)
+    |> Result.bind (fun () -> runUnitsWith (context inputs runner parallelism taskOrder) elapsed reorder journal)
 
-/// `runAtStatedLives` with the units in REQ-MC-13.8's order rearranged by `reorder`: the seam for a test that the order
-/// changes no result (REQ-MC-13.8).
+/// `runAtStatedLives` with the units' order rearranged by `reorder`: the seam for a test that the order
+/// changes no result.
 let runAtStatedLivesInOrder
     (inputs: FiTestInputs)
     (runner: ILifeRunner)
@@ -1290,7 +1306,7 @@ let runAtStatedLivesInOrder
     (reorder: UnitKey list -> UnitKey list)
     : Result<FiTestResult, MonteCarloError> =
     let ctx = context inputs runner parallelism taskOrder
-    runUnitsWith ctx reorder (MemoryJournal()) |> Result.map (assemble ctx)
+    runUnitsWith ctx (fun () -> 0.0) reorder (MemoryJournal()) |> Result.map (assemble ctx)
 
 /// The Run's orchestration below its N ≥ 1,000 check: every other step of `run`, at whatever number of Lives the
 /// inputs give. It is the seam the determinism tests use at a small N (REQ-MC-6.4); a Run always goes through `run`.
@@ -1302,7 +1318,7 @@ let runAtStatedLives
     : Result<FiTestResult, MonteCarloError> =
     runAtStatedLivesInOrder inputs runner parallelism taskOrder id
 
-/// Runs the financial independence test, every Life through the runner. Units run one at a time in REQ-MC-13.8's order;
+/// Runs the financial independence test, every Life through the runner. Units run one at a time in the units' order;
 /// Lives of one task run in ascending n and every count, share and percentile is reduced in index order after its
 /// phase, so results are identical whatever the parallelism and task order; a failing Run names the same Life whatever
 /// they are.

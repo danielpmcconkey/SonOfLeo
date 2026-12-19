@@ -203,7 +203,7 @@ type Healthcare =
       supplementalPerPersonMonthlyToday: float<usdToday>
       acaTaxHouseholdByYear: Map<int, int> }
 
-/// How the annual plan is made (REQ-MC-9.2): on the year's totals (Estimate, the default), or by rehearsing the
+/// How the annual plan is made: on the year's totals (Estimate, the default), or by rehearsing the
 /// remaining months through the month rules (Projection).
 type PlanMethod =
     | Estimate
@@ -238,7 +238,7 @@ type TestParameters =
       assumptionSets: string list
       searchStart: Month.Month option
       searchEnd: Month.Month
-      // The months of the year (1 to 12) whose first days are candidates (REQ-MC-12.1).
+      // The months of the year (1 to 12) whose first days are candidates.
       candidateMonths: int list
       gridStep: float<usdToday>
       gridCeiling: float<usdToday>

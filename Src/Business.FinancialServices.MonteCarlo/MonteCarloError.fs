@@ -88,9 +88,11 @@ type MonteCarloError =
     | RunFailedUnexpectedly of string * string
     | RunInputsFingerprintMismatch of string * string * string
     | RunNotMarkedFailed of string * string * string
+    | RunNotFingerprinted of string
     | RunNotResumable of string * string
     | RunStoppedAfterUnits of string * int
     | RunUnitNotStored of string * string
+    | RunUnitsNotOrderable of string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
     | RulesRoundingModeUnknown of string * string
@@ -201,6 +203,9 @@ type MonteCarloError =
             | RunFailedUnexpectedly(runId, message) -> $"Run {runId} failed unexpectedly after its header was written: {message}"
             | RunInputsFingerprintMismatch(runId, recorded, now) ->
                 $"Run {runId} cannot be resumed: its stored inputs no longer match the fingerprint its header recorded ({recorded}; now {now})."
+            | RunNotFingerprinted runId ->
+                $"Run {runId} cannot be resumed: it was stored before Runs recorded a fingerprint of their inputs, so a change to them could not be detected."
+            | RunUnitsNotOrderable unitName -> $"No unit left to run can start: {unitName} and every other waits on a unit not run."
             | RunNotResumable(runId, status) -> $"Run {runId} cannot be resumed: it is {status}. Only a Run still running can be resumed."
             | RunStoppedAfterUnits(runId, units) -> $"Run {runId} was stopped after {units} stored units; resume it by its id."
             | RunUnitNotStored(unitName, message) -> $"The unit {unitName} could not be stored: {message}"

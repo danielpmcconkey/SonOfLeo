@@ -1150,9 +1150,10 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
   stored results and report are identical to those of the same Run uninterrupted. A resume is
   refused when the inputs or code version differ from the stored Run's. The report is written only
   when the Run is complete. (Dan, 2026-12-19: "we also want it to save as you go")
-  - A candidate's measurement at its Requirement (REQ-MC-12.6) under one correlation value, its
-    replays at the Requirement, and the present-position test (REQ-MC-12.10) under one correlation
-    value are units of their own. A set's Projected Split and stored Projection Lives are stored
+  - A candidate's measurement at its Requirement (REQ-MC-12.6) under one correlation value (under
+    the first value, with its replays at the Requirement, which run once), and the present-position
+    test (REQ-MC-12.10) under one correlation value are units of their own. (Replays with the
+    first value's measurement: 2026-12-19) A set's Projected Split and stored Projection Lives are stored
     with its first unit. Results that span candidates (the household's path, the position check,
     the percentile Lives, the chart's Lives, the counts of unsettled plans) are the Run's last
     unit, computed after every other from stored values and values regenerated from the Run's
@@ -1177,8 +1178,8 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
     Retirement Lives as the mean of the stored units of its kind (candidate, measurement,
     present position, last; of every stored unit when none of its kind is), plus 2 × 2 × N
     Projection Lives for each set whose Projection Lives have not yet run (the sensitivities that
-    reuse the deciding set's share its). Each set's Projected Split is reported at every candidate,
-    apart from the finished candidates, once its first unit is stored. (2026-12-19)
+    reuse the deciding set's share its). Each set's Projected Split is reported at every candidate
+    once its first unit is stored. (2026-12-19)
 - **REQ-MC-13.8** Units run in an order that sketches the whole curve early: the deciding
   Assumption Set under the first correlation value first; within it, candidates coarse to fine
   (every 12th candidate across the search range, then the 6th, then the 3rd, then the rest); then
