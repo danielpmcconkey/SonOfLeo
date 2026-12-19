@@ -65,6 +65,8 @@ type MonteCarloError =
     | HouseholdValueOutOfRange of string * string * string
     | InflationPathTooShort of string * int * string * string
     | LifeFailedUnexpectedly of string * string
+    | LifeRunnerAssumptionSetUnknown of string
+    | LifeRunnerRulesVersionUnknown of string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
     | MarketHistoryIsEmpty
@@ -72,6 +74,7 @@ type MonteCarloError =
     | MarketHistoryRowMalformed of int * string
     | PlanDidNotConverge of string * int * int
     | ProjectionRecordMissingCandidate of string * string
+    | RescaleLockedAmountWithoutLockedAccount of string * float
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
@@ -159,6 +162,8 @@ type MonteCarloError =
             | HouseholdValueOutOfRange(item, value, expected) -> $"Household configuration item {item} is {value}; it must be {expected}."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
             | LifeFailedUnexpectedly(life, message) -> $"The {life} failed unexpectedly: {message}"
+            | LifeRunnerAssumptionSetUnknown set -> $"A Life names Assumption Set {set}, which the Run does not hold."
+            | LifeRunnerRulesVersionUnknown version -> $"A Life names rules data version {version}, which the Run does not hold."
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
@@ -166,6 +171,8 @@ type MonteCarloError =
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
             | PlanDidNotConverge(life, year, limit) -> $"The annual plan for {year} of the {life} did not converge within {limit} iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
+            | RescaleLockedAmountWithoutLockedAccount(retirementDate, amount) ->
+                $"A Retirement Life at {retirementDate} was given a locked amount of {amount}, but the household has no account locked then to hold it."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."

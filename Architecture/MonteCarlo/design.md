@@ -685,7 +685,20 @@ switch (flagged, `flags.md`). Monthly cost: a dozen multiplications.
 
 The ratio is a DU, `Ratio of float | FullyFunded` (PV ≤ 0): `FullyFunded` passes any minimum and is
 never the lowest ratio while a finite one exists. It is stored as a null `lowest_funded_ratio`
-with `fully_funded = true` (AR-17), never as an infinite double.
+with `fully_funded = true` (AR-17), never as an infinite double. Inside the core, the shared
+contract (`RetirementOutcome.lowestFundedRatio`, `ReplayWindowEnd.fundedRatioAtEndOfLivedWindow`,
+§3.11) carries the ratio as a float, `FullyFunded` as +∞ (it passes any minimum by `>=`); slice 14
+maps +∞ to the report's and the results store's `FullyFunded` before storing (2026-12-19).
+
+A not-yet-fixed primary insurance amount (before the December ahead of the Person's indexing
+year) is computed from what the Life knows at the month's end: its own inflation through the
+month, the Assumption Set's expected inflation after it, so each later year's wage index grows at
+expected inflation plus the real-wage differential; it is January of the eligibility year's amount,
+brought back to the month at that expected wage rate, from which the annuity grows it. In the
+scheduled-benefits sensitivity the shape is 1 in every year (the Life is judged on the benefits it
+is paid, REQ-MC-12.12). A Person whose indexing year is after the Horizon's year is paid nothing in
+the Life and is left out (their entitlement is not computed; the Future ends at the Horizon)
+(2026-12-19).
 
 ### 3.10 Rescaling a Projection Life (REQ-MC-6.2)
 
@@ -695,7 +708,10 @@ same function the Projection Life records, the position check and the crossings 
 pair by the Life's cumulative inflation to the candidate, and multiplies by the two factors (I-7).
 Zero available funds: the amount enters the brokerage's new-money slots at its target mix, basis
 equal to cost, lots acquired in the candidate month. Zero locked funds: it enters the primary
-Person's employer plan at its target mix. The HSA is unchanged. Each account's prior December 31
+Person's employer plan at its target mix if that plan is locked at the candidate, otherwise the
+first account locked then (never an account available by the rule of 55 or 59½, so the Life holds
+the pair tested); a positive locked amount with no locked account is an error the FI test cannot
+produce (2026-12-19). The HSA is unchanged. Each account's prior December 31
 balance (§3.4) is multiplied by that account's factor (a tax-deferred account is wholly available
 or wholly locked), so the Retirement Date's year's RMDs are on the rescaled balance (2026-12-18).
 
@@ -713,7 +729,8 @@ first) fix the types that cross slice boundaries:
   Sales, lowest Funded Ratio and month, Stress-free, year-end Portfolio, countable wealth and
   cumulative inflation, year taxes, healthcare and credit), the policy it ran under (a reference to
   the policy's name, version and parameters, REQ-MC-9.1; plan review PR-4) plus, for a replay,
-  `windowEnd` and the Funded Ratio at it;
+  `windowEnd` and the Funded Ratio at the end of the lived window (at `windowEnd`, or at the
+  bankrupt month of a replay bankrupt within the window; 2026-12-19);
 - `LifeRequest`: (scope, Future set or replay start month, n, candidate, tested pair or `Unrescaled`,
   `stopAtWindowEnd`);
 - `ILifeRunner`: `runProjection` and `runRetirement : LifeRequest -> Result<RetirementOutcome,

@@ -47,9 +47,48 @@ let ``REQ-MC-12.2 a candidate's pass verdict is reported under each configured c
         [ -0.3, [ false; true; true; true ]; 0.3, [ false; false; true; true ] ],
         searches |> List.map (fun s -> s.searchCorrelation, s.points |> Array.map _.passed |> Array.toList))
 
-[<Fact(Skip = "carried to slice 10: the Futures and the Lives simulated under an Assumption Set and correlation value are the real Life runner's")>]
+[<Fact>]
 let ``REQ-MC-12.2 no two (Assumption Set, correlation value) pairs share Futures or Projection Lives: the two correlation values' Futures differ, and each set's Lives are simulated under that set's assumptions`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    // The real Life runner on RetirementLife.fs's plain household. Future 3 of the Validation set under each of the
+    // four (Assumption Set, correlation) pairs, Vanguard and J.P. Morgan at -0.3 and 0.3, generated here from the set and
+    // correlation: no two alike (the bond returns differ between any two; under one set the two correlations may share
+    // the stock draws). The runner's Projection Life 3 under each pair is the Projection Life lived here on
+    // that pair's own Future, and differs from every other pair's; its Retirement Life 3 under J.P. Morgan is the
+    // Life lived on J.P. Morgan's Future, judged under J.P. Morgan's assumptions, not Vanguard's.
+    let RL = Tests.Isolated.MonteCarlo.RetirementLife.runnerContext
+    let ctx = RL ()
+    let orFail r = Tests.Isolated.MonteCarlo.WorkingLife.orFail r
+    let pairs = [ "Vanguard", -0.3; "Vanguard", 0.3; "J.P. Morgan", -0.3; "J.P. Morgan", 0.3 ]
+    let scopeOf (set, correlation) = Tests.Isolated.MonteCarlo.RetirementLife.scopeFor ctx set correlation
+    let futureOf (set, correlation) =
+        LifeRunner.futureFor ctx (Tests.Isolated.MonteCarlo.RetirementLife.setNamed set) (scopeOf (set, correlation)) Validation 3 |> orFail
+    let futures = pairs |> List.map futureOf
+    for i in 0 .. pairs.Length - 1 do
+        for j in i + 1 .. pairs.Length - 1 do
+            let a, _ = futures[i]
+            let b, _ = futures[j]
+            check.True(sprintf "%A and %A have different Futures" pairs[i] pairs[j], (a <> b && a.bondTotal <> b.bondTotal))
+    let runner = LifeRunner.create (Tests.Isolated.MonteCarlo.RetirementLife.runnerInputsFor ctx)
+    let records =
+        pairs
+        |> List.map (fun p -> runner.RunProjection { scope = scopeOf p; futureSet = Validation; n = 3 } |> orFail)
+    for i in 0 .. pairs.Length - 1 do
+        let future, tables = futures[i]
+        let own = (ProjectionLife.run ctx future tables 3 |> orFail).record
+        check.True(sprintf "%A's Projection Life 3 is lived on its own Future" pairs[i], (records[i] = own))
+        for j in i + 1 .. pairs.Length - 1 do
+            check.True(sprintf "%A and %A have different Projection Lives" pairs[i] pairs[j], (records[i] <> records[j]))
+    let candidate = Month.create 2027 6
+    let pair = Pair(200000.0<usdToday>, 300000.0<usdToday>)
+    let lived (set: string) (future: Future, tables: FutureTables) =
+        let snapshot =
+            let output = ProjectionLife.run ctx future tables 3 |> orFail
+            output.snapshots[Month.monthsFrom output.record.firstCandidate candidate]
+        Tests.Isolated.MonteCarlo.RetirementLife.lifeOnFuture ctx (Tests.Isolated.MonteCarlo.RetirementLife.setNamed set) future tables snapshot candidate pair
+    let byRunner = runner.RunRetirement(Tests.Isolated.MonteCarlo.RetirementLife.requestFor (scopeOf pairs[2]) 3 candidate pair) |> orFail
+    check.True("J.P. Morgan's Retirement Life 3 is lived on its Future under its assumptions", (byRunner = lived "J.P. Morgan" futures[2]))
+    check.True("and is not the Life on Vanguard's Future", (byRunner <> lived "Vanguard" futures[0]))
 
 // =============================================================================
 // REQ-MC-12.6 — the number of Lives
@@ -514,7 +553,7 @@ let private variedOutcome (r: LifeRequest) : RetirementOutcome =
     let set = if r.scope.assumptionSet = "B" then 17 else 0
     let h = (r.n * 7919 + int amount * 31 + correlation * 101 + source * 13 + set) % 97
     if isReplay r then
-        if h < 3 then { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 0.9 } } else fine
+        if h < 3 then { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = 0.9 } } else fine
     elif h < (if amount < 300.0 then 12 else 4) then bankruptAt (m 2050 1) (float (h % 7) + 0.5)
     elif h < 20 then stressed
     else fine

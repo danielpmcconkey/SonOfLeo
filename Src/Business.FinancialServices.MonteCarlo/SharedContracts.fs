@@ -63,12 +63,18 @@ type YearEndRecord =
       healthcare: float<usd>
       premiumTaxCredit: float<usd> }
 
-type ReplayWindowEnd = { windowEnd: Month.Month; fundedRatioAtWindowEnd: float }
+/// A replay's window and its Funded Ratio at the end of the lived window: at the window's last month, or, for a replay
+/// bankrupt within the window, at the bankrupt month, the last it lived (such a replay fails on its bankruptcy
+/// whatever the ratio). +∞ means fully funded (a present value of zero or less); map it to the results' FullyFunded
+/// before storing.
+type ReplayWindowEnd = { windowEnd: Month.Month; fundedRatioAtEndOfLivedWindow: float }
 
 type RetirementOutcome =
     { policy: PolicyReference
       bankruptcy: Bankruptcy option
       forcedEquitySales: ForcedEquitySale list
+      // +∞ means fully funded in every month (a present value of zero or less); map it to the results' FullyFunded
+      // before storing.
       lowestFundedRatio: float
       lowestFundedRatioMonth: Month.Month
       stressFree: bool
