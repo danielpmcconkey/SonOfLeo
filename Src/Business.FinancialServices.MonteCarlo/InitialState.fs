@@ -51,7 +51,10 @@ type Context =
       hsaAccounts: int list
       rothConversionYears: Result<float, MonteCarloError>
       taxDeferredByKindAndOwner: int[]
-      rothByKindAndOwner: int[] }
+      rothByKindAndOwner: int[]
+      // The months the primary Person reaches 59½ and 65 (Ages.firstMonthAtAge): the age bands' bounds.
+      primaryFiftyNineAndAHalf: Month.Month
+      primarySixtyFive: Month.Month }
 
 let private entryOf (tables: RunTables) (accountName: string) : int option =
     tables.accounts |> Array.tryFind (fun a -> a.memberAccounts |> List.contains accountName) |> Option.map _.index
@@ -141,6 +144,8 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
                     if not (AccountKind.isTaxDeferred k) then None
                     elif k = EmployerPlan then Some 0
                     else Some 1)
+              primaryFiftyNineAndAHalf = Ages.firstMonthAtAge (primary household).birthdate 59 6
+              primarySixtyFive = Ages.firstMonthAtAge (primary household).birthdate 65 0
               rothByKindAndOwner =
                 byKindAndOwner (fun k ->
                     match k with

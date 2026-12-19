@@ -110,10 +110,13 @@ let private ownerIsFiftyNineAndAHalf (ctx: Context) (account: int) (month: Month
 let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: LifeState) : Result<FundedMonth, MonteCarloError> =
     let month = inputs.month
     let retirementDate = inputs.retirementDate
-    let primaryBirthdate = (primary ctx.household).birthdate
     let accountCount = ctx.runTables.accounts.Length
     let atPeak = tables.atPeak[Month.monthsFrom tables.firstMonth month]
-    let band = ageBand primaryBirthdate month
+    // ageBand, its bounds read once for the Run.
+    let band =
+        if month >= ctx.primarySixtyFive then FromSixtyFive
+        elif month >= ctx.primaryFiftyNineAndAHalf then FiftyNineAndAHalfToSixtyFive
+        else BeforeFiftyNineAndAHalf
     let withdrawn = Array.create accountCount 0.0<usd>
     let conversions =
         Array.init accountCount (fun a -> if a < inputs.rothConversions.Length then inputs.rothConversions[a] else [])
