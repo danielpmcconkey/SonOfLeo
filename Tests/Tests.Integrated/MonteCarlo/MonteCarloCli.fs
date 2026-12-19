@@ -703,6 +703,7 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
         Assert.Equal(1, policy.policy.version)
         Assert.Equal<(string * float) list>(
             [ "acaCapMargin", 1000.0
+              "annualPlanMethod.projection", 1.0
               "bondBucketYears", 4.0
               "bracketFillTopRate", 0.12
               "cashBucketYears", 1.0
@@ -1102,4 +1103,24 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
 
     [<Fact>]
     member _.``REQ-MC-9.1 REQ-MC-13.2 a Run whose configuration names no annual plan method records estimate as the method in its stored policy parameters`` () =
-        Assert.Fail "placeholder: not yet written"
+        // Run A's inputs, with the annual plan method (the exemplar names projection) taken out of the configuration,
+        // made unique to the call. The Run is stopped once its header is stored (the stop seam, REQ-MC-13.6): the
+        // header, written before any Life, is where a Run records its policy (REQ-MC-13.2), and nothing after rewrites it.
+        let sources = MonteCarloRoutes.sourcesOf (headerA ()) |> orFail
+        let root = JsonNode.Parse(uniquelyNamed sources.householdJson)
+        Assert.Equal("projection", root.["policy"].["annualPlanMethod"].GetValue<string>())
+        root.["policy"].AsObject().Remove "annualPlanMethod" |> ignore
+        let household = root.ToJsonString()
+        let prepared = MonteCarloRoutes.prepare { sources with householdJson = household } |> orFail
+        let directory = freshDirectory ()
+        let started = Clock.now ()
+        try
+            MonteCarloRoutes.runPreparedStoppingAfter (fun inputs -> LifeRunner.create inputs :> ILifeRunner) ignore directory 4 0 prepared
+            |> ignore
+            let runId = MonteCarloResultsStore.runIdsSince started household |> List.exactlyOne
+            let methods = (stored runId).run.policy.parameters |> List.filter (fun (name, _) -> name.StartsWith "annualPlanMethod.")
+            Assert.Equal<(string * float) list>([ "annualPlanMethod.estimate", 1.0 ], methods)
+        finally
+            for runId in MonteCarloResultsStore.runIdsSince started household do
+                deleteRun runId
+            deleteDirectory directory

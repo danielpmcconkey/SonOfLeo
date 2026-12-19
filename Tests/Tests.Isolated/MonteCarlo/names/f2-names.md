@@ -253,3 +253,78 @@ f2-seen-to-fail.md.
 ### Build lead's step-9 ruling on F2-S11-1 (renamed)
 
 `REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life records its state, available funds, countable wealth and cumulative inflation at the first of each configured candidate month and of no other month` is now `... at the first of each configured candidate month`. Whether the record also holds the months between is storage, not a requirement. Rewritten by the build lead: March 503,000 and June 506,000 at their own indices; seen to fail with June perturbed to 506,001 ("Expected: 506001, Actual: 506000").
+
+## Step 9 and 10 (save as you go, resume, progress and the units' order: REQ-MC-13.6–13.8)
+
+Read against the Src at 8b00441 (UnitOrder.fs; FiTest's `unitsOf`, `runUnits`, `runAtStatedLivesInOrder` and the unit
+journal; MonteCarloRoutes' `runPreparedStoppingAfter`, `resumeWith`, `progress` and `inputsFingerprint`; RunUnit.fs and
+migration 202612191300; the progress converter). Written: the nine UnitOrder.fs names, the 29 MonteCarloResume.fs names
+and the MonteCarloCli.fs stored-policy name, and the build lead's ruling on the existing MonteCarloCli.fs policy test
+(`annualPlanMethod.projection` = 1 added to its expected parameters, nothing else changed). Every assertion seen to fail:
+f2-seen-to-fail.md. No name was renamed, added or dropped.
+
+### How the tests reach the behaviour
+
+- *UnitOrder.fs* reads the order from the Run's own list (`FiTest.unitsOf`), each unit described by kind, set (kind,
+  rules set, Assumption Set, variant), correlation value and candidate, on the stand-in Run's inputs; every expected order
+  is written out by hand. The order-independence test runs the stand-in Run with every phase (`everyPhase`, as in
+  FiTestOrchestration.fs) through `runAtStatedLivesInOrder` in order and with `List.rev`, and checks first that the
+  reversed Run really ran in another order (its first Retirement Life is parameter uncertainty's, not the deciding set's).
+- *MonteCarloResume.fs* makes every Run in process through the Run's routes, on Run A's configuration (MonteCarloCli.fs)
+  with no alternate rules set and two candidates, the first the month after the as-of month (so present-position units
+  run): 27 units. The real Life runner is wrapped to record every Retirement Life asked for. A Run is interrupted only by
+  `runPreparedStoppingAfter`; the fingerprint and code-version refusals change one header column with plain SQL on the
+  results test database. "Ids and times aside" masks the Run's id (and every row id derived from it), the start and
+  completion instants, the report's id and instants, and `run_unit.seconds`; `run_unit`'s name, ordinal, Lives, replay
+  verdict and counts are compared. Shared Runs (made once, deleted by the class's cleanup): the uninterrupted Run (its
+  header's status read after each unit from its log), Runs stopped after 1, 6 and 27 units, a Run stopped after 1 unit
+  and resumed, a Run whose progress is read after every unit and by a second thread throughout, and two Runs on a runner
+  that makes chosen Lives bankrupt (the second correlation value's $10,000 Available Lives, stopped after 4 units; the
+  first value's $20,000 Available Lives, the ceiling, stopped after 1) to give a candidate two different least passing
+  amounts and a failing amount above a passing one. "Every row of the results database" is a digest of every row of
+  every table of the `montecarlo` schema (test collections do not run in parallel here).
+- *MonteCarloCli.fs*, the stored-policy name: Run A's inputs with `policy.annualPlanMethod` removed, stopped once the
+  header is stored (the header is where the policy is recorded and nothing later rewrites it).
+
+### Step-10 notes (no name softened)
+
+- **F2-T1 "Complete once its last unit is stored."** The Src marks the Run Completed in its own results operation after
+  the last unit is stored, so for a moment (the state the brief's k = last stop leaves) a Run with every unit stored reads
+  Running; the F2-3 ruling says "the header records the Run complete when it is stored". The test asserts Running after
+  every unit before the last and Completed once the Run returns; it does not assert the status in that moment.
+- **F2-T2 Lives asked for twice.** A Run asks for some Retirement Lives twice in one execution (a scan's Lives at the
+  amount its measurement then measures are the same requests), so "none of the k again" is checked as counts: the
+  stop's and the resume's Lives together equal the uninterrupted Run's, request for request and as many times each.
+
+### Step 11: tests failing against the Src
+
+- **F2-S11-2 (Src)** `REQ-MC-13.6 a Run stopped after its first unit is stored, resumed by its id, ends with stored rows
+  and a report identical to the same Run uninterrupted, ids and times aside` and `... stopped after a unit in the middle
+  of its order ...`. Every results row, the header and the report are identical; the `run_unit` rows are not. The first
+  unit the resume runs in a residency group whose first unit was stored before the stop records the group's regenerated
+  Projection Lives among its own: after a stop at 1, unit 2 (`candidate|MainSearch|2027.1|Vanguard|Baseline|c0|...`)
+  records 6,706 Lives where the uninterrupted Run's records 2,706 (the 4,000 are 2 correlation values × 2 Future sets ×
+  1,000 Projection Lives; FiTest.runUnitsWith, `stateOf` returns the projection Lives the first time a group is needed in
+  this execution and `unitLives = projectionLives + lives`). Failure: "Assert.Equal() Failure: Collections differ"
+  (MonteCarloResume.fs `assertIdentical`, the unit rows). The spec: "its stored results ... are identical to those of
+  the same Run uninterrupted", and the brief masks only `run_unit.seconds`. Suggested fix: count a group's Projection
+  Lives only with the unit that stores them (the group's first unit stored), not again with the first unit a resume runs;
+  or the build lead rules that `run_unit.lives` is bookkeeping, not a result, and the tests mask it.
+- **F2-S11-3 (spec or Src)** `REQ-MC-13.7 progress reports the hours left as the remaining units' Lives at the seconds
+  per Life the stored units took`. Seconds per Life is right (the stored units' seconds over their Lives). The hours left
+  are not the remaining units' Lives at that rate: on the Run stopped after 6 units, the 21 remaining units' 71,348
+  Lives (as the same Run uninterrupted stored them) at the stored rate give 0.0066189 hours; progress says 0.0076113
+  (the figures move with the machine's speed from Run to Run; the ratio, about 0.87, does not). The Src takes each
+  remaining unit's Lives as the mean of the stored units of its kind (candidate, measurement, present, last), the first
+  candidate unit's 4,000 Projection Lives included. Failure: "Assert.InRange() Failure: Value not in range / Range:
+  (0.0066189219048247341 - 0.0066189219180625772) / Actual: 0.0076113241812713808". A remaining unit's Lives cannot
+  be known before it runs (a scan stops early), so the spec as written cannot be met exactly by any implementation; the
+  spec should say how the remaining Lives are estimated (the Src's kind mean is one way, but then counting Projection
+  Lives into a candidate unit's mean inflates it) and the test will assert that.
+- **F2-S11-4 (Src)** `REQ-MC-13.7 progress reports each set's Projected Split once that set's first unit is stored`.
+  After the deciding set's first unit, the set's Projected Split is stored for both candidates, but progress reports it
+  only inside a finished candidate's entry, so the second candidate's split (no unit of that candidate stored yet) is not
+  reported. Failure: "Assert.Equal() Failure: Values differ / Expected: Some((12491.57031184436, 8553.259926127674)) /
+  Actual: null". REQ-MC-13.7 lists "and the Projected Split" beside the per-candidate figures, not as one of them.
+  Suggested fix: print and write the set's Projected Split at every candidate once stored (the `Progress.splits` the
+  converter already reads), apart from the finished candidates.
