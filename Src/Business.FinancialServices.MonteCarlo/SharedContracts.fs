@@ -79,7 +79,11 @@ type RetirementOutcome =
       lowestFundedRatioMonth: Month.Month
       stressFree: bool
       yearEnds: YearEndRecord list
-      replayWindow: ReplayWindowEnd option }
+      replayWindow: ReplayWindowEnd option
+      // The annual plans the Life made and, of them, those left unsettled (not converged within the iteration limit):
+      // the Run counts them; they are not stored.
+      plans: int
+      unsettledPlans: int }
 
 type SearchKind =
     | AvailableSearch

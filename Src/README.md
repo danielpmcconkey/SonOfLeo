@@ -82,7 +82,8 @@ dotnet run --project Src/Ui.MonteCarloCli -- estimate --household <file> [--as-o
 `--as-of` defaults to today; `--threads` to the processor count (results do not depend on it). The household
 configuration lives outside the repository, and the report directory must too (the route refuses one inside a working
 tree). `run` prints the projected duration first and warns above ten hours; it prints the Run's id, the report's path,
-the Lives simulated, the wall time and Lives a second. `rerun` re-simulates a stored Run's own inputs under the same
+the Lives simulated, the wall time and Lives a second, and for each Assumption Set its count of unsettled plans (annual
+plans not converged within 100 iterations, REQ-MC-9.2), also written to the log. `rerun` re-simulates a stored Run's own inputs under the same
 code version and stores a new Run that names it. Exit codes: 0 done, 1 the Run's error on stderr, 2 a command line it
 cannot read (usage on stderr, nothing run). The format of the household configuration is documented by the invented
 exemplar, `Tests/Tests.Helpers/MonteCarlo/household.exemplar.json`.

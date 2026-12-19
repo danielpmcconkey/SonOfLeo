@@ -605,3 +605,40 @@ let ``REQ-MC-6.4 when the lowest-indexed failing Life throws, the Run names that
             | Some(LifeFailedUnexpectedly(life, message)) -> life.Contains "Validation Future 850" && life.Contains "TotalSearch", message
             | other -> false, $"{other}")
     Assert.Equal<(bool * string) list>(List.replicate 4 (true, "chosen throw T"), named)
+
+// =============================================================================
+// REQ-MC-9.2 — the Run's count of unsettled plans
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-9.2 the Run counts, for each Assumption Set, the plans and unsettled plans of every Retirement Life simulated under it`` () =
+    // Two Assumption Sets, A (deciding) and B. Every Life made 4 plans; in B, Lives whose n ends in 3 left one unsettled
+    // (n = 3, 23, 43, ... two). The counts are taken over every Retirement Life the stub was asked for, set by set.
+    let unsettledOf (r: LifeRequest) =
+        if r.scope.assumptionSet = "B" && r.n % 10 = 3 then (if r.n % 20 = 3 then 2 else 1) else 0
+    let result, stub =
+        run { oneCandidate with assumptionSets = [ "A"; "B" ] } (fun r ->
+            { passesFrom 200.0 r with
+                plans = 4
+                unsettledPlans = unsettledOf r })
+    let expected (set: string) =
+        let lives = stub.Retirements |> List.filter (fun r -> r.scope.assumptionSet = set)
+        { unsettledSet = set
+          lives = int64 lives.Length
+          livesWithUnsettledPlan = lives |> List.filter (fun r -> unsettledOf r > 0) |> List.length |> int64
+          plans = 4L * int64 lives.Length
+          unsettledPlans = lives |> List.sumBy unsettledOf |> int64 }
+    Assert.Equal<UnsettledPlans list>([ expected "A"; expected "B" ], result.unsettledPlans)
+    Assert.True(result.unsettledPlans[1].unsettledPlans > 0L, "B has unsettled plans")
+    Assert.Equal(0L, result.unsettledPlans[0].unsettledPlans)
+
+[<Fact>]
+let ``REQ-MC-9.2 the Run's log gives each Assumption Set's count of unsettled plans, of its plans, and the Lives that had one`` () =
+    let counts =
+        [ { unsettledSet = "Vanguard"; lives = 1200L; livesWithUnsettledPlan = 3L; plans = 48000L; unsettledPlans = 4L }
+          { unsettledSet = "BlackRock"; lives = 900L; livesWithUnsettledPlan = 0L; plans = 36000L; unsettledPlans = 0L } ]
+    Assert.Equal<string list>(
+        [ "Unsettled plans, Vanguard: 4 of 48000 plans, in 3 of 1200 Lives"
+          "Unsettled plans, BlackRock: 0 of 36000 plans, in 0 of 900 Lives" ],
+        Ui.InterfaceBridge.Routes.MonteCarloRoutes.unsettledPlansLines counts
+    )

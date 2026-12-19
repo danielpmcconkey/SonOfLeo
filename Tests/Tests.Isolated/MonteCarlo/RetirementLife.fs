@@ -169,6 +169,16 @@ let ``REQ-MC-6.2 a Retirement Life that is never bankrupt steps through the last
     check.Int(37, t.months.Length)
 
 [<Fact>]
+let ``REQ-MC-9.2 a Retirement Life's outcome counts its plans, one in the Retirement Date's month and one each January after, none unsettled when each converges`` () =
+    let check = Check()
+    // January 2027 to January 2030: plans in January 2027 (the Retirement Date's month), 2028, 2029 and 2030.
+    let c = lifeOf id (zeroFuture ()) (fun fx -> F.putCash fx 100000.0)
+    let t = trace c (pairOf 100000.0 0.0)
+    check.Int(4, t.outcome.plans)
+    check.Int(4, t.months |> List.filter (fun r -> r.plan.IsSome) |> List.length)
+    check.Int(0, t.outcome.unsettledPlans)
+
+[<Fact>]
 let ``REQ-MC-6.2 when the Horizon birthday falls on the 1st of a month, the Life's last month is the month before`` () =
     let check = Check()
     let lastFor (born: LocalDate) =

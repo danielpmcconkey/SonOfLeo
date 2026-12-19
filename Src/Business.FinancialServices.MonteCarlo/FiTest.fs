@@ -176,6 +176,16 @@ type ChartLives =
       chartTotalRequirement: float<usdToday>
       outcomes: RetirementOutcome[] }
 
+/// One Assumption Set's count of unsettled plans (annual plans not converged within the iteration limit) over every
+/// Retirement Life the Run simulated under it: its Lives and those with an unsettled plan, its plans and those
+/// unsettled.
+type UnsettledPlans =
+    { unsettledSet: string
+      lives: int64
+      livesWithUnsettledPlan: int64
+      plans: int64
+      unsettledPlans: int64 }
+
 type FiTestResult =
     { candidateMonths: Month.Month[]
       groups: GroupResult list
@@ -184,7 +194,9 @@ type FiTestResult =
       chartLives: ChartLives option
       approximation: ApproximationLife list
       positionCheck: PositionCheck.PositionCheck
-      livesSimulated: int64 }
+      livesSimulated: int64
+      // By Assumption Set, in the configured order.
+      unsettledPlans: UnsettledPlans list }
 
 // ---- deterministic parallel work ----
 
@@ -230,7 +242,9 @@ type private Context =
       amounts: float<usdToday>[]
       thresholds: PassRule.Thresholds
       // By candidate index: the start months whose history covers that candidate's window, in configured order.
-      replayStarts: Month.Month[][] }
+      replayStarts: Month.Month[][]
+      // By Assumption Set: its Retirement Lives, those with an unsettled plan, their plans and those unsettled.
+      tallies: Map<string, int64[]> }
 
 let private futureSets = [| Validation; Test |]
 
@@ -277,8 +291,22 @@ let private attempt
             floor.Record(key, e)
             None
 
+// Sums, so the counts do not depend on the order the Lives ran in.
+let private tally (ctx: Context) (request: LifeRequest) (outcome: RetirementOutcome) : unit =
+    match ctx.tallies |> Map.tryFind request.scope.assumptionSet with
+    | Some counts ->
+        Threading.Interlocked.Increment(&counts.[0]) |> ignore
+        if outcome.unsettledPlans > 0 then
+            Threading.Interlocked.Increment(&counts.[1]) |> ignore
+        Threading.Interlocked.Add(&counts.[2], int64 outcome.plans) |> ignore
+        Threading.Interlocked.Add(&counts.[3], int64 outcome.unsettledPlans) |> ignore
+    | None -> ()
+
 let private retire (ctx: Context) (key: int[]) (request: LifeRequest) : RetirementOutcome option =
     attempt ctx.floor key (fun () -> describeRetirement request) (fun () -> ctx.runner.runRetirement request)
+    |> Option.map (fun outcome ->
+        tally ctx request outcome
+        outcome)
 
 let private ordered (taskOrder: TaskOrder) (costs: int[]) : int[] =
     let indices = Array.init costs.Length id
@@ -879,7 +907,8 @@ let private context (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: i
       correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
       amounts = Grid.amounts inputs.gridStep inputs.gridCeiling
       thresholds = PassRule.thresholds inputs.maxFailureRate inputs.minStressFreeShare inputs.lives
-      replayStarts = candidates |> Array.map qualifyingFor }
+      replayStarts = candidates |> Array.map qualifyingFor
+      tallies = inputs.assumptionSets |> List.map (fun set -> set, Array.zeroCreate 4) |> Map.ofList }
 
 let private groupsOf (inputs: FiTestInputs) : ResidencyGroup list =
     residencyGroups
@@ -927,7 +956,16 @@ let runAtStatedLives
                   approximation = approximation
                   positionCheck = PositionCheck.compute inputs.ruleOf55Age inputs.household ctx.candidates curve
                   livesSimulated =
-                    (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length })))
+                    (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length
+                  unsettledPlans =
+                    inputs.assumptionSets
+                    |> List.map (fun set ->
+                        let counts = ctx.tallies.[set]
+                        { unsettledSet = set
+                          lives = counts.[0]
+                          livesWithUnsettledPlan = counts.[1]
+                          plans = counts.[2]
+                          unsettledPlans = counts.[3] }) })))
 
 /// Runs the financial independence test, every Life through the runner. Lives of one task run in ascending n and every
 /// count, share and percentile is reduced in index order after its phase, so results are identical whatever the

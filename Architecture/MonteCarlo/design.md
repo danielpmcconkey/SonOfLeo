@@ -140,11 +140,13 @@ alternate between two fixed points: from X = 0 it reaches the fixed point with t
 first, which is also the reading least favourable to retiring early (listed in `flags.md`). That
 claim is argued, not proved, so `AnnualPlan.make` is tested at an ACA-cliff configuration (a year
 whose income sits just under the cutoff) for convergence and for the smaller-credit fixed point
-(AR-15). A plan that has not converged after 100 iterations returns
-`MonteCarloError.PlanDidNotConverge` naming the Life (scope, Future set, n, candidate, tested pair)
-and the year, and fails the Run, as REQ-MC-9.2 says. It discards the whole overnight Run; that is
-what the spec says, and it is recorded as a risk, not an escalation (E-2 as ruled). Which Life a
-failing Run names is fixed by §6, whatever the thread order. Clarification (in REQ-MC-9.2): *"The
+(AR-15). A plan that has not converged after 100 iterations does not fail the Run (REQ-MC-9.2 as
+edited 2026-12-19, `spec-edits.md` CV-1; before, it failed the Run and discarded the overnight Run):
+it is unsettled, and takes, among its last 20 iterations, the one with the smallest expected credit,
+then the largest tax estimate, then the largest planned withdrawal (least favourable to retiring
+early, `flags.md`). `AnnualPlan.make` returns the plan with whether it settled; the Life counts its
+plans and its unsettled ones in its outcome, and the Run sums them by Assumption Set
+(`FiTestResult.unsettledPlans`) and writes them to its log and output (not stored). Clarification (in REQ-MC-9.2): *"The
 plan's iteration starts from no withdrawal, no tax and no credit."*
 Damping (2026-12-18, slice 9 fixer ruling CR-7). `AnnualPlan.solvePaced` owns the limit and the $1
 test; the step is a parameter (`AnnualPlan.solve` is the same rule with no damping, which the tests
@@ -153,8 +155,10 @@ after two plain passes, where the steps shrink by a steady ratio it extrapolates
 and where they alternate without shrinking it starts from the midpoint of the last two. Damping only
 chooses where the next pass starts, as a way to reach the same fixed point sooner: a plan is
 accepted only on a pass whose undamped step changes none of W, T and X by $1 or more, so every
-accepted plan is a fixed point of F. No clamp holds the credit: a plan that does not settle fails
-the Run as REQ-MC-9.2 says. Where the cap holds W back, X is the credit on the year the next pass
+accepted plan is a fixed point of F. After 64 passes a pass starts halfway between the last start and
+its step in W and T; after 80, in every value the plan carries into the next projection (W, T, the
+bracket fill, the caps and the income still planned), by the secant (Barzilai-Borwein) factor of
+the last two passes (`speed-pass.md` §7, §8). Where the cap holds W back, X is the credit on the year the next pass
 projects: at the cap, or beyond it where outflows the cap cannot hold back take the year past it, so
 from X = 0 a year straddling the credit's cliff settles on no credit (tested).
 
