@@ -65,6 +65,8 @@ type MonteCarloError =
     | HouseholdValueOutOfRange of string * string * string
     | InflationPathTooShort of string * int * string * string
     | LifeFailedUnexpectedly of string * string
+    | LifeRunnerAssumptionSetUnknown of string
+    | LifeRunnerRulesVersionUnknown of string
     | MarketHistoryHashMismatch of string * string
     | MarketHistoryHeaderUnexpected of string
     | MarketHistoryIsEmpty
@@ -159,6 +161,8 @@ type MonteCarloError =
             | HouseholdValueOutOfRange(item, value, expected) -> $"Household configuration item {item} is {value}; it must be {expected}."
             | InflationPathTooShort(row, year, needed, last) -> $"Rules row {row} for {year} needs the Life's inflation through {needed}, but its path ends at {last}."
             | LifeFailedUnexpectedly(life, message) -> $"The {life} failed unexpectedly: {message}"
+            | LifeRunnerAssumptionSetUnknown set -> $"A Life names Assumption Set {set}, which the Run does not hold."
+            | LifeRunnerRulesVersionUnknown version -> $"A Life names rules data version {version}, which the Run does not hold."
             | MarketHistoryHashMismatch(expected, actual) -> $"The market history CSV's SHA-256 is {actual}, but its version file records {expected}."
             | MarketHistoryHeaderUnexpected header -> $"The market history CSV's header is \"{header}\"; expected \"month,stock,bond,cash,inflation\"."
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
