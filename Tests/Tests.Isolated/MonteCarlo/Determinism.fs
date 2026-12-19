@@ -231,3 +231,32 @@ let ``REQ-MC-13.4 the same recorded inputs run at two different start instants g
     let firstResults = runWith first (freshRunner first) 4 FiTest.LongestFirst
     let laterResults = runWith later (freshRunner later) 4 FiTest.LongestFirst
     assertIdentical firstResults laterResults
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Projection-Life store's memory budget
+
+/// Counts the Projection Lives the runner keeps, as it hands each Projection Life on.
+type private KeptCount(inner: LifeRunner.LifeRunner) =
+    let mutable most = 0
+    member _.Most = most
+
+    interface ILifeRunner with
+        member _.runProjection request =
+            let outcome = inner.RunProjection request
+            most <- max most inner.Kept
+            outcome
+
+        member _.runRetirement request = inner.RunRetirement request
+
+[<Fact>]
+let ``REQ-MC-6.4 a runner whose memory budget keeps no Projection Life gives results identical, value for value, to one that keeps every Projection Life`` () =
+    // A budget of one byte holds no Projection Life: every Retirement Life simulates its Projection Life again. The
+    // default budget (8 GB) holds every one of this small Run's.
+    let p = prepared.Value
+    let none = KeptCount(LifeRunner.createWithBudget 1L p.runnerInputs)
+    let every = KeptCount(LifeRunner.create p.runnerInputs)
+    let withNone = runWith p none 1 FiTest.LongestFirst
+    let withEvery = runWith p every 1 FiTest.LongestFirst
+    Assert.Equal(0, none.Most)
+    Assert.True(every.Most >= smallLives, $"the default budget kept {every.Most} Projection Lives")
+    assertIdentical withEvery withNone

@@ -124,7 +124,9 @@ let private portfolio (s: LifeState) : float<usd> =
     total
 
 // The Life from its started state, month by month from the Retirement Date to its last month or until bankrupt.
-let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Result<RetirementOutcome * MonthRecord list, MonteCarloError> =
+let private live
+    (makePlanWith: AnnualPlan.Scratch -> Retirement -> DeterministicPath.DeterministicPath -> Month.Month -> TaxState -> LifeState -> Result<AnnualPlan.Solved, MonteCarloError>)
+    (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Result<RetirementOutcome * MonthRecord list, MonteCarloError> =
     let ctx = inputs.ctx
     let c = configuration ctx.household
     let tables = inputs.tables
@@ -193,7 +195,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                 // made is whether the month made a plan, and if so whether it settled.
                 let! plan, made =
                     let makePlan () =
-                        AnnualPlan.make scratch r inputs.path month t s |> Result.map (fun p -> p.plan, Some p.settled)
+                        makePlanWith scratch r inputs.path month t s |> Result.map (fun p -> p.plan, Some p.settled)
                     if makesPlan then
                         makePlan ()
                     else
@@ -318,7 +320,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
 /// Retirement Date): one state may serve Life after Life, since every field is overwritten.
 let runRetirementOn (s: LifeState) (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
     resetFrom snapshot s
-    start inputs pair s |> Result.bind (fun _ -> live inputs false s |> Result.map fst)
+    start inputs pair s |> Result.bind (fun _ -> live AnnualPlan.make inputs false s |> Result.map fst)
 
 /// A Retirement Life from the Projection Life's state at the Retirement Date: rescaled to the
 /// tested pair (or not, for Unrescaled), lived from the Retirement Date to the Horizon or until bankrupt, its outcome
@@ -326,15 +328,26 @@ let runRetirementOn (s: LifeState) (inputs: RetirementInputs) (snapshot: float[]
 let runRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
     runRetirementOn (LifeState.create inputs.ctx.layout) inputs snapshot pair
 
-/// runRetirement with every month's record kept: the steps in their order, each step's result, the plan where one was
-/// made, the month's Funded Ratio and any Forced Equity Sale.
-let traceRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<Traced, MonteCarloError> =
+/// traceRetirement with each plan solved by the solver given for its first month, through the plan's real step: the
+/// seam for a test that drives one year's plan to the iteration limit.
+let traceRetirementWith
+    (solverFor: Month.Month -> (AnnualPlan.Plan -> Result<AnnualPlan.Plan, MonteCarloError>) -> AnnualPlan.Plan -> Result<AnnualPlan.Solved, MonteCarloError>)
+    (inputs: RetirementInputs)
+    (snapshot: float[])
+    (pair: TestedPair)
+    : Result<Traced, MonteCarloError> =
     let s = LifeState.ofSnapshot inputs.ctx.layout snapshot
+    let makePlan scratch r path (month: Month.Month) t s = AnnualPlan.makeWith (solverFor month) scratch r path month t s
     result {
         let! rescaling = start inputs pair s
-        let! outcome, months = live inputs true s
+        let! outcome, months = live makePlan inputs true s
         return
             { outcome = outcome
               rescaling = rescaling
               months = months }
     }
+
+/// runRetirement with every month's record kept: the steps in their order, each step's result, the plan where one was
+/// made, the month's Funded Ratio and any Forced Equity Sale.
+let traceRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<Traced, MonteCarloError> =
+    traceRetirementWith (fun _ -> AnnualPlan.planSolver) inputs snapshot pair

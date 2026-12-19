@@ -228,9 +228,18 @@ let solvePaced
         (kept: Plan list)
         =
         if plan.iterations >= iterationLimit then
-            match kept |> List.sortWith leastFavourable with
-            | chosen :: _ -> Ok { plan = chosen; settled = false }
-            | [] -> Ok { plan = plan; settled = false }
+            // A NaN would sort first and be chosen; no step yields one, so one is a programming error.
+            let notANumber (p: Plan) =
+                [ "expected credit", float p.expectedCredit
+                  "tax estimate", float p.taxEstimate
+                  "planned withdrawal", float p.plannedWithdrawal ]
+                |> List.tryFind (fun (_, value) -> System.Double.IsNaN value)
+            match kept |> List.tryPick notANumber with
+            | Some(item, _) -> Error(PlanIterateNotANumber item)
+            | None ->
+                match kept |> List.sortWith leastFavourable with
+                | chosen :: _ -> Ok { plan = chosen; settled = false }
+                | [] -> Ok { plan = plan; settled = false }
         else
             match step plan with
             | Error e -> Error e
@@ -332,8 +341,10 @@ let private hsaPaid (funded: FundedMonth) : float<usd> =
 /// none of each until none changes by $1 or more (solvePaced, its passes started from the damped withdrawal, relaxed
 /// after `relaxedFrom` passes and relaxed in every value it carries after `fullyRelaxedFrom`, the credit held at zero
 /// once it falls to zero from positive for the second time); a plan not converged within the iteration limit is
-/// unsettled, and the Life goes on with it. The state and tax state given are not changed.
-let make
+/// unsettled, and the Life goes on with it. The state and tax state given are not changed. makeWith takes the solver
+/// (make's is solvePaced as above), so that a test can drive a plan's iteration through the real step.
+let makeWith
+    (solver: (Plan -> Result<Plan, MonteCarloError>) -> Plan -> Result<Solved, MonteCarloError>)
     (scratch: Scratch)
     (r: Retirement)
     (path: DeterministicPath.DeterministicPath)
@@ -608,5 +619,13 @@ let make
         let! cap = AcaCap.capFor r t
         let! rmds = remainingMinimums r t
         let step (plan: Plan) = project plan |> Result.bind (next cap rmds plan)
-        return! solvePaced damped relaxedFrom fullyRelaxedFrom step (initial cap rmds)
+        return! solver step (initial cap rmds)
     }
+
+/// The Life's solver: solvePaced, paced by the damped withdrawal and relaxed from relaxedFrom and fullyRelaxedFrom.
+let planSolver (step: Plan -> Result<Plan, MonteCarloError>) (initial: Plan) : Result<Solved, MonteCarloError> =
+    solvePaced damped relaxedFrom fullyRelaxedFrom step initial
+
+/// The plan, solved by iteration as described at makeWith.
+let make (scratch: Scratch) (r: Retirement) (path: DeterministicPath.DeterministicPath) (planStart: Month.Month) (t: TaxState) (s: LifeState) =
+    makeWith planSolver scratch r path planStart t s

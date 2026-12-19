@@ -144,12 +144,20 @@ type RunRows =
       retirementLives: RetirementLife.RetirementLife list
       presentPositions: PresentPosition.PresentPosition list
       positionChecks: PositionCheck.PositionCheck list
-      householdPath: HouseholdPath.HouseholdPath list }
+      householdPath: HouseholdPath.HouseholdPath list
+      unsettledPlans: UnsettledPlans.UnsettledPlans list }
 
-// A row's id from its Run and its key, so the same Run's results always carry the same ids.
-let private idOf (runId: Guid) (key: string) : Guid =
-    let bytes = Security.Cryptography.SHA256.HashData(Text.Encoding.UTF8.GetBytes $"{runId}|{key}")
-    Guid(Array.sub bytes 0 16)
+// A row's id from its Run and its key, so the same Run's results always carry the same ids: a name-based UUID
+// (RFC 4122 version 5, SHA-1) in the Run's id as namespace.
+let nameBasedId (runId: Guid) (key: string) : Guid =
+    let name = Text.Encoding.UTF8.GetBytes key
+    let hash = Security.Cryptography.SHA1.HashData(Array.append (runId.ToByteArray(true)) name)
+    let bytes = Array.sub hash 0 16
+    bytes.[6] <- (bytes.[6] &&& 0x0Fuy) ||| 0x50uy
+    bytes.[8] <- (bytes.[8] &&& 0x3Fuy) ||| 0x80uy
+    Guid(ReadOnlySpan<byte>(bytes), true)
+
+let private idOf (runId: Guid) (key: string) : Guid = nameBasedId runId key
 
 let private kindOf (group: Scopes.ResidencyGroup) (variant: ScopeVariant) : ScopeKind =
     match variant, group.kind with
@@ -165,7 +173,7 @@ let private scopeIdOf (runId: Guid) (kind: ScopeKind) (rulesVersion: string) (as
     idOf runId $"scope|{scopeKindToString kind}|{rulesVersion}|{assumptionSet}|{correlationText}"
 
 // The shared contract carries a fully funded ratio as +∞; the store keeps it as FullyFunded, never as an infinity.
-let private storedRatio (ratio: float) : StoredFundedRatio =
+let storedRatio (ratio: float) : StoredFundedRatio =
     if Double.IsPositiveInfinity ratio then FullyFunded else Ratio ratio
 
 let private deflated (amounts: float<usd>[]) (inflation: float[]) : float<usdToday>[] =
@@ -226,7 +234,7 @@ let private measureRows (key: RequirementKey) (measurement: FiTest.RequirementMe
           stressFreeShare = m.stressFree.share
           stressFreeStandardError = m.stressFree.standardError
           // No Life bankrupt: no median; the report shows none where the bankrupt share is zero.
-          medianYearsShort = m.medianYearsShortAmongBankrupt |> Option.defaultValue 0.0
+          medianYearsShort = m.medianYearsShortAmongBankrupt
           testFailing = testFailing }
     measurement.byCorrelation
     |> List.collect (fun c ->
@@ -433,5 +441,16 @@ let ``convert [FiTestResult] to [RunRows]``
                         { runId = runId
                           candidate = candidates.[k]
                           shareCrossed = share }
-                    path) }
+                    path)
+              unsettledPlans =
+                fiTest.unsettledPlans
+                |> List.map (fun c ->
+                    let counts: UnsettledPlans.UnsettledPlans =
+                        { runId = runId
+                          assumptionSet = c.unsettledSet
+                          lives = c.lives
+                          livesWithUnsettledPlan = c.livesWithUnsettledPlan
+                          plans = c.plans
+                          unsettledPlans = c.unsettledPlans }
+                    counts) }
     }

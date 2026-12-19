@@ -18,7 +18,8 @@ type StoredRun =
       retirementLives: RetirementLife.RetirementLife list
       presentPositions: PresentPosition.PresentPosition list
       positionChecks: PositionCheck.PositionCheck list
-      householdPath: HouseholdPath.HouseholdPath list }
+      householdPath: HouseholdPath.HouseholdPath list
+      unsettledPlans: UnsettledPlans.UnsettledPlans list }
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<StoredRun, IAppError> =
     result {
@@ -33,6 +34,7 @@ let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<StoredRun, IAp
         let! presentPositions = runId |> PresentPosition.fetchByRunId context
         let! positionChecks = runId |> PositionCheck.fetchByRunId context
         let! householdPath = runId |> HouseholdPath.fetchByRunId context
+        let! unsettledPlans = runId |> UnsettledPlans.fetchByRunId context
         return
             { run = run
               scopes = scopes
@@ -44,5 +46,6 @@ let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<StoredRun, IAp
               retirementLives = retirementLives
               presentPositions = presentPositions
               positionChecks = positionChecks
-              householdPath = householdPath }
+              householdPath = householdPath
+              unsettledPlans = unsettledPlans }
     }

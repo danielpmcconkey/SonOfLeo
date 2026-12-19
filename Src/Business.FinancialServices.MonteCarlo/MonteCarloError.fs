@@ -76,13 +76,17 @@ type MonteCarloError =
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
     | MarketHistoryVersionMissing
+    | PlanIterateNotANumber of string
     | ProjectionRecordMissingCandidate of string * string
+    | ProjectionStoreBudgetNotPositive of int64
     | RescaleLockedAmountWithoutLockedAccount of string * float
     | ReplayWindowNotRecorded of string * string
     | ReportDirectoryInsideRepository of string * string
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesDataVersionMissing of string
     | RulesDataVersionRepeated of string
+    | RunFailedUnexpectedly of string * string
+    | RunNotMarkedFailed of string * string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
     | RulesRoundingModeUnknown of string * string
@@ -180,7 +184,9 @@ type MonteCarloError =
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
             | MarketHistoryVersionMissing -> "The market history's version file gives no version."
+            | PlanIterateNotANumber item -> $"An unsettled plan's iterate has a {item} that is not a number; the plan cannot choose among its iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
+            | ProjectionStoreBudgetNotPositive bytes -> $"The configured memory for kept Projection Lives is {bytes} bytes; it must be more than zero."
             | RescaleLockedAmountWithoutLockedAccount(retirementDate, amount) ->
                 $"A Retirement Life at {retirementDate} was given a locked amount of {amount}, but the household has no account locked then to hold it."
             | ReplayWindowNotRecorded(candidate, start) -> $"The replay from {start} at the candidate {candidate} recorded no Funded Ratio at the end of its window."
@@ -188,6 +194,9 @@ type MonteCarloError =
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesDataVersionMissing source -> $"The rules data {source} carries no version; a Run stores the version of the rules it used."
             | RulesDataVersionRepeated version -> $"Two rules sets of the Run carry the version {version}; each rules set needs its own version."
+            | RunFailedUnexpectedly(runId, message) -> $"Run {runId} failed unexpectedly after its header was written: {message}"
+            | RunNotMarkedFailed(runId, failure, marking) ->
+                $"Run {runId} failed: {failure}\nIt could not be marked Failed, so its header still says Running: {marking}"
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."
             | RulesRoundingModeUnknown(row, mode) -> $"Rules row {row}: unknown rounding mode \"{mode}\"."

@@ -566,9 +566,9 @@ type ResultsStoreTests() =
                 do! requirement |> Requirement.persist context
                 let measures: RequirementMeasure.RequirementMeasure list =
                     [ { requirement = key; correlation = 0.1; futureSet = Validation; bankruptShare = 0.0957; bankruptStandardError = 0.0111
-                        stressFreeShare = 0.7614; stressFreeStandardError = 0.0161; medianYearsShort = 3.25; testFailing = false }
+                        stressFreeShare = 0.7614; stressFreeStandardError = 0.0161; medianYearsShort = Some 3.25; testFailing = false }
                       { requirement = key; correlation = 0.1; futureSet = Test; bankruptShare = 0.1033; bankruptStandardError = 0.0176
-                        stressFreeShare = 0.7433; stressFreeStandardError = 0.0252; medianYearsShort = 4.0833; testFailing = true } ]
+                        stressFreeShare = 0.7433; stressFreeStandardError = 0.0252; medianYearsShort = Some 4.0833; testFailing = true } ]
                 do! measures |> RequirementMeasure.persistBatch context
                 let! gridRead = runId |> GridPoint.fetchByRunId context
                 let! requirementRead = runId |> Requirement.fetchByRunId context

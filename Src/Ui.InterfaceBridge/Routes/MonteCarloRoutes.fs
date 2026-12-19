@@ -40,6 +40,7 @@ module StoredRetirementLife = Business.FinancialServices.MonteCarloResults.Retir
 module StoredPresentPosition = Business.FinancialServices.MonteCarloResults.PresentPosition
 module StoredPositionCheck = Business.FinancialServices.MonteCarloResults.PositionCheck
 module StoredHouseholdPath = Business.FinancialServices.MonteCarloResults.HouseholdPath
+module StoredUnsettledPlans = Business.FinancialServices.MonteCarloResults.UnsettledPlans
 
 // The Run flow (design §2.1, §11.2): read → validate → simulate → persist → report. The CLI parses its arguments and
 // calls one of run, rerun, report, validate and estimate; nothing here parses a command line.
@@ -321,12 +322,19 @@ let private persistRows (context: ResultsContext.ResultsContext) (rows: RunRows)
         do! StoredPresentPosition.persistBatch context rows.presentPositions
         do! StoredPositionCheck.persistBatch context rows.positionChecks
         do! StoredHouseholdPath.persistBatch context rows.householdPath
+        do! StoredUnsettledPlans.persistBatch context rows.unsettledPlans
     }
 
+// Marks a Run that failed after its header Failed. If that fails too, both errors are reported.
 let private markFailed (runId: Guid) (e: IAppError) : IAppError =
-    match inResults MonteCarloRunCompletion true (fun context -> runId |> StoredRunHeader.markCompleted context (RunFailed(e.ToMessage()))) with
+    let marked =
+        try
+            inResults MonteCarloRunCompletion true (fun context -> runId |> StoredRunHeader.markCompleted context (RunFailed(e.ToMessage())))
+        with ex ->
+            fail (RunFailedUnexpectedly(string runId, $"{ex.GetType().Name}: {ex.Message}"))
+    match marked with
     | Ok() -> e
-    | Error _ -> e
+    | Error markingError -> toAppError (RunNotMarkedFailed(string runId, e.ToMessage(), markingError.ToMessage()))
 
 // ---- the report ----
 
@@ -367,8 +375,12 @@ let unsettledPlansLines (counts: FiTest.UnsettledPlans list) : string list =
     |> List.map (fun c ->
         $"Unsettled plans, {c.unsettledSet}: {c.unsettledPlans} of {c.plans} plans, in {c.livesWithUnsettledPlan} of {c.lives} Lives")
 
+/// Makes the Run's Life runner from its inputs: the real runner, its Projection-Life store bounded by the memory budget.
+type RunnerFactory = LifeRunner.RunnerInputs -> ILifeRunner
+
 let private simulateAndStore
     (log: string -> unit)
+    (makeRunner: RunnerFactory)
     (startedAt: Instant)
     (codeVersion: string)
     (rerunOf: Guid option)
@@ -378,41 +390,47 @@ let private simulateAndStore
     : Result<string, IAppError> =
     let runId = Guid.NewGuid()
     let runHeader = header runId startedAt codeVersion rerunOf prepared
-    // The header is written, Running, before any Life, in its own results operation (design §9.4).
-    inResults MonteCarloRunStart true (fun context -> StoredRunHeader.persist context runHeader)
-    |> Result.bind (fun () ->
+    let stopwatch = Stopwatch.StartNew()
+    // Everything from the first Life to the Run marked Completed. Any error, or any exception, marks the Run Failed.
+    let simulateStoreAndComplete () =
         log $"Run {runId}: simulating on {threads} threads."
-        let stopwatch = Stopwatch.StartNew()
-        let runner = LifeRunner.create prepared.runnerInputs
-        match FiTest.run prepared.fiTestInputs runner threads FiTest.LongestFirst with
-        | Error e -> Error(markFailed runId (toAppError e))
-        | Ok fiTest ->
+        let runner = makeRunner prepared.runnerInputs
+        FiTest.run prepared.fiTestInputs runner threads FiTest.LongestFirst
+        |> lift
+        |> Result.bind (fun fiTest ->
             let simulated = seconds stopwatch
             let rate = livesPerSecond fiTest.livesSimulated simulated
             log $"Run {runId}: {fiTest.livesSimulated} Lives in {simulated:F1} s ({rate:F0} Lives a second)."
             let unsettled = unsettledPlansLines fiTest.unsettledPlans
             for line in unsettled do
                 log $"Run {runId}: {line}."
-            let stored =
-                ``convert [FiTestResult] to [RunRows]`` runId prepared.fiTestInputs fiTest
-                |> Result.bind (fun rows -> inResults MonteCarloRunCompletion true (fun context -> persistRows context rows))
-                |> Result.bind (fun () ->
-                    inResults MonteCarloRunCompletion true (fun context -> runId |> StoredRunHeader.markCompleted context RunCompleted))
-            match stored with
-            | Error e -> Error(markFailed runId e)
-            | Ok() ->
-                let wall = seconds stopwatch
-                log $"Run {runId}: stored after {wall:F1} s."
-                writeReport reportDirectory runId
-                |> Result.map (fun path ->
-                    [ $"Run: {runId}"
-                      $"Report: {path}"
-                      $"Lives: {fiTest.livesSimulated}"
-                      $"Simulation seconds: {simulated:F1}"
-                      $"Lives per second: {rate:F0}"
-                      $"Wall seconds: {seconds stopwatch:F1}" ]
-                    @ unsettled
-                    |> String.concat Environment.NewLine))
+            ``convert [FiTestResult] to [RunRows]`` runId prepared.fiTestInputs fiTest
+            |> Result.bind (fun rows -> inResults MonteCarloRunCompletion true (fun context -> persistRows context rows))
+            |> Result.bind (fun () ->
+                inResults MonteCarloRunCompletion true (fun context -> runId |> StoredRunHeader.markCompleted context RunCompleted))
+            |> Result.map (fun () -> fiTest, simulated, rate, unsettled))
+    // The header is written, Running, before any Life, in its own results operation (design §9.4).
+    inResults MonteCarloRunStart true (fun context -> StoredRunHeader.persist context runHeader)
+    |> Result.bind (fun () ->
+        let completed =
+            try
+                simulateStoreAndComplete ()
+            with ex ->
+                fail (RunFailedUnexpectedly(string runId, $"{ex.GetType().Name}: {ex.Message}"))
+        match completed with
+        | Error e -> Error(markFailed runId e)
+        | Ok(fiTest, simulated, rate, unsettled) ->
+            log $"Run {runId}: stored after {seconds stopwatch:F1} s."
+            writeReport reportDirectory runId
+            |> Result.map (fun path ->
+                [ $"Run: {runId}"
+                  $"Report: {path}"
+                  $"Lives: {fiTest.livesSimulated}"
+                  $"Simulation seconds: {simulated:F1}"
+                  $"Lives per second: {rate:F0}"
+                  $"Wall seconds: {seconds stopwatch:F1}" ]
+                @ unsettled
+                |> String.concat Environment.NewLine))
 
 // ---- the run-time estimate (design §12) ----
 
@@ -464,33 +482,61 @@ let private prepareFor (instant: Instant) (options: RunOptions) : Result<Prepare
 
 // ---- the routes ----
 
+// ---- the Life runner ----
+
+/// The configuration key for the memory, in bytes, the runner may keep Projection Lives in (design §12); absent, 8 GB.
+let storeBudgetKey = "MonteCarloProjectionStoreBudgetBytes"
+
+let private storeBudget () : Result<int64, IAppError> =
+    match Config.getConfigValue<int64> storeBudgetKey with
+    | Ok bytes when bytes > 0L -> Ok bytes
+    | Ok bytes -> fail (ProjectionStoreBudgetNotPositive bytes)
+    | Error e ->
+        match e with
+        | :? UtilityError.UtilityError as u when (u.IsConfigNotFound) -> Ok LifeRunner.defaultStoreBudgetBytes
+        | _ -> Error e
+
+let private budgetedRunner () : Result<RunnerFactory, IAppError> =
+    storeBudget () |> Result.map (fun bytes -> fun inputs -> LifeRunner.createWithBudget bytes inputs :> ILifeRunner)
+
+// ---- the routes ----
+
 /// run: reads the Start State as of the date (default today, from this operation's instant), checks everything before
-/// any Life, warns when the estimate exceeds ten hours, writes the header, simulates, stores the results and writes the
-/// report. Nothing is written when a check fails; a Run that fails after its header is marked Failed (design §9.4,
-/// §11.2 step 1).
+/// any Life, writes the header, simulates, stores the results and writes the report. Nothing is written when a check
+/// fails; a Run that fails after its header is marked Failed (design §9.4, §11.2 step 1). The run-time estimate is the
+/// estimate command's.
 let run (log: string -> unit) (reportDirectory: string) (options: RunOptions) : Result<string, IAppError> =
     let startedAt = operationInstant MonteCarloRunStart
     let running = codeVersion ()
     result {
         do! confirmReportDirectory reportDirectory
         do! confirmCodeVersionNamesCommit running
+        let! makeRunner = budgetedRunner ()
         let! prepared = prepareFor startedAt options
-        let processors = max 1 options.threads
-        let! estimate, sample = estimateOf processors prepared
-        estimateText processors estimate sample |> List.iter log
-        return! simulateAndStore log startedAt running None processors reportDirectory prepared
+        return! simulateAndStore log makeRunner startedAt running None (max 1 options.threads) reportDirectory prepared
     }
 
-/// A prepared Run from its header on (no estimate): the seam for a Run on inputs not read from SonOfLeo, such as the
-/// exemplar's. Refuses a code version that names no commit, as run does.
-let runPrepared (log: string -> unit) (reportDirectory: string) (threads: int) (prepared: PreparedRun) : Result<string, IAppError> =
+/// A prepared Run from its header on, with the runner the factory makes: the seam for a Run on inputs not read from
+/// SonOfLeo, such as the exemplar's, or on a runner a test decorates. Refuses a code version that names no commit, as
+/// run does.
+let runPreparedWith
+    (makeRunner: RunnerFactory)
+    (log: string -> unit)
+    (reportDirectory: string)
+    (threads: int)
+    (prepared: PreparedRun)
+    : Result<string, IAppError> =
     let startedAt = operationInstant MonteCarloRunStart
     let running = codeVersion ()
     result {
         do! confirmReportDirectory reportDirectory
         do! confirmCodeVersionNamesCommit running
-        return! simulateAndStore log startedAt running None (max 1 threads) reportDirectory prepared
+        return! simulateAndStore log makeRunner startedAt running None (max 1 threads) reportDirectory prepared
     }
+
+/// runPreparedWith the real runner, its store bounded by the configured memory budget.
+let runPrepared (log: string -> unit) (reportDirectory: string) (threads: int) (prepared: PreparedRun) : Result<string, IAppError> =
+    budgetedRunner () |> Result.bind (fun makeRunner -> runPreparedWith makeRunner log reportDirectory threads prepared)
 
 /// rerun: the stored Run's inputs, as it read them, simulated again under the same code version, stored as a new Run
 /// that names the one it re-runs (REQ-MC-13.4); nothing is read from SonOfLeo.
@@ -500,10 +546,11 @@ let rerun (log: string -> unit) (options: RerunOptions) : Result<string, IAppErr
     result {
         do! confirmReportDirectory options.reportDirectory
         do! confirmCodeVersionNamesCommit running
+        let! makeRunner = budgetedRunner ()
         let! stored = inResults MonteCarloRunRead false (fun context -> options.rerunOf |> StoredRunHeader.fetchByRunId context)
         do! confirmSameCodeVersion stored.codeVersion running
         let! prepared = sourcesOf stored |> Result.bind prepare
-        return! simulateAndStore log startedAt running (Some options.rerunOf) (max 1 options.threads) options.reportDirectory prepared
+        return! simulateAndStore log makeRunner startedAt running (Some options.rerunOf) (max 1 options.threads) options.reportDirectory prepared
     }
 
 /// report: the stored Run's report, from stored content only.

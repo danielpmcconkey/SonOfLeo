@@ -913,6 +913,15 @@ let ``REQ-MC-9.2 an iteration before an unsettled plan's last 20 is not taken, e
     check.Near(1081.0, float solved.plan.expectedCredit)
 
 [<Fact>]
+let ``REQ-MC-9.2 an unsettled plan with an iteration whose tax estimate is not a number fails, naming the tax estimate, instead of choosing that iteration`` () =
+    // Pass k solves (2k, 100, 1,000 + k), except pass 95, whose tax estimate is NaN. A NaN would sort before every
+    // number and be chosen; the solve refuses it instead.
+    let step, _ = scripted (fun k -> 2.0 * float k, (if k = 95 then nan else 100.0), 1000.0 + float k)
+    match AP.solve step (scriptedStart ()) with
+    | Error(PlanIterateNotANumber item) -> Assert.Equal("tax estimate", item)
+    | other -> failwith $"expected PlanIterateNotANumber, got {other}"
+
+[<Fact>]
 let ``REQ-MC-9.2 a plan that converges on its 100th iteration is settled`` () =
     // The withdrawal rises by $2 a pass to the 99th and pass 100 repeats pass 99's values: converged on the 100th pass.
     let check = Check()

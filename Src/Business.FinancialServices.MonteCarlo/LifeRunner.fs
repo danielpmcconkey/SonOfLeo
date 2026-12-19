@@ -143,14 +143,39 @@ let private describe (request: LifeRequest) : string =
     let scope = request.scope
     $"Retirement Life ({scope.assumptionSet}, rules {scope.rulesVersion}, {scope.variant}, correlation {scope.stockBondCorrelation}, {scope.searchKind}; {source}; candidate {Month.toString request.candidate}; {pair})"
 
+/// The memory the runner keeps Projection Lives in when the Run sets none: 8 GB.
+let defaultStoreBudgetBytes: int64 = 8L * 1024L * 1024L * 1024L
+
+let private arrayBytes (length: int) (elementBytes: int) : int64 = 24L + int64 length * int64 elementBytes
+
+// What one kept Projection Life holds, from its arrays' lengths: its Future's series, its tables, its record and its
+// snapshots, each array with its object header. The records around them add a few hundred bytes.
+let private storedBytes (stored: StoredProjection) : int64 =
+    let f = stored.future
+    let t = stored.tables
+    let r = stored.output.record
+    let floats (a: float[]) = arrayBytes a.Length 8
+    let usd (a: float<_>[]) = arrayBytes a.Length 8
+    512L
+    + floats f.stockTotal + floats f.bondTotal + floats f.cash + floats f.inflation
+    + floats t.cumulativeInflation + floats t.stockIndex + floats t.equityPeak + arrayBytes t.atPeak.Length 1
+    + floats t.cpiAtJanuary + floats t.wageIndexAtJanuary + floats t.colaByYear
+    + arrayBytes t.rulesYears.Length 8 + (t.rulesYears |> Array.sumBy (fun y -> 32L + floats y.values))
+    + usd r.availableFunds + usd r.countableWealth + floats r.cumulativeInflation
+    + arrayBytes stored.output.snapshots.Length 8 + (stored.output.snapshots |> Array.sumBy floats)
+
 /// The real Life runner. A Projection Life's Future, tables and snapshots are kept from runProjection for the Retirement
 /// Lives that start from it; they are written once, by that Life's own call, and only read after. The first Projection
 /// Life of another residency group (rules set, Assumption Set and Projection Lives' variant) drops the previous
-/// group's. A Retirement Life whose Projection Life is not kept simulates it again, which gives the same state.
-type LifeRunner(inputs: RunnerInputs) =
+/// group's. The store is bounded: the group's first Projection Life sets how many fit in the memory budget, and
+/// Projection Lives past that count are not kept. A Retirement Life whose Projection Life is not kept simulates it
+/// again, which gives the same state.
+type LifeRunner(inputs: RunnerInputs, storeBudgetBytes: int64) =
     let store = ConcurrentDictionary<ProjectionKey, StoredProjection>()
     let gate = obj ()
     let mutable group: ProjectionKey option = None
+    // How many Projection Lives of the current group the budget holds; set by the group's first, -1 until then.
+    let mutable capacity = -1L
 
     let enter (key: ProjectionKey) =
         lock gate (fun () ->
@@ -160,7 +185,15 @@ type LifeRunner(inputs: RunnerInputs) =
                 for k in List.ofSeq store.Keys do
                     if not (sameGroup k key) then
                         store.TryRemove k |> ignore
-                group <- Some key)
+                group <- Some key
+                capacity <- -1L)
+
+    let keep (key: ProjectionKey) (stored: StoredProjection) =
+        lock gate (fun () ->
+            if capacity < 0L then
+                capacity <- max 0L (storeBudgetBytes / storedBytes stored)
+            if int64 store.Count < capacity then
+                store[key] <- stored)
 
     let project (scope: Scope) (futureSet: FutureSetId) (n: int) : Result<StoredProjection, MonteCarloError> =
         result {
@@ -179,12 +212,15 @@ type LifeRunner(inputs: RunnerInputs) =
         | true, stored -> Ok stored
         | _ -> project scope futureSet n
 
+    /// How many Projection Lives the store holds now.
+    member _.Kept = store.Count
+
     member _.RunProjection(request: ProjectionRequest) : Result<ProjectionRecord, MonteCarloError> =
         let key = keyOf request.scope request.futureSet request.n
         enter key
         project request.scope request.futureSet request.n
         |> Result.map (fun stored ->
-            store[key] <- stored
+            keep key stored
             stored.output.record)
 
     member _.RunRetirement(request: LifeRequest) : Result<RetirementOutcome, MonteCarloError> =
@@ -240,4 +276,7 @@ type LifeRunner(inputs: RunnerInputs) =
         member this.runProjection request = this.RunProjection request
         member this.runRetirement request = this.RunRetirement request
 
-let create (inputs: RunnerInputs) : LifeRunner = new LifeRunner(inputs)
+/// A runner whose Projection-Life store is bounded by the memory budget given.
+let createWithBudget (storeBudgetBytes: int64) (inputs: RunnerInputs) : LifeRunner = new LifeRunner(inputs, storeBudgetBytes)
+
+let create (inputs: RunnerInputs) : LifeRunner = createWithBudget defaultStoreBudgetBytes inputs

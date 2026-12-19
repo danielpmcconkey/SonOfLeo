@@ -202,7 +202,8 @@ let private measureOf
       bankruptStandardError = standardError bankrupt
       stressFreeShare = stressFree
       stressFreeStandardError = standardError stressFree
-      medianYearsShort = yearsShort
+      // As the Run stores it: no median when no Life went bankrupt.
+      medianYearsShort = (if bankrupt = 0.0 then None else Some yearsShort)
       testFailing = false }
 
 let private header () : StoredRunHeader.Run =
@@ -236,7 +237,8 @@ let private storedRun () : StoredRun.StoredRun =
       retirementLives = []
       presentPositions = []
       positionChecks = []
-      householdPath = [] }
+      householdPath = []
+      unsettledPlans = [] }
 
 let private exemplarHousehold = lazy (Exemplar.householdConfig () |> orFail)
 
