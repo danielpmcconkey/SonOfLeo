@@ -114,21 +114,105 @@ let holdingsOf (s: LifeState) : int[] * Holding[] =
                 |> List.filter (fun l -> l.fraction > 0.0) }
         slots, slots |> Array.map holding
 
-/// Sells from the Life's brokerage as `sell` does and writes the holdings back. The month's lots must be merged.
+/// Sells from the Life's brokerage as `sell` does on `holdingsOf`'s holdings, written back to the state: the same
+/// arithmetic in the same order, done on the state's own values. A lot fraction not above zero is dropped (left as
+/// zero), as holdingsOf drops it. The month's lots must be merged. The Sale's `holdings` is left empty: the state holds
+/// them.
 let sellFromState (month: Month.Month) (assetClass: AssetClass option) (amount: float<usd>) (s: LifeState) : Sale =
-    let slots, holdings = holdingsOf s
-    let sale = sell month assetClass amount holdings
-    for i in 0 .. slots.Length - 1 do
-        let slot = slots[i]
-        let h = sale.holdings[i]
-        setSlotValue slot h.value s
-        setSlotBasis slot h.costBasis s
-        setLongTermFraction slot 0.0 s
-        for k in 1..lotRingLength do
-            setPendingFraction slot (lotsMergedThrough s |> Month.addMonths k) 0.0 s
-        for lot in h.lots do
-            if lot.longTermFrom <= lotsMergedThrough s then
-                setLongTermFraction slot (longTermFraction slot s + lot.fraction) s
-            else
-                setPendingFraction slot lot.longTermFrom (pendingFraction slot lot.longTermFrom s + lot.fraction) s
-    sale
+    match s.layout.brokerage with
+    | None ->
+        { sales = []
+          proceeds = 0.0<usd>
+          costBasisSold = 0.0<usd>
+          shortTermGain = 0.0<usd>
+          longTermGain = 0.0<usd>
+          unmet = max 0.0<usd> amount
+          holdings = [||] }
+    | Some b ->
+        let slots = s.layout.accountSlots[b]
+        let merged = lotsMergedThrough s
+        let n = slots.Length
+        for slot in slots do
+            if not (longTermFraction slot s > 0.0) then
+                setLongTermFraction slot 0.0 s
+            for k in 1..lotRingLength do
+                let m = merged |> Month.addMonths k
+                if not (pendingFraction slot m s > 0.0) then
+                    setPendingFraction slot m 0.0 s
+        // The eligible holdings by (unrealised gain fraction, position): a stable insertion sort of positions taken in
+        // ascending order.
+        let order = Array.zeroCreate<int> n
+        let keys = Array.zeroCreate<float> n
+        let mutable count = 0
+        for i in 0 .. n - 1 do
+            let slot = slots[i]
+            let v = slotValue slot s
+            if v > 0.0<usd> && (match assetClass with
+                                 | None -> true
+                                 | Some c -> c = s.layout.slotClass[slot]) then
+                order[count] <- i
+                keys[count] <- float ((v - slotBasis slot s) / v)
+                count <- count + 1
+        for a in 1 .. count - 1 do
+            let key = keys[a]
+            let position = order[a]
+            let mutable j = a - 1
+            while j >= 0 && keys[j] > key do
+                keys[j + 1] <- keys[j]
+                order[j + 1] <- order[j]
+                j <- j - 1
+            keys[j + 1] <- key
+            order[j + 1] <- position
+        let mutable left = max 0.0<usd> amount
+        let sales = ResizeArray()
+        for q in 0 .. count - 1 do
+            if left > 0.0<usd> then
+                let i = order[q]
+                let slot = slots[i]
+                let value = slotValue slot s
+                let costBasis = slotBasis slot s
+                let sold = min left value
+                let whole = sold >= value
+                let fraction = if whole then 1.0 else float (sold / value)
+                let basisSold = if whole then costBasis else costBasis * fraction
+                let gain = sold - basisSold
+                // The oldest shares first: the merged lot, then the ring's months in order (consumeOldest).
+                let mutable toSell = fraction
+                let mutable longTermSold = 0.0
+                let remaining = 1.0 - fraction
+                let consume (lotMonth: Month.Month) (lot: float) : float =
+                    if lot > 0.0 then
+                        let taken = min toSell lot
+                        if lotMonth <= month then
+                            longTermSold <- longTermSold + taken
+                        toSell <- toSell - taken
+                        let kept = lot - taken
+                        if kept > 0.0 && remaining > 0.0 then kept / remaining else 0.0
+                    else
+                        0.0
+                setLongTermFraction slot (consume merged (longTermFraction slot s)) s
+                for k in 1..lotRingLength do
+                    let m = merged |> Month.addMonths k
+                    setPendingFraction slot m (consume m (pendingFraction slot m s)) s
+                let longTermShare = if fraction > 0.0 then longTermSold / fraction else 0.0
+                sales.Add
+                    { holding = i
+                      proceeds = sold
+                      costBasisSold = basisSold
+                      shortTermGain = gain * (1.0 - longTermShare)
+                      longTermGain = gain * longTermShare }
+                if whole then
+                    setSlotValue slot 0.0<usd> s
+                    setSlotBasis slot 0.0<usd> s
+                else
+                    setSlotValue slot (value - sold) s
+                    setSlotBasis slot (costBasis - basisSold) s
+                left <- left - sold
+        let sales = List.ofSeq sales
+        { sales = sales
+          proceeds = sales |> List.sumBy _.proceeds
+          costBasisSold = sales |> List.sumBy _.costBasisSold
+          shortTermGain = sales |> List.sumBy _.shortTermGain
+          longTermGain = sales |> List.sumBy _.longTermGain
+          unmet = left
+          holdings = [||] }

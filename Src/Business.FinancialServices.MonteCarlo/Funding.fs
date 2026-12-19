@@ -196,16 +196,22 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             capRoom <- capRoom |> Option.map (fun r -> max 0.0<usd> (r - fresh))
             gainsCharged <- gains
 
+    // Roth IRAs before Roth employer plans; within a kind the older owner's first, then the larger balance.
     let rothAccounts () =
         [ 0 .. accountCount - 1 ]
         |> List.choose (fun a ->
             let facts = ProjectionLife.accountFacts ctx a
             match facts.kind with
-            | RothIra -> Some((0, facts.ownerBirthdate, -float (accountBalance a s), a), a)
-            | RothEmployerPlan -> Some((1, facts.ownerBirthdate, -float (accountBalance a s), a), a)
+            | RothIra -> Some(struct (0, facts.ownerBirthdate, accountBalance a s, a))
+            | RothEmployerPlan -> Some(struct (1, facts.ownerBirthdate, accountBalance a s, a))
             | _ -> None)
-        |> List.sortBy fst
-        |> List.map snd
+        |> List.sortWith (fun (struct (kindA, ownerA, balanceA, a)) (struct (kindB, ownerB, balanceB, b)) ->
+            if kindA <> kindB then
+                compare kindA kindB
+            else
+                let byOwner = (ownerA: NodaTime.LocalDate).CompareTo ownerB
+                if byOwner <> 0 then byOwner else TaxDeferredOrder.byLargerBalance balanceA a balanceB b)
+        |> List.map (fun (struct (_, _, _, a)) -> a)
 
     let drawRoth (conversionYears: int) (basisOnly: bool) =
         for account in rothAccounts () do

@@ -19,9 +19,65 @@ type SocialSecurityPaid =
     | Payable
     | Scheduled
 
+type SocialSecurityMonth = { scheduled: float<usd>; paid: float<usd> }
+
+/// One Person's healthcare in a month from the Retirement Date: the marketplace benchmark premium rated by their age
+/// on the month's first day until Medicare begins; from it Part B and D with surcharges and supplemental coverage;
+/// and a twelfth of the yearly out-of-pocket amount.
+type PersonHealthcare =
+    { marketplace: float<usd>
+      medicare: Medicare.MonthlyPremiums option
+      outOfPocket: float<usd> }
+
+/// Values by month from `first` for `count` months, each kept from its first computation. Belongs to one Life (or one
+/// of its plans), never shared between Lives.
+[<Sealed>]
+type MonthMemo<'T>(first: Month.Month, count: int) =
+    let values: 'T[] = Array.zeroCreate (max 0 count)
+    let filled: bool[] = Array.zeroCreate (max 0 count)
+    /// The month's position, or −1 outside the months kept.
+    member _.Position(month: Month.Month) : int =
+        let k = Month.monthsFrom first month
+        if k >= 0 && k < count then k else -1
+    member _.Has(position: int) : bool = position >= 0 && filled[position]
+    member _.Value(position: int) : 'T = values[position]
+    member _.Keep(position: int, value: 'T) =
+        if position >= 0 then
+            values[position] <- value
+            filled[position] <- true
+
+/// A Life's Social Security payments by month, both Persons', for the rules values it was made with: the Life's own
+/// months and its plans' projections read the same rules values (a plan overlays the Future and its tables only), so
+/// each month's payments are computed once in the Life.
+[<Sealed>]
+type SocialSecurityMemo(valueOf: RulesProjection.RulesValue, first: Month.Month, count: int) =
+    let months = MonthMemo<struct (SocialSecurityMonth * SocialSecurityMonth)>(first, count)
+    let firstYear = Month.year first
+    let years = max 0 (Month.year (first |> Month.addMonths (count - 1)) - firstYear + 1)
+    let payable: float[] = Array.zeroCreate years
+    let payableKept: bool[] = Array.zeroCreate years
+    /// Whether the memo holds payments under these rules values.
+    member _.Serves(rulesValues: RulesProjection.RulesValue) : bool = obj.ReferenceEquals(valueOf, rulesValues)
+    member _.Months = months
+    /// The Trustees' payable fraction for the year (RulesProjection.payableFraction), kept by year.
+    member _.PayableFraction(rules: RulesData, year: int) : float =
+        let k = year - firstYear
+        if k < 0 || k >= years then
+            RulesProjection.payableFraction rules year
+        elif payableKept[k] then
+            payable[k]
+        else
+            let fraction = RulesProjection.payableFraction rules year
+            payable[k] <- fraction
+            payableKept[k] <- true
+            fraction
+
 /// What a Retirement Life's months read that is fixed for the Life: its Future, its Retirement Date, which Social
 /// Security it is paid (payable in the test, scheduled in that sensitivity), whether the spouse's income is counted
-/// (only in that sensitivity), and each Person's Social Security entitlement.
+/// (only in that sensitivity), and each Person's Social Security entitlement. socialSecurityMemo keeps the Life's
+/// Social Security payments as they are computed; healthcareMemo, only in a plan's projection, keeps each projected
+/// month's healthcare, which no plan value changes (the projection settles no year, so the Medicare income look-back
+/// it reads stays as at the plan's start).
 type Retirement =
     { settings: Settings
       future: Future
@@ -29,7 +85,9 @@ type Retirement =
       spouseIncomeCounted: bool
       primaryEntitlement: SocialSecurity.Entitlement
       spouseEntitlement: SocialSecurity.Entitlement
-      depreciationRecoveryMonths: int }
+      depreciationRecoveryMonths: int
+      socialSecurityMemo: SocialSecurityMemo
+      healthcareMemo: MonthMemo<struct (PersonHealthcare * PersonHealthcare)> option }
 
 let private ctxOf (r: Retirement) = r.settings.ctx
 let private tablesOf (r: Retirement) = r.settings.tables
@@ -89,7 +147,14 @@ let prepare
               spouseIncomeCounted = spouseIncomeCounted
               primaryEntitlement = primaryEntitlement
               spouseEntitlement = spouseEntitlement
-              depreciationRecoveryMonths = Depreciation.recoveryMonths recoveryYears }
+              depreciationRecoveryMonths = Depreciation.recoveryMonths recoveryYears
+              socialSecurityMemo =
+                SocialSecurityMemo(
+                    settings.valueOf,
+                    retirementDate,
+                    Month.monthsFrom retirementDate ctx.runTables.lastMonth + 1
+                )
+              healthcareMemo = None }
     }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -169,8 +234,6 @@ let payEmployerContribution (ctx: Context) (month: Month.Month) (s: LifeState) :
 // Income
 // ---------------------------------------------------------------------------------------------------------------------
 
-type SocialSecurityMonth = { scheduled: float<usd>; paid: float<usd> }
-
 type MonthIncome =
     { rent: float<usd>
       primarySocialSecurity: SocialSecurityMonth
@@ -189,8 +252,32 @@ let private socialSecurityFor
         { scheduled = scheduled
           paid =
             match r.socialSecurityPaid with
-            | Payable -> SocialSecurity.payableBenefit rules (Month.year month) scheduled
+            | Payable -> scheduled * r.socialSecurityMemo.PayableFraction(rules, Month.year month)
             | Scheduled -> scheduled })
+
+// Both Persons' payments in the month, from the Life's memo when it serves the rules values read.
+let private socialSecurityBoth (r: Retirement) (month: Month.Month) =
+    let compute () =
+        match socialSecurityFor r r.primaryEntitlement r.spouseEntitlement month with
+        | Error e -> Error e
+        | Ok primarySs ->
+            match socialSecurityFor r r.spouseEntitlement r.primaryEntitlement month with
+            | Error e -> Error e
+            | Ok spouseSs -> Ok(struct (primarySs, spouseSs))
+    let memo = r.socialSecurityMemo
+    if memo.Serves r.settings.valueOf then
+        let months = memo.Months
+        let k = months.Position month
+        if months.Has k then
+            Ok(months.Value k)
+        else
+            let both = compute ()
+            match both with
+            | Ok pair -> months.Keep(k, pair)
+            | Error _ -> ()
+            both
+    else
+        compute ()
 
 /// The spouse's income in the month, in the sensitivity that counts it.
 let spouseIncomeFor (r: Retirement) (month: Month.Month) : float<usd> =
@@ -205,8 +292,7 @@ let spouseIncomeFor (r: Retirement) (month: Month.Month) : float<usd> =
 let income (r: Retirement) (month: Month.Month) (s: LifeState) : Result<MonthIncome, MonteCarloError> =
     let rent = rentFor (ctxOf r).runTables r.settings.retirementDate month
     result {
-        let! primarySs = socialSecurityFor r r.primaryEntitlement r.spouseEntitlement month
-        let! spouseSs = socialSecurityFor r r.spouseEntitlement r.primaryEntitlement month
+        let! struct (primarySs, spouseSs) = socialSecurityBoth r month
         let spouseIncome = spouseIncomeFor r month
         setHouseholdCash (householdCash s + rent + primarySs.paid + spouseSs.paid + spouseIncome) s
         return
@@ -272,14 +358,6 @@ let medicareIncomeOf (ctx: Context) (retirementDate: Month.Month) (t: TaxState) 
         salaryPlusBonus
         (fun year -> t.medicareIncome |> Map.tryFind year |> Option.defaultValue 0.0<usd>)
         taxYear
-
-/// One Person's healthcare in a month from the Retirement Date: the marketplace benchmark premium rated by their age
-/// on the month's first day until Medicare begins; from it Part B and D with surcharges and supplemental coverage;
-/// and a twelfth of the yearly out-of-pocket amount.
-type PersonHealthcare =
-    { marketplace: float<usd>
-      medicare: Medicare.MonthlyPremiums option
-      outOfPocket: float<usd> }
 
 /// One Person's healthcare as it stands in `month` (coverage, age rating and Medicare's rules year), with healthcare
 /// amounts grown by `growth`.
@@ -356,9 +434,27 @@ let outflows (r: Retirement) (month: Month.Month) (plan: PlanValues) (t: TaxStat
     let tables = tablesOf r
     let retirementDate = r.settings.retirementDate
     let health (p: StartState.Person) = personHealthcare ctx tables r.settings.valueOf retirementDate t p.birthdate month
+    let bothHealth () =
+        match health (primary ctx.household) with
+        | Error e -> Error e
+        | Ok primaryHealth ->
+            match health (spouse ctx.household) with
+            | Error e -> Error e
+            | Ok spouseHealth -> Ok(struct (primaryHealth, spouseHealth))
     result {
-        let! primaryHealth = health (primary ctx.household)
-        let! spouseHealth = health (spouse ctx.household)
+        let! struct (primaryHealth, spouseHealth) =
+            match r.healthcareMemo with
+            | None -> bothHealth ()
+            | Some memo ->
+                let k = memo.Position month
+                if memo.Has k then
+                    Ok(memo.Value k)
+                else
+                    let both = bothHealth ()
+                    match both with
+                    | Ok pair -> memo.Keep(k, pair)
+                    | Error _ -> ()
+                    both
         let floor = floorCharge ctx tables retirementDate month
         let lumpSums = lumpSumsFor ctx tables retirementDate month
         let marketplace = primaryHealth.marketplace + spouseHealth.marketplace

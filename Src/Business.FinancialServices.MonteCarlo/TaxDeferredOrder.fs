@@ -14,12 +14,27 @@ type Candidate =
       ownerBirthdate: LocalDate
       balance: float<usd> }
 
+/// The larger balance first, then the lower account index: the order of (−balance, account).
+let byLargerBalance (balanceA: float<usd>) (accountA: int) (balanceB: float<usd>) (accountB: int) : int =
+    let a = -float balanceA
+    let b = -float balanceB
+    if a < b then -1
+    elif a > b then 1
+    else compare accountA accountB
+
 /// Employer plans before IRAs; within a kind the older owner's accounts first; within a kind and owner the larger
 /// balance first. Other kinds are left out.
 let order (candidates: Candidate list) : int list =
     candidates
     |> List.filter (fun c -> AccountKind.isTaxDeferred c.kind)
-    |> List.sortBy (fun c -> (if c.kind = EmployerPlan then 0 else 1), c.ownerBirthdate, -float c.balance, c.account)
+    |> List.sortWith (fun a b ->
+        let kindA = if a.kind = EmployerPlan then 0 else 1
+        let kindB = if b.kind = EmployerPlan then 0 else 1
+        if kindA <> kindB then
+            compare kindA kindB
+        else
+            let byOwner = a.ownerBirthdate.CompareTo b.ownerBirthdate
+            if byOwner <> 0 then byOwner else byLargerBalance a.balance a.account b.balance b.account)
     |> List.map _.account
 
 /// Whether a withdrawal from a tax-deferred account in the month carries the additional tax: its owner is not yet 59½
