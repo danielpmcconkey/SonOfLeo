@@ -1,0 +1,172 @@
+# Follow-up build (montecarlo-build-2) — names
+
+Named from `Specs/Behavioral/MonteCarlo.md` alone (REQ-MC-3.22, 9.1, 9.2 *Method* / *The estimate* / *How the estimate
+computes these*, 12.1, 12.8–12.10, 13.6–13.8) and `Architecture/MonteCarlo/spec-edits.md` F-1 to F-14, before any Src was
+read. Every existing test of the plan stands as named and runs under `projection`; no existing name is changed.
+Each name below is committed as a failing placeholder (`Assert.Fail "placeholder: not yet written"`).
+
+| Name | File | REQ / source |
+|---|---|---|
+| `REQ-MC-3.22 REQ-MC-9.2 with no annual plan method given, the annual plan's method is estimate` | HouseholdConfiguration.fs | 3.22; 9.2 Method |
+| `REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as projection is the value used, replacing the estimate default` | HouseholdConfiguration.fs | 3.22; 9.2 Method |
+| `REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as estimate is accepted and is the value used` | HouseholdConfiguration.fs | 3.22; 9.2 Method |
+| `REQ-MC-3.1 REQ-MC-9.2 an annual plan method other than estimate or projection fails the Run before any Life is simulated with an error naming the annual plan method item` | HouseholdConfiguration.fs | 3.1; 9.2 Method |
+| `REQ-MC-3.22 REQ-MC-12.1 with no candidate months given, the candidate months are all twelve, January to December` | HouseholdConfiguration.fs | 3.22; 12.1 |
+| `REQ-MC-3.22 REQ-MC-12.1 given candidate months are the values used, replacing the all-twelve default` | HouseholdConfiguration.fs | 3.22; 12.1 |
+| `REQ-MC-3.1 REQ-MC-12.1 an empty list of candidate months fails the Run before any Life is simulated with an error naming the candidate months` | HouseholdConfiguration.fs | 12.1 (F-8) |
+| `REQ-MC-3.1 REQ-MC-12.1 a candidate month of 0 fails the Run before any Life is simulated with an error naming the candidate months and the month 0` | HouseholdConfiguration.fs | 12.1 (F-8) |
+| `REQ-MC-3.1 REQ-MC-12.1 a candidate month of 13 fails the Run before any Life is simulated with an error naming the candidate months and the month 13` | HouseholdConfiguration.fs | 12.1 (F-8) |
+| `REQ-MC-12.1 candidate months 1 and 12, the ends of the range, are accepted and each is a value used` | HouseholdConfiguration.fs | 12.1 (F-8) |
+| `REQ-MC-3.1 REQ-MC-12.1 a month given twice in the candidate months fails the Run before any Life is simulated with an error naming the candidate months and the repeated month` | HouseholdConfiguration.fs | 12.1 (F-8) |
+| `REQ-MC-12.1 with candidate months configured, the candidates are the first of every month from search start to search end whose month of the year is configured, and of no other month` | Search.fs | 12.1 |
+| `REQ-MC-12.1 a search start whose month is not a configured candidate month is not a candidate, and the first candidate is the first configured month after it` | Search.fs | 12.1 |
+| `REQ-MC-12.1 a search end whose month is not a configured candidate month is not a candidate, and the last candidate is the last configured month before it` | Search.fs | 12.1 |
+| `REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a Requirement or unreachable for each configured candidate and for no other month` | Search.fs | 12.1 every rule speaks of these; 12.4 |
+| `REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life records its state, available funds, countable wealth and cumulative inflation at the first of each configured candidate month and of no other month` | ProjectionLife.fs | 12.1 every rule speaks of these; 6.1; 11.1 |
+| `REQ-MC-12.8 REQ-MC-12.1 with candidate months configured, the path gives a crossing share for each configured candidate and for no other month` | PathAndPosition.fs | 12.1; 12.8 |
+| `REQ-MC-12.8 REQ-MC-12.1 with candidate months configured out of date order, a Life crosses at the earliest configured candidate by date whose Requirement it meets` | PathAndPosition.fs | 12.1 adjacent candidates in date order; 12.8 |
+| `REQ-MC-12.9 REQ-MC-12.1 with candidate months configured, the position check names the earliest configured candidate by date whose Requirement the Start State meets, never a month outside them` | PathAndPosition.fs | 12.1; 12.9 |
+| `REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date lies in the search range but its month is not a configured candidate month, the Run makes no retire-now test` | FiTestOrchestration.fs | 12.1; 12.10 |
+| `REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date is in a configured candidate month, the Run makes the retire-now test there` | FiTestOrchestration.fs | 12.1; 12.10 |
+| `REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run under the projection method records projection as the annual plan's method among its policy's parameters` | RetirementLife.fs | 9.1; 9.2 Method |
+| `REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run with no annual plan method configured records estimate as the annual plan's method among its policy's parameters` | RetirementLife.fs | 9.1; 9.2 Method; 3.22 |
+| `REQ-MC-9.2 a Retirement Life configured with the projection method follows the projection's plan each year, not the estimate's, in a year where the two differ` | AnnualPlanEstimate.fs | 9.2 Method |
+| `REQ-MC-9.2 a Retirement Life configured with no plan method follows the estimate's plan each year, not the projection's, in a year where the two differ` | AnnualPlanEstimate.fs | 9.2 Method |
+| `REQ-MC-9.2 two Futures with the same state at the plan's start but different past and drawn returns make the same plan under the estimate, value for value` | AnnualPlanEstimate.fs | 9.2 The estimate (same expected values as the projection) |
+| `REQ-MC-9.2 in a historical replay the estimate is made at the Assumption Set's expected values, not the replayed returns, inflation or cash return` | AnnualPlanEstimate.fs | 9.2 The estimate; The projection |
+| `REQ-MC-9.2 the estimate's expected required outflows hold the Floor Lines, Loan payments and Lump Sums due in each of the plan's months, each grown at the expected inflation as the month rules grow it` | AnnualPlanEstimate.fs | 9.2 outflows; F-4 |
+| `REQ-MC-9.2 the estimate's expected required outflows hold each covered Person's marketplace premium in full, not reduced by the expected credit` | AnnualPlanEstimate.fs | 9.2 outflows; F-4 |
+| `REQ-MC-9.2 from 65 the estimate's expected required outflows hold the Medicare premiums and out-of-pocket costs in full, a funded HSA taking nothing off them` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-4) |
+| `REQ-MC-9.2 a true-up owed and carried into January is in that January estimate's expected required outflows at its full amount` | AnnualPlanEstimate.fs | 9.2 outflows; 7.9 |
+| `REQ-MC-9.2 a refund carried from December reduces that January estimate's need by its full amount` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (need) |
+| `REQ-MC-9.2 between 59½ and 65, within the ACA room, the estimate's solved planned withdrawal is within $1 of the need: the outflows with full premiums and the tax estimate, less the year's income to household cash and household cash at the plan's start` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-4); Solving |
+| `REQ-MC-9.2 the estimate's solved tax estimate is within $1 of the tax on the year's estimated income, the planned withdrawal and the sales' gains included` | AnnualPlanEstimate.fs | 9.2 Solving; the year's income |
+| `REQ-MC-9.2 the estimate's solved expected credit is within $1 of the credit on the year's estimated ACA income, figured on the benchmark premiums of the plan's months on the expected path` | AnnualPlanEstimate.fs | 9.2 Solving; F-7 benchmark premiums |
+| `REQ-MC-9.2 under the estimate, a plan not converged after 100 iterations is unsettled and takes, among its last 20 iterations, the one with the smallest expected credit` | AnnualPlanEstimate.fs | 9.2 Solving (applies under both) |
+| `REQ-MC-9.2 when the expected path's stock index is at its Equity Peak in December, the estimate sells for the bucket refill and counts the gains that sale realises in the year's income` | AnnualPlanEstimate.fs | 9.2 outflows (refill); F-6 |
+| `REQ-MC-9.2 when the expected path's stock index is below its Equity Peak in December, the estimate makes no refill: no refill sale and no refill gains` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
+| `REQ-MC-9.2 REQ-MC-9.7 in a marketplace year, the estimate's refill sale is limited to the room the ACA cap leaves after the year's other estimated income` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
+| `REQ-MC-9.2 the estimate's refill gains are those its own sale realises on the brokerage holdings it sells, not its sale times the brokerage's unrealised gain fraction` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
+| `REQ-MC-9.2 the estimate plans the same tax-deferred withdrawal for a year whether or not the expected path reaches its Equity Peak in December, the refill leaving it unchanged` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (solved on the year without them) |
+| `REQ-MC-9.2 the estimate takes Social Security and rent for the plan's months at their scheduled amounts` | AnnualPlanEstimate.fs | 9.2 income |
+| `REQ-MC-9.2 the estimate's investment income is the brokerage's stocks at their income yield as qualified dividends, its bonds at theirs and its cash at the expected cash return as interest, each on its balance at the plan's start` | AnnualPlanEstimate.fs | 9.2 income; F-5 |
+| `REQ-MC-9.2 the estimate counts household cash at the plan's start at the expected cash return as interest` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-5) |
+| `REQ-MC-9.2 balances in tax-deferred accounts, Roth accounts and the HSA add nothing to the estimate's income for the year` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-5) |
+| `REQ-MC-9.2 a January estimate earns investment income for February to December and none for January` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-5) |
+| `REQ-MC-9.2 an estimate made in the Retirement Date's month earns investment income for the months after it to December and none for that month` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-5) |
+| `REQ-MC-9.2 REQ-MC-12.12 in the spouse-income sensitivity, the estimate counts the spouse's income in the plan's months as wages at its scheduled amount` | AnnualPlanEstimate.fs | 9.2 How the estimate computes |
+| `REQ-MC-9.2 before 59½ the estimate sells from the brokerage the whole need left after the year's income and household cash, and plans no tax-deferred withdrawal` | AnnualPlanEstimate.fs | 9.2 brokerage sales; How the estimate computes |
+| `REQ-MC-9.2 between 59½ and 65 the estimate meets the need with the planned withdrawal first and sells from the brokerage only what the ACA room leaves unmet` | AnnualPlanEstimate.fs | 9.2 brokerage sales; How the estimate computes |
+| `REQ-MC-9.2 the estimate's realised gains are its brokerage sales times the brokerage's unrealised gain as a fraction of its value at the plan's start` | AnnualPlanEstimate.fs | 9.2 brokerage sales |
+| `REQ-MC-9.2 the estimate splits its realised gains between short- and long-term in the proportion of the brokerage's unrealised short- and long-term gains at the plan's start` | AnnualPlanEstimate.fs | 9.2 brokerage sales |
+| `REQ-MC-9.2 the part of the estimate's sales beyond the brokerage's balance at the plan's start is counted in the year's ordinary income as a tax-deferred distribution` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
+| `REQ-MC-9.2 REQ-MC-7.10 the estimate for the Retirement Date's year counts the year-to-date wages and the bucket arrangement's realised gains in the year's income beside its estimates for the remaining months` | AnnualPlanEstimate.fs | 9.2 the year's income; 10.3 |
+| `REQ-MC-9.2 REQ-MC-9.7 in a marketplace year the estimate's planned withdrawal keeps the year's estimated ACA income at or below the credit cutoff less the margin` | AnnualPlanEstimate.fs | 9.2 the year's income (caps) |
+| `REQ-MC-9.2 REQ-MC-9.5 from 65 the estimate's planned withdrawal brings the year's estimated ordinary taxable income to the top of the configured bracket, even where that exceeds the need` | AnnualPlanEstimate.fs | 9.2 the year's income (caps) |
+| `REQ-MC-9.2 REQ-MC-9.9 under the estimate, an RMD the planned withdrawal does not meet is planned for December at the amount left unmet and counted in the year's income` | AnnualPlanEstimate.fs | 9.2 the year's income (RMD); F-6 |
+| `REQ-MC-9.2 REQ-MC-9.10 under the estimate, a scheduled Roth conversion is taken at the plan's start and counted in the year's ordinary income at its full amount` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
+| `REQ-MC-9.2 in the year the primary Person reaches 59½, with level monthly outflows, the estimate splits the need by months: the months before 59½ have their share sold from the brokerage and the later months have theirs met by the planned withdrawal` | AnnualPlanEstimate.fs | 9.2 two age bands |
+| `REQ-MC-9.2 under the estimate, the planned withdrawal is taken in equal monthly parts over the plan's months from 59½ and none in the months before` | AnnualPlanEstimate.fs | 9.2 Age bands (applies under both) |
+| `REQ-MC-9.2 under the estimate, in the year the primary Person reaches 65, the planned withdrawal is the larger of the 59½-to-65 months' share of the need and the bracket fill` | AnnualPlanEstimate.fs | 9.2 Age bands; two age bands |
+| `REQ-MC-9.2 under the estimate, the income still planned seen from a month is the planned withdrawal's parts, Social Security, rent less the rental's expenses and the spouse's income in that month and every later one, investment income in every later month, and any RMD still due in December` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-7) |
+| `REQ-MC-9.2 under the estimate, brokerage sales and draws beyond the planned withdrawal are in no month's income still planned` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-7) |
+| `REQ-MC-9.2 under the estimate, a month's unplanned tax-deferred withdrawal in a marketplace year is limited to the cap less the year-to-date actual ACA income and the estimate's income still planned from that month on` | AnnualPlanEstimate.fs | 9.2 room rule (applies under both); F-7 |
+| `REQ-MC-13.8 the deciding Assumption Set's units under the first correlation value run before any unit of another set or correlation value` | UnitOrder.fs | 13.8 |
+| `REQ-MC-13.8 within the deciding set under the first correlation value, the candidates run every 12th counted from the first, then every 6th not yet run, then every 3rd not yet run, then the rest, each pass in date order` | UnitOrder.fs | 13.8; F-14 |
+| `REQ-MC-13.8 REQ-MC-12.1 with candidate months configured, coarse to fine counts the configured candidates from the first configured one, not the calendar months between them` | UnitOrder.fs | 13.8 (F-14); 12.1 |
+| `REQ-MC-13.8 after the deciding set's first correlation value its second runs, then each other Assumption Set in its configured order, each under the first correlation value and then the second` | UnitOrder.fs | 13.8; F-14 |
+| `REQ-MC-13.8 the sensitivities run after every Assumption Set, in the order scheduled Social Security, the spouse's income, each alternate rules set as configured, parameter uncertainty, each under the first correlation value and then the second` | UnitOrder.fs | 13.8; F-14; 12.12 |
+| `REQ-MC-13.8 REQ-MC-13.6 a candidate's measurement unit runs immediately after the later of its two correlation values' candidate units` | UnitOrder.fs | 13.8 (F-14); 13.6 (F-10) |
+| `REQ-MC-13.8 REQ-MC-13.6 a set's present-position unit under a correlation value runs after every candidate unit of that set under that value` | UnitOrder.fs | 13.8 (F-14); 13.6 (F-10) |
+| `REQ-MC-13.8 every unit of a Run appears in its order exactly once` | UnitOrder.fs | 13.6; 13.8 |
+| `REQ-MC-13.8 REQ-MC-13.6 the FI test's results are identical, value for value, whether its units run in REQ-MC-13.8's order or in reverse` | UnitOrder.fs | 13.8 the order never changes a result |
+| `REQ-MC-9.1 REQ-MC-13.2 a Run whose configuration names no annual plan method records estimate as the method in its stored policy parameters` | MonteCarloCli.fs | 9.1; 13.2; 9.2 Method |
+| `REQ-MC-13.6 a Run stopped after its header and before its first unit is stored, resumed by its id, ends with stored rows and a report identical to the same Run uninterrupted, ids and times aside` | MonteCarloResume.fs | 13.6 |
+| `REQ-MC-13.6 a Run stopped after its first unit is stored, resumed by its id, ends with stored rows and a report identical to the same Run uninterrupted, ids and times aside` | MonteCarloResume.fs | 13.6; brief |
+| `REQ-MC-13.6 a Run stopped after a unit in the middle of its order, resumed by its id, ends with stored rows and a report identical to the same Run uninterrupted, ids and times aside` | MonteCarloResume.fs | 13.6; brief |
+| `REQ-MC-13.6 a Run stopped after its last unit is stored but before it is marked complete, resumed by its id, ends with stored rows and a report identical to the same Run uninterrupted, ids and times aside` | MonteCarloResume.fs | 13.6; brief |
+| `REQ-MC-13.6 a Run stopped after k units holds in the results database the results of exactly those k units and of no later unit` | MonteCarloResume.fs | 13.6 stores as it goes |
+| `REQ-MC-13.6 a Run stopped after its first unit holds results for exactly one candidate under one Assumption Set and correlation value` | MonteCarloResume.fs | 13.6 unit size |
+| `REQ-MC-13.6 a Run resumed after k units were stored runs exactly the units not stored, none of the k again` | MonteCarloResume.fs | 13.6 |
+| `REQ-MC-13.6 a resumed Run keeps the id it was started with, and the resume stores no second Run` | MonteCarloResume.fs | 13.6 (F-10) |
+| `REQ-MC-13.6 a Run's header reads incomplete after every stored unit before its last, and complete once its last unit is stored` | MonteCarloResume.fs | 13.6 |
+| `REQ-MC-13.6 a Run stopped before it is complete has written no report` | MonteCarloResume.fs | 13.6 |
+| `REQ-MC-13.6 a resume under a code version other than the stored Run's is refused, simulating nothing and storing nothing` | MonteCarloResume.fs | 13.6 |
+| `REQ-MC-13.6 a resume whose stored inputs no longer match the fingerprint its header recorded is refused, simulating nothing and storing nothing` | MonteCarloResume.fs | 13.6 (F-10) |
+| `REQ-MC-13.6 a resume reads nothing from SonOfLeo: SonOfLeo's data changed after the stop leaves the resumed Run identical to the same Run uninterrupted` | MonteCarloResume.fs | 13.6 (F-10) |
+| `REQ-MC-13.6 a Run stopped after a set's first unit has stored that set's Projected Split` | MonteCarloResume.fs | 13.6 (F-10) |
+| `REQ-MC-13.7 progress on a Run stopped after k units reports k units done and the Run's other units remaining` | MonteCarloResume.fs | 13.7 |
+| `REQ-MC-13.7 progress reports the hours left as the remaining units' Lives at the seconds per Life the stored units took` | MonteCarloResume.fs | 13.7 (F-12) |
+| `REQ-MC-13.7 progress reports, for each candidate finished under a set and correlation value, its Available and Total Requirements, the bankruptcy and Stress-free shares at them, and every failing grid amount above a passing one` | MonteCarloResume.fs | 13.7 |
+| `REQ-MC-13.7 progress reports a finished candidate that does not pass at the ceiling under a correlation value as unreachable` | MonteCarloResume.fs | 13.7 |
+| `REQ-MC-13.7 progress reports no Requirement or shares for a candidate none of whose units is stored` | MonteCarloResume.fs | 13.7 (for each finished candidate) |
+| `REQ-MC-13.7 progress reports each set's Projected Split once that set's first unit is stored` | MonteCarloResume.fs | 13.7; 13.6 (F-10) |
+| `REQ-MC-13.7 every figure progress reports is marked provisional` | MonteCarloResume.fs | 13.7 |
+| `REQ-MC-13.7 under one correlation value alone, progress gives as a candidate's Requirement that value's least grid amount at and above which every grid amount passes` | MonteCarloResume.fs | 13.7 (F-12) |
+| `REQ-MC-13.7 under one correlation value alone, progress gives a candidate's shares as those of its grid point's Lives, a point decided early counting only the Lives it ran` | MonteCarloResume.fs | 13.7 (F-12) |
+| `REQ-MC-13.7 once both correlation values are stored for a candidate, progress gives as its Requirement the larger of the two values' least passing amounts` | MonteCarloResume.fs | 13.7 (F-12); 12.4 |
+| `REQ-MC-13.7 once a candidate's measurement is stored, progress gives as its shares the measurement's` | MonteCarloResume.fs | 13.7 (F-12) |
+| `REQ-MC-13.7 progress --json writes JSON holding the same units, hours left, figures and provisional marks as the printed progress` | MonteCarloResume.fs | 13.7 |
+| `REQ-MC-13.7 progress leaves every row of the results database as it was` | MonteCarloResume.fs | 13.7 it only reads |
+| `REQ-MC-13.7 progress read while a Run is running reports the units it has stored so far` | MonteCarloResume.fs | 13.7 read while it runs |
+| `REQ-MC-13.7 a Run whose progress is read while it runs ends with stored rows and a report identical to the same Run never read` | MonteCarloResume.fs | 13.7 never changes the Run |
+
+103 names: 73 isolated, 30 integrated.
+
+## Name review (step 7)
+
+**Not independent.** This session had no tool to spawn a separate grader agent, so the grader prompt
+(`Skills/TestNameReview/references/grader-prompt.md`) was applied by the test agent to its own names. The skill says
+that is the weaker check; an independent pass over this list is still owed before step 9.
+
+Findings, and what was done:
+
+1. *The configured method decides the plan* (two names, AnnualPlanEstimate.fs) — first drafted as "makes each year's
+   plan by the projection / estimate": satisfied by a year in which the two methods happen to agree. Now "follows the
+   X's plan, not the Y's, in a year where the two differ".
+2. *Records / gives a share / names a candidate at configured candidates* (ProjectionLife, Search, PathAndPosition) —
+   one-sided ("at the configured months") permits recording at every month. Each now closes "and of no other month".
+3. *A candidate month outside 1–12 fails the Run* — two triggers in one name. Split into 0 and 13, and the boundary
+   (1 and 12 accepted) named.
+4. *Investment income only in months after the plan's first* — two conditions (a January plan, the Retirement Date's
+   month's plan). Split into parallel siblings.
+5. *Progress for each finished candidate* — one-sided. Added the sibling "reports no Requirement or shares for a
+   candidate none of whose units is stored".
+6. *Progress only reads / never changes the Run* — "only reads" alone is unfalsifiable. Restated as "leaves every row of
+   the results database as it was" and "a Run whose progress is read while it runs ends identical to the same Run never
+   read". "Never slows the Run" is not named (see findings for the build lead).
+7. *Present-position unit order* — the draft added "and before any unit of another set", which the spec does not say.
+   Removed.
+8. *Resume identity for several k* — siblings made parallel (stopped after its header / first unit / a middle unit /
+   last unit), each "ids and times aside", so a missing k reads as a hole.
+9. *The estimate's expected required outflows "are the sum of" the Floor Lines, Loans and Lump Sums* — false as worded,
+   since the same outflows also hold healthcare, the carried true-up and the tax instalments. Now "hold".
+10. A drafted Search name "with no candidate months configured every month is a candidate" duplicated the
+    HouseholdConfiguration default name and the existing REQ-MC-12.1 test; dropped.
+
+Clauses deliberately left unnamed: "Each iteration of the solve is one calculation" (how the estimate computes, not
+an outcome a test can see); "it never slows the Run" (no honest test); "results spanning candidates are computed after
+the last unit from stored and regenerated values" (internal; held by the resume identity names).
+
+## Findings for the build lead (spec as written)
+
+- **F2-1 Refill and the planned withdrawal.** "The planned withdrawal is solved on the year without them [the refill's
+  sale and gains]", yet the tax estimate is part of the outflows the withdrawal funds. If the refill's gains enter the
+  tax estimate (and the ACA income the credit is figured on), the withdrawal does change with the refill. The spec does
+  not say whether they do. The name "plans the same tax-deferred withdrawal … whether or not the expected path reaches
+  its Equity Peak in December" pins the literal reading.
+- **F2-2 Two age bands "split by their months".** It is not said whether a band's share is its own months' outflows
+  (a Lump Sum falls in one band) or the year's need prorated by the count of months. Named only with level monthly
+  outflows, where both readings agree.
+- **F2-3 When a Run is complete.** REQ-MC-13.6 says the header is incomplete "until its last unit is stored", and also
+  that results spanning candidates are computed after the last unit. Either the header is complete before those results
+  exist (a kill then leaves a "complete" Run without them) or the state "stopped after the last unit, before complete"
+  that the brief asks to resume from does not exist. Both names are committed in spec words; one of them will not hold.
+- **F2-4 Order outside the deciding set's first correlation value.** Coarse to fine is stated "within it" only; the
+  order of candidates under the second value, the other sets and the sensitivities is not given. "As soon as both its
+  correlation values' units are stored" is named as "immediately after".
+- **F2-5 A search range holding no configured month** (say search March–April, candidate months [2]) yields no
+  candidate. The spec does not say whether that fails the Run. Not named.
+- **F2-6 Resuming an unknown id, or a Run already complete,** is not specified. Not named.
+- **F2-7 The integrated placeholders** could not reach their bodies here: `SONOFLEO_TEST_CONNSTR` is not set, so all 30
+  fail at the shared fixture. They fail either way; their own failure is unobserved in this session.

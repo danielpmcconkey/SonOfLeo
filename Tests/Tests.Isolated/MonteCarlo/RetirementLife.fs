@@ -1296,5 +1296,14 @@ let ``REQ-MC-11.2 two Lives with the same holdings at a year end but different c
     check.Near(1.0, ya.cumulativeInflation)
     check.Near(1.02, yb.cumulativeInflation)
 
+// =============================================================================
+// REQ-MC-9.1 — the annual plan's method recorded with the policy (follow-up build)
+// =============================================================================
 
+[<Fact>]
+let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run under the projection method records projection as the annual plan's method among its policy's parameters`` () =
+    Assert.Fail "placeholder: not yet written"
 
+[<Fact>]
+let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run with no annual plan method configured records estimate as the annual plan's method among its policy's parameters`` () =
+    Assert.Fail "placeholder: not yet written"

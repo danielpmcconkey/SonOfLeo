@@ -642,3 +642,15 @@ let ``REQ-MC-9.2 the Run's log gives each Assumption Set's count of unsettled pl
           "Unsettled plans, BlackRock: 0 of 36000 plans, in 0 of 900 Lives" ],
         Ui.InterfaceBridge.Routes.MonteCarloRoutes.unsettledPlansLines counts
     )
+
+// =============================================================================
+// REQ-MC-12.10 — the present-position candidate among configured months (follow-up build)
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date lies in the search range but its month is not a configured candidate month, the Run makes no retire-now test`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date is in a configured candidate month, the Run makes the retire-now test there`` () =
+    Assert.Fail "placeholder: not yet written"

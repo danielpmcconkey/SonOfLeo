@@ -192,3 +192,19 @@ let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Ro
         |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
     let check = PositionCheck.compute 55 notRolling [| m 2030 7; m 2035 1 |] [| unreachable; unreachable |]
     Assert.Equal<(float * float) list>([ 972700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)
+
+// =============================================================================
+// REQ-MC-12.8, 12.9 — configured candidates in date order (follow-up build)
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-12.8 REQ-MC-12.1 with candidate months configured, the path gives a crossing share for each configured candidate and for no other month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.8 REQ-MC-12.1 with candidate months configured out of date order, a Life crosses at the earliest configured candidate by date whose Requirement it meets`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.9 REQ-MC-12.1 with candidate months configured, the position check names the earliest configured candidate by date whose Requirement the Start State meets, never a month outside them`` () =
+    Assert.Fail "placeholder: not yet written"
