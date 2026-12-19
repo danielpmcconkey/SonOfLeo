@@ -765,16 +765,19 @@ let ``REQ-MC-3.7 a fixed-nominal monthly contribution is the configured amount i
 
 [<Fact>]
 let ``REQ-MC-3.7 a consumer-price-indexed monthly contribution is its today's-dollar amount grown by the Life's inflation from the as-of date to the month`` () =
-    // 500 today's dollars a month to the brokerage, inflation 0.5% a month from the as-of month:
-    // December 2026 500; January 2027 500 × 1.005 = 502.50; June 2027 500 × 1.005⁶ = 515.1887547.
+    // 500 today's dollars a month to the brokerage, inflation 0.5% a month from the as-of month. Build lead's
+    // ruling (slice 9 ruling 4): every price-indexed monthly amount, contributions included, carries the Life's
+    // cumulative inflation through the month, the month's own included: December 2026 500 × 1.005 = 502.50;
+    // January 2027 500 × 1.005² = 505.0125; June 2027 500 × 1.005⁷ = 517.7647. (Was 500 / 502.50 / 515.19, the
+    // inflation to the month's start.)
     let c =
         quiet ()
         |> withAccount brokerage (fun a ->
             { a with monthlyContribution = Some { amountToday = 500.0<usdToday>; indexation = ConsumerPrices } })
     let l = liveOn inflating (household young c) (m 2027 6)
-    near 500.0 (added l brokerage (m 2026 12))
-    near 502.5 (added l brokerage (m 2027 1))
-    near 515.1887546968825 (added l brokerage (m 2027 6))
+    near 502.5 (added l brokerage (m 2026 12))
+    near 505.0125 (added l brokerage (m 2027 1))
+    near 517.7646984703669 (added l brokerage (m 2027 6))
 
 [<Fact>]
 let ``REQ-MC-3.7 a dated lump contribution enters its account in its own month and in no other`` () =

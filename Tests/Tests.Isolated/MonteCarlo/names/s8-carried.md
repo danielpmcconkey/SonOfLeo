@@ -33,3 +33,10 @@ keeps its name; its comment says "(From slice N.)". The skipped placeholders wer
 - The slice 6 behaviour carried without a name (the annual employer contribution still owed, paid after the
   Retirement Date, `RetirementMonth.payEmployerContribution`) has no name here either; its two REQ-MC-3.6 names stay
   carried to slice 10 as slice 6 said.
+
+## Written in slice 9
+
+The seven names carried to slice 9 are written in slice 9's files (their skipped placeholders deleted from
+RetirementMonth.fs and TaxSettlement.fs), each comment saying "(From slice 8.)": the two REQ-MC-3.12 names and the
+two REQ-MC-3.14 names in Buckets.fs; the two REQ-MC-7.9 names and the REQ-MC-7.10 estimate in AnnualPlan.fs. All
+pass (s9-seen-to-fail.md).

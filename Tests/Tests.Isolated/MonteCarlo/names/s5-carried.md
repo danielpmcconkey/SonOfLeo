@@ -28,3 +28,9 @@ see `s5-step9-concerns.md`) and `REQ-MC-8.7 Medicare premiums paid from other mo
 unreimbursed total`. The fix built their behaviour in this slice (`Medicare.firstMonth`,
 `Marketplace.isCovered` by birthdate, `Hsa.Withdrawal.outOfPocketUnpaid`), so they are written and
 seen to fail (`s5-seen-to-fail.md`).
+
+## Written in slice 9
+
+The three names carried to slice 9 (the two REQ-MC-8.2 poverty-line names and the REQ-MC-8.3 credit share) are
+written in AnnualPlan.fs, their skipped placeholders deleted from Healthcare.fs; each comment says "(From slice 5.)".
+All pass (s9-seen-to-fail.md).

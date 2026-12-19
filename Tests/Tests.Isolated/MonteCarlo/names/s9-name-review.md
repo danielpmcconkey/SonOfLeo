@@ -66,3 +66,11 @@ All five clauses are of requirements slice 9 owns.
 - REQ-MC-7.10 added to the three names about wages in the Retirement Date's year.
 
 Count: 94 drafted, 1 dropped, 6 added: 99 names (AnnualPlan 50, Buckets 34, PlanFunding 15).
+
+## Changed at step 10 (writing the tests)
+
+- 9.7 non-taxable Social Security: the grader's strengthened clause "a larger non-taxable benefit plans a smaller
+  withdrawal by the same amount" is false: ACA income counts the whole benefit, so at the cap a larger benefit plans
+  a smaller withdrawal by the whole benefit, not only its non-taxable part. Now `REQ-MC-9.7 non-taxable Social
+  Security counts in the ACA income the cap limits, so at the cap a larger benefit plans a smaller withdrawal by the
+  whole benefit, not only its taxable part`. The count is unchanged (99).

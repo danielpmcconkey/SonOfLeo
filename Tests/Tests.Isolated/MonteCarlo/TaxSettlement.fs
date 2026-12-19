@@ -54,10 +54,6 @@ let private decemberOf (fx: F.Fx) (future: Future) (t: TS.TaxState) =
 // REQ-MC-7.9 — instalments
 // =============================================================================
 
-[<Fact(Skip = "carried to slice 9: the January plan and its estimate are AnnualPlan.make's")>]
-let ``REQ-MC-7.9 the January estimate is the tax on the year's planned income, so a year that unfolds exactly as planned has a December true-up of zero`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-7.9 in a year after the Retirement Date's, each month's tax instalment is one twelfth of the tax the January plan estimated`` () =
     // A January 2028 plan estimating 12,000: 1,000 a month.
@@ -227,10 +223,6 @@ let ``REQ-MC-7.7 a capital loss beyond the year's limit is carried into the next
     let _, (_, next) = decemberOf fx future t
     near 7000.0 (float next.carriedTax.capitalLossCarryforward)
 
-[<Fact(Skip = "carried to slice 9: the next January's plan (AnnualPlan.make) and its planned outflows are built there")>]
-let ``REQ-MC-7.9 the amount carried into January is among that year's planned required outflows`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact(Skip = "carried to slice 10: the Horizon ends the Retirement Life there")>]
 let ``REQ-MC-7.9 an amount still carried when the Life reaches the Horizon is never charged and does not make the Life bankrupt`` () =
     Assert.Fail "placeholder: not yet written"
@@ -393,10 +385,6 @@ let ``REQ-MC-7.10 the tax the Life pays for the Retirement Date's year is the ye
 let ``REQ-MC-7.10 the tax on the wages alone is the federal and state income tax on them as the year's only income, with the full standard deductions`` () =
     // 40,000 as the only income: 680 + 506.05 = 1,186.05, the distributions not counted.
     near 1186.05 (float (wagesAndDistributions ()).wagesAloneTax)
-
-[<Fact(Skip = "carried to slice 9: the Retirement Date's month's plan and its estimate are AnnualPlan.make's")>]
-let ``REQ-MC-7.10 the estimate paid in instalments in the Retirement Date's year is the year's estimated whole tax less the tax on its wages alone`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-7.10 a Retirement Date of January 1 has no wages for its year, and the Life pays that year's whole tax`` () =

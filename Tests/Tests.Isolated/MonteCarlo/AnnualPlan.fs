@@ -1,203 +1,1155 @@
 module Tests.Isolated.MonteCarlo.AnnualPlan
 
+open System
 open Xunit
+open NodaTime
+open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.SharedContracts
+open Business.FinancialServices.MonteCarlo.AssetClassMapping
+open Business.FinancialServices.MonteCarlo.AssumptionSet
+open Business.FinancialServices.MonteCarlo.HouseholdConfig
+open Tests.Isolated.MonteCarlo.WorkingLife
 
-[<Fact>]
+module Exemplar = Tests.Helpers.MonteCarloExemplar
+module LS = Business.FinancialServices.MonteCarlo.LifeState
+module RM = Business.FinancialServices.MonteCarlo.RetirementMonth
+module TS = Business.FinancialServices.MonteCarlo.TaxSettlement
+module TY = Business.FinancialServices.MonteCarlo.TaxYear
+module PV = Business.FinancialServices.MonteCarlo.PlanValues
+module AP = Business.FinancialServices.MonteCarlo.AnnualPlan
+module DP = Business.FinancialServices.MonteCarlo.DeterministicPath
+module MS = Business.FinancialServices.MonteCarlo.MonthSequence
+module F = Tests.Isolated.MonteCarlo.Funding
+module RMT = Tests.Isolated.MonteCarlo.RetirementMonth
+
+// The annual plan (slice 9): AnnualPlan.make on an invented state at a plan's start, on the exemplar household of
+// RetirementMonth.fs's harness (the `plain` quiet configuration: no Floor, healthcare cost, rental or spouse income
+// unless the test gives it; every holding emptied and the test's own money put in, cost basis equal to value). The
+// Life's Future is zero in every series unless the test says otherwise (so the stock index stays at its Equity Peak),
+// and the plan's path is `flat` (every expected value zero) unless the test is about the path. A plan's start state is
+// taken as the state after that month's growth (and, in the Retirement Date's month, after the rollover and the
+// arrangement). Expected figures are by hand beside each test, from the spec and MonteCarloRules.md, never from the
+// code under test.
+//
+// Persons (REQ-MC-6.5, ages on a month's first day):
+// - born 15 January 1970: 56 in January 2027, 57 from February; under 59½ all 2027.
+// - born 10 March 1965: 61 to March 2027, 62 from April; between 59½ and 65 all 2027.
+// - born 10 January 1961: 66 all 2027; on Medicare; claims Social Security at the exemplar's 70, in 2031.
+// - born 10 June 1962: 64 to June 2027, 65 from July (59½–65 to June, from 65 after).
+// - born 15 January 1968: 59½ on 15 July 2027, so between 59½ and 65 from August 2027.
+// - the exemplar spouse, born 3 September 1978: 48 to September 2027, 49 from October; on the marketplace.
+// - spouse born 20 December 1961: 65 all 2027 (attains it 19 December 2026), on Medicare; set to claim at 70 (2031).
+// - A Person first eligible at 62 before 2025 cannot be paid a benefit: the rules data's cost-of-living adjustments
+//   start in 2025 (MonteCarloRules.md §8.4), and the benefit's COLA chain from the eligibility year fails
+//   (s9-step9-concerns.md). The 1961 Persons therefore have no earnings record and claim at 70, so no benefit falls
+//   in 2027 or the 2028 months a December refill looks at; the RMD names are lived in 2038 by Persons born 15
+//   January 1963 (75 in January 2038; claims at the exemplar's 70, 2033) and 10 June 1963 (claims at 67, 2030).
+// - spouse born 15 January 1963: 62 in 2025; claiming at 62 her benefit is paid from 2025.
+// - spouse born 10 April 1964: 62 from April 2026; claiming at 62 the benefit starts May 2026 (§8.5).
+//
+// 2027 rules (MonteCarloRules.md): federal joint brackets 10% to 25,600 of taxable income, 12% to 104,050, 22% to
+// 218,250, 24% to 416,650; standard deduction 33,200, plus 1,700 and the senior deduction 6,000 for each spouse 65 or
+// older by year end, each 6,000 less 6% of MAGI over 150,000 (Taxes.fs); North Carolina 3.49% of AGI over 25,500,
+// Social Security deducted. ACA: 2027 coverage uses the 2026 poverty guideline (two persons 21,640, three 27,320); no
+// credit above 400%, so the credit cutoff is 86,560 and the cap, less the exemplar's 1,000 margin, 85,560; applicable
+// percentages §9.2. The age curve §9.5 (48 1.635, 49 1.706, 56 2.333, 57 2.437, 61 2.810, 62 2.873, 64+ 3.000); a
+// healthcare amount in today's dollars grows by 1.045^(k/12) k months after the as-of month (December 2026) when
+// prices are flat. Exemplar policy: 1 year of cash, 4 of bonds, 15% tax rate on withdrawal, bracket fill to 12%.
+
+// ---------------------------------------------------------------------------------------------
+// Harness (also used by PlanFunding.fs and Buckets.fs)
+// ---------------------------------------------------------------------------------------------
+
+/// Assertions numbered in the order a test makes them. With MC_PERTURB=n in the environment the n-th assertion of every
+/// test has its expected value perturbed, so each assertion is seen to fail (s9-seen-to-fail.md). Unset, it does
+/// nothing.
+type Check() =
+    let perturbAt =
+        match Environment.GetEnvironmentVariable "MC_PERTURB" with
+        | null
+        | "" -> 0
+        | s -> int s
+    let mutable n = 0
+    let next () =
+        n <- n + 1
+        n = perturbAt
+    member _.Near(expected: float, actual: float) =
+        let e = if next () then expected + 1.0 else expected
+        Assert.Equal(e, actual, 6)
+    member _.Within(tolerance: float, expected: float, actual: float) =
+        let e = if next () then expected + 10.0 * tolerance + 1.0 else expected
+        Assert.InRange(actual, e - tolerance, e + tolerance)
+    member _.Int(expected: int, actual: int) =
+        let e = if next () then expected + 1 else expected
+        Assert.Equal(e, actual)
+    member _.True(message: string, condition: bool) =
+        let c = if next () then not condition else condition
+        Assert.True(c, message)
+
+let usd (x: float) = x * 1.0<usd>
+
+let flat: DP.DeterministicPath =
+    { stock = 0.0
+      bond = 0.0
+      inflation = 0.0
+      cash = 0.0
+      stockYield = 0.0
+      bondYield = 0.0 }
+
+let under59 = F.bornJan1970
+let middle = F.bornMar1965
+let over65 = LocalDate(1961, 1, 10)
+let turns65InJuly = LocalDate(1962, 6, 10)
+let reaches59HalfInJuly = LocalDate(1968, 1, 15)
+let spouseOver65 = LocalDate(1961, 12, 20)
+let spouseClaiming62 = LocalDate(1964, 4, 10)
+let spouseEligible2025 = LocalDate(1963, 1, 15)
+let rmdPrimary = LocalDate(1963, 1, 15)
+let rmdSpouse = LocalDate(1963, 6, 10)
+
+let ira = F.acctRolloverIra
+let plan401k = F.acct401k
+let brokerage = F.acctBrokerage
+let spouseIra = F.acctSpouseIra
+let rothIra = F.acctRothIra
+let hsaAccount = F.acctHsa
+
+let noSpouseBenefit (c: Configuration) =
+    { c with socialSecurity = { c.socialSecurity with spouse = { c.socialSecurity.spouse with earningsRecord = Map.empty } } }
+
+/// The primary Person has no earnings record and so no benefit. The rules data's COLA starts in 2025, so a Person
+/// first eligible at 62 before 2025 (every Person 65 or older in 2027) cannot carry a benefit (step-9 concern).
+let noPrimaryBenefit (c: Configuration) =
+    { c with socialSecurity = { c.socialSecurity with primary = { c.socialSecurity.primary with earningsRecord = Map.empty } } }
+
+let claimAt70 (c: Configuration) =
+    { c with
+        socialSecurity =
+            { c.socialSecurity with
+                primary = { c.socialSecurity.primary with claimingAge = { years = 70; months = 0 } }
+                spouse = { c.socialSecurity.spouse with claimingAge = { years = 70; months = 0 } } } }
+
+let spouseClaimsAt62 (c: Configuration) =
+    { c with
+        socialSecurity =
+            { c.socialSecurity with spouse = { c.socialSecurity.spouse with claimingAge = { years = 62; months = 0 } } } }
+
+/// The spouse's configured earnings, each year's multiplied by the factor (a larger benefit for a factor above 1).
+let spouseEarningsTimes (factor: float) (c: Configuration) =
+    { c with
+        socialSecurity =
+            { c.socialSecurity with
+                spouse =
+                    { c.socialSecurity.spouse with earningsRecord = c.socialSecurity.spouse.earningsRecord |> Map.map (fun _ v -> v * factor) } } }
+
+let bracketRate (rate: float) (c: Configuration) = { c with policy = { c.policy with bracketFillTopRate = rate } }
+
+let benchmark (premium: float) (c: Configuration) = RMT.withHealthcare premium 0.0 c
+
+let withRent (monthly: float) (c: Configuration) =
+    { c with
+        rental =
+            Some
+                { property = "Example Rental Duplex"
+                  rent = [ { from = m 2026 1; monthly = usd monthly } ]
+                  depreciationAssets = [] } }
+
+let conversions (byYear: (int * float) list) (c: Configuration) =
+    { c with policy = { c.policy with rothConversions = byYear |> List.map (fun (y, a) -> y, usd a) |> Map.ofList } }
+
+/// The primary Person and spouse of the case.
+let persons (primary: LocalDate) (spouse: LocalDate) = F.setup primary |> F.withSpouse spouse
+
+/// Both 65 or older all 2027 and no one on the marketplace; the spouse has no benefit.
+let retirees () = persons over65 spouseOver65 |> RMT.configure (noPrimaryBenefit >> noSpouseBenefit >> claimAt70)
+
+/// Both 75 and 74 in 2038 and on Medicare, both paid their own benefits; RMDs due on the primary Person's accounts.
+let retirees2038 () = persons rmdPrimary rmdSpouse
+
+type Case =
+    { fx: F.Fx
+      future: Future
+      r: RM.Retirement
+      t: TS.TaxState }
+
+/// Builds the household on the Future, lives the working months given (wages for the Retirement Date's year), puts
+/// the test's money in (prior December 31 balances recorded with it) and starts the tax year at the Retirement Date.
+let caseWorked (setup: F.Setup) (future: Future) (worked: Month.Month list) (retirementDate: Month.Month) (money: F.Fx -> unit) : Case =
+    let fx = RMT.buildOn setup future
+    RMT.work fx future worked |> ignore
+    LS.setHouseholdCash 0.0<usd> fx.s
+    money fx
+    LS.recordDecember31Balances fx.s
+    let r = RMT.retire fx future retirementDate false
+    { fx = fx
+      future = future
+      r = r
+      t = RMT.taxStart fx retirementDate }
+
+let caseOn (setup: F.Setup) (future: Future) (retirementDate: Month.Month) (money: F.Fx -> unit) : Case =
+    caseWorked setup future [] retirementDate money
+
+let caseAt (setup: F.Setup) (retirementDate: Month.Month) (money: F.Fx -> unit) : Case =
+    caseOn setup (RMT.zeroFuture ()) retirementDate money
+
+let lifeName = "Life 7 of the Vanguard set"
+
+let planAt (c: Case) (path: DP.DeterministicPath) (start: Month.Month) (t: TS.TaxState) : AP.Plan =
+    AP.make (AP.scratchFor c.r c.fx.s) c.r path lifeName start t c.fx.s |> orFail
+
+/// The plan at the Retirement Date on the flat path.
+let planOf (c: Case) : AP.Plan = planAt c flat c.r.settings.retirementDate c.t
+
+/// An invented tax state at a January after the Retirement Date: nothing yet earned in the year.
+let januaryState (c: Case) (year: int) (personsAge65: int) : TS.TaxState =
+    { c.t with
+        year = year
+        income = { TY.noIncome with personsAge65ByYearEnd = personsAge65 }
+        retirementYearWages = None }
+
+let withIncome (f: TY.TaxYearIncome -> TY.TaxYearIncome) (t: TS.TaxState) = { t with income = f t.income }
+
+let w (p: AP.Plan) = float p.plannedWithdrawal
+
+/// Lives the plan's months from its start (taken as already grown) to December, settling December, on the Life's
+/// own Future. Returns each month's outcome and the next year's tax state.
+let liveYear (c: Case) (p: AP.Plan) (t: TS.TaxState) : MS.MonthOutcome list * TS.TaxState =
+    let first = p.start
+    let months = [ 0 .. 12 - Month.monthOfYear first ] |> List.map (fun k -> first |> Month.addMonths k)
+    months
+    |> List.fold
+        (fun (outcomes, t) month ->
+            let outcome, next =
+                if month = first then
+                    MS.afterGrowth true c.r month (AP.monthPlan p month) t c.fx.s |> orFail
+                else
+                    MS.month c.r month (AP.monthPlan p month) t c.fx.s |> orFail
+            outcomes @ [ outcome ], next)
+        ([], t)
+
+/// Social Security paid in each month given, by the Life's own schedule, read on a separate copy of the household.
+let benefitsPaid (setup: F.Setup) (retirementDate: Month.Month) (months: Month.Month list) : float =
+    let c = caseAt setup retirementDate ignore
+    months
+    |> List.sumBy (fun month ->
+        let income = RM.income c.r month c.fx.s |> orFail
+        float (income.primarySocialSecurity.paid + income.spouseSocialSecurity.paid))
+
+// ----- Hand computations (MonteCarloRules.md, 2027) -----
+
+/// Federal tax on 2027 joint taxable income, ordinary rates.
+let federal2027 (taxable: float) =
+    let edges = [| 0.0, 0.10; 25600.0, 0.12; 104050.0, 0.22; 218250.0, 0.24; 416650.0, 0.32; 529100.0, 0.35; 793650.0, 0.37 |]
+    edges
+    |> Array.mapi (fun i (start, rate) ->
+        let top = if i + 1 < edges.Length then fst edges[i + 1] else Double.PositiveInfinity
+        rate * max 0.0 (min taxable top - start))
+    |> Array.sum
+
+/// 2027 deductions for a joint return with `over65` spouses 65 or older, at the AGI given.
+let deductions2027 (over65: int) (agi: float) =
+    33200.0 + 1700.0 * float over65 + float over65 * max 0.0 (6000.0 - 0.06 * max 0.0 (agi - 150000.0))
+
+/// Federal and North Carolina tax on 2027 ordinary income only (no Social Security, no preferential income).
+let ordinaryTax2027 (over65: int) (agi: float) =
+    federal2027 (max 0.0 (agi - deductions2027 over65 agi)) + 0.0349 * max 0.0 (agi - 25500.0)
+
+/// The 2027 applicable percentage (§9.2) at an income-to-poverty ratio, as a fraction.
+let applicable2027 (ratio: float) =
+    let bands = [ 0.0, 1.33, 2.15, 2.15; 1.33, 1.5, 3.23, 4.30; 1.5, 2.0, 4.30, 6.78; 2.0, 2.5, 6.78, 8.66; 2.5, 3.0, 8.66, 10.22; 3.0, 4.0, 10.22, 10.22 ]
+    let f, t, i, fi = bands |> List.find (fun (f, t, _, _) -> ratio >= f && ratio < t)
+    (i + (fi - i) * (ratio - f) / (t - f)) / 100.0
+
+let povertyTwo = 21640.0
+let cap2027 = 85560.0
+
+/// A healthcare amount in today's dollars k months after the as-of month, prices flat.
+let growth (k: int) = Math.Pow(1.045, float k / 12.0)
+
+/// The 2027 marketplace benchmark premiums of the months given (1 to 12), for the exemplar spouse and a primary Person
+/// born 10 March 1965, on a configured age-21 premium.
+let premiums1965 (age21: float) (months: int list) =
+    months
+    |> List.map (fun month ->
+        let primary = if month <= 3 then 2.810 else 2.873
+        let spouse = if month <= 9 then 1.635 else 1.706
+        age21 * (primary + spouse) * growth month)
+
+/// The same for a primary Person born 15 January 1970.
+let premiums1970 (age21: float) (months: int list) =
+    months
+    |> List.map (fun month ->
+        let primary = if month <= 1 then 2.333 else 2.437
+        let spouse = if month <= 9 then 1.635 else 1.706
+        age21 * (primary + spouse) * growth month)
+
+/// The year's credit on monthly benchmark premiums at an ACA income and poverty line.
+let credit (premiums: float list) (income: float) (poverty: float) =
+    let contribution = applicable2027 (income / poverty) * income / 12.0
+    premiums |> List.sumBy (fun p -> max 0.0 (p - contribution))
+
+/// x such that x = f x, by iteration.
+let fixedPoint (f: float -> float) (start: float) =
+    let mutable x = start
+    for _ in 1..500 do
+        x <- f x
+    x
+
+/// The brokerage and household cash month by month on a path with no outflows, from the months after the plan's
+/// first (k = 1 to 11): each class's income yield paid to household cash, household cash earning the cash return on
+/// what it held before. Returns (qualified dividends, interest) over those months.
+let projectedYields (path: DP.DeterministicPath) (stocks: float) (bonds: float) (cash: float) =
+    let mutable s = stocks
+    let mutable b = bonds
+    let mutable c = cash
+    let mutable dividends = 0.0
+    let mutable interest = 0.0
+    for _ in 1..11 do
+        let d = s * path.stockYield
+        let bi = b * path.bondYield
+        let ci = c * path.cash
+        s <- s * (1.0 + path.stock) - d
+        b <- b * (1.0 + path.bond) - bi
+        c <- c + ci + d + bi
+        dividends <- dividends + d
+        interest <- interest + bi + ci
+    dividends, interest
+
+// ----- Assumption Sets -----
+
+let private exemplarSets =
+    lazy
+        (match Ui.InterfaceBridge.BoundaryConverters.MonteCarloDataConverters.embeddedAssumptionSets () with
+         | Ok s -> s
+         | Error e -> failwith (e.ToMessage()))
+
+let private value (v: float) (convention: ReturnConvention option) : AssumptionValue =
+    { value = v
+      convention = convention
+      filledFrom = None
+      note = None }
+
+/// An invented Assumption Set: stocks 6% geometric (volatility 16%, yield 2.4%), bonds 4% geometric (5%, 3.6%),
+/// inflation 2.5%, real cash spread 1%.
+let inventedSet () : AssumptionSet =
+    let v = exemplarSets.Value |> AssumptionSet.tryFind "Vanguard" |> Option.get
+    { v with
+        name = "Invented"
+        stocks =
+            { expectedReturn = value 0.06 (Some Geometric)
+              volatility = value 0.16 None
+              incomeYield = value 0.024 None }
+        bonds =
+            { expectedReturn = value 0.04 (Some Geometric)
+              volatility = value 0.05 None
+              incomeYield = value 0.036 None }
+        inflationRate = value 0.025 None
+        realCashSpread = value 0.01 None }
+
+let pathOf (set: AssumptionSet) = DP.forAssumptionSet set 0.027 |> orFail
+
+// =============================================================================
+// REQ-MC-9.2 — when a plan is made and what it covers
+// =============================================================================
+
+[<Fact(Skip = "carried to slice 10: who makes the plans, and in which months, is the Retirement Life's (build plan, slice 9: \"Who makes the plans is slice 10's Life\")")>]
 let ``REQ-MC-9.2 a plan is made in each January after the Retirement Date and in the Retirement Date's month, and in no other month`` () =
     Assert.Fail "placeholder: not yet written"
 
+// A primary Person between 59½ and 65 (born 10 March 1965), the exemplar spouse on the marketplace at no premium; a
+// fixed Floor Line of 1,000 a month; 100,000 in the IRA. The band draws tax-deferred accounts first, so the planned
+// withdrawal is the year's need: 1,000 for each projected month; no tax (well under the standard deductions).
+let private floorThousand = RMT.configure (RMT.withFloor [ RMT.fixedLine "Example living" 1000.0 ])
+
 [<Fact>]
 let ``REQ-MC-9.2 the Retirement Date's month's plan covers the months from that month to December, that month included`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Retirement Date May 2027: May to December, 8 months, 8,000 (7,000 without May, 12,000 with January to April).
+    let check = Check()
+    let c = caseAt (persons middle F.exemplarSpouseBorn |> floorThousand) (m 2027 5) (fun fx -> F.put fx ira Stocks 100000.0)
+    let p = planOf c
+    check.Int(8, p.months)
+    check.Within(1.0, 8000.0, w p)
 
 [<Fact>]
 let ``REQ-MC-9.2 a January plan after the Retirement Date covers all twelve months of its year`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The same household retired May 2027; its plan for January 2028: 12 months, 12,000.
+    let check = Check()
+    let c = caseAt (persons middle F.exemplarSpouseBorn |> floorThousand) (m 2027 5) (fun fx -> F.put fx ira Stocks 100000.0)
+    let p = planAt c flat (m 2028 1) (januaryState c 2028 0)
+    check.Int(12, p.months)
+    check.Within(1.0, 12000.0, w p)
 
 [<Fact>]
 let ``REQ-MC-9.2 January's plan projects from the balances after January's growth, not from December's closing balances`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Retired January 2027; 100,000 of brokerage stocks; the Life's Future and the path both pay a stock yield of 0.1%
+    // a month and no price return. The Life grows January 2028 (its dividend 100 to household cash, the holding
+    // 99,900), then plans. The projection grows February to December from 99,900: dividends
+    // 99,900 × 0.001 × (1 + 0.999 + … + 0.999^10) = 99,900 × (1 − 0.999^11); with January's 100 the year's
+    // qualified dividends are 100 + 99,900 × (1 − 0.999^11) = 1,193.4505. (Growing January again from the grown
+    // balances, or from December's 100,000, would add about 100.)
+    let check = Check()
+    let future = { RMT.zeroFuture () with stockYield = 0.001 }
+    let c = caseOn (persons under59 F.exemplarSpouseBorn) future (m 2027 1) (fun fx -> F.put fx brokerage Stocks 100000.0)
+    let _, grown = RM.growStep c.r (m 2028 1) (januaryState c 2028 0) c.fx.s
+    let p = planAt c { flat with stockYield = 0.001 } (m 2028 1) grown
+    check.Near(100.0 + 99900.0 * (1.0 - Math.Pow(0.999, 11.0)), float p.projectedIncome.qualifiedDividends)
 
 [<Fact>]
 let ``REQ-MC-9.2 the plan's expected required outflows are the projected months' outflows plus each Lump Sum due in them at its scheduled amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The plan exposes no expected outflows of its own (s9-step9-concerns.md); between 59½ and 65 its planned
+    // withdrawal is the year's need, which is those outflows less household cash. Retired January 2027; the Floor
+    // 1,000 a month and a Lump Sum of 5,000 (today's dollars, prices flat) from the Portfolio in September 2027:
+    // 12,000 + 5,000 = 17,000 (no tax under the standard deductions).
+    let check = Check()
+    let setup =
+        persons middle F.exemplarSpouseBorn
+        |> floorThousand
+        |> RMT.configure (RMT.withLumpSums [ RMT.lumpSum 5000.0 (m 2027 9) Portfolio ])
+    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 100000.0)
+    check.Within(1.0, 17000.0, w (planOf c))
+
+// =============================================================================
+// REQ-MC-9.2 — the projection's path
+// =============================================================================
 
 [<Fact>]
 let ``REQ-MC-9.2 the projection grows stocks and bonds each month by (1 + G)^(1/12) − 1 with G the Assumption Set's geometric expected return`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The invented set: stocks G = 6%, bonds G = 4%. The path's monthly returns 1.06^(1/12) − 1 and 1.04^(1/12) − 1.
+    // Projected from 100,000 of brokerage stocks at the set's 0.2% monthly yield: each month's dividend is the holding
+    // times 0.002, the holding then growing by 1.06^(1/12) − 1 less the yield (projectedYields, by hand).
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    check.Near(Math.Pow(1.06, 1.0 / 12.0) - 1.0, path.stock)
+    check.Near(Math.Pow(1.04, 1.0 / 12.0) - 1.0, path.bond)
+    let c = caseAt (persons under59 F.exemplarSpouseBorn) (m 2027 1) (fun fx -> F.put fx brokerage Stocks 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let dividends, _ = projectedYields { path with stock = Math.Pow(1.06, 1.0 / 12.0) - 1.0 } 100000.0 0.0 0.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
 
 [<Fact>]
 let ``REQ-MC-9.2 for an Assumption Set that gives an arithmetic expected return the projection grows by the geometric return converted from it`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Stocks arithmetic A = 7%, volatility 16%: s² = ln(1 + 0.16² / 1.07²), the annual log mean ln(1.07) − s²/2
+    // (REQ-MC-5.3), so G = 1.07 × e^(−s²/2) − 1 and the month's return e^((ln 1.07 − s²/2)/12) − 1 = (1 + G)^(1/12) − 1.
+    let check = Check()
+    let set = inventedSet ()
+    let arithmetic = { set with stocks = { set.stocks with expectedReturn = value 0.07 (Some Arithmetic) } }
+    let path = pathOf arithmetic
+    let s2 = Math.Log(1.0 + 0.16 * 0.16 / (1.07 * 1.07))
+    let monthly = Math.Exp((Math.Log 1.07 - s2 / 2.0) / 12.0) - 1.0
+    check.Near(monthly, path.stock)
+    let c = caseAt (persons under59 F.exemplarSpouseBorn) (m 2027 1) (fun fx -> F.put fx brokerage Stocks 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let dividends, _ = projectedYields { path with stock = monthly } 100000.0 0.0 0.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
 
 [<Fact>]
 let ``REQ-MC-9.2 the projection's inflation and cash return are the Assumption Set's expected values as converted to monthly rates`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Inflation 2.5% → i = 1.025^(1/12) − 1; cash = i + (1.01^(1/12) − 1) (REQ-MC-5.1, 5.3). Household cash 100,000
+    // and a price-indexed Floor Line of 1,000 today. January (the plan's first month, already grown) charges 1,000;
+    // month k after it charges 1,000 × (1 + i)^k and household cash first earns the cash return on what it held.
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    let i = Math.Pow(1.025, 1.0 / 12.0) - 1.0
+    let cashRate = i + Math.Pow(1.01, 1.0 / 12.0) - 1.0
+    check.Near(i, path.inflation)
+    check.Near(cashRate, path.cash)
+    let setup = persons under59 F.exemplarSpouseBorn |> RMT.configure (RMT.withFloor [ RMT.pricedLine "Example living" 1000.0 ])
+    let c = caseAt setup (m 2027 1) (fun fx -> F.putCash fx 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let mutable held = 100000.0 - 1000.0
+    let mutable interest = 0.0
+    for k in 1..11 do
+        interest <- interest + held * cashRate
+        held <- held * (1.0 + cashRate) - 1000.0 * Math.Pow(1.0 + i, float k)
+    check.Near(interest, float p.projectedIncome.interest)
 
 [<Fact>]
 let ``REQ-MC-9.2 the projection's interest and dividends are at the Assumption Set's income yields`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Yields 2.4% and 3.6% a year → 0.2% and 0.3% a month (REQ-MC-5.3). Brokerage stocks 100,000 and bonds 50,000:
+    // dividends and interest by hand (projectedYields) at the set's returns, yields and cash return.
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    check.Near(0.002, path.stockYield)
+    check.Near(0.003, path.bondYield)
+    let c =
+        caseAt (persons under59 F.exemplarSpouseBorn) (m 2027 1) (fun fx ->
+            F.put fx brokerage Stocks 100000.0
+            F.put fx brokerage Bonds 50000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let byHand =
+        { path with
+            stock = Math.Pow(1.06, 1.0 / 12.0) - 1.0
+            bond = Math.Pow(1.04, 1.0 / 12.0) - 1.0
+            cash = Math.Pow(1.025, 1.0 / 12.0) - 1.0 + Math.Pow(1.01, 1.0 / 12.0) - 1.0
+            stockYield = 0.002
+            bondYield = 0.003 }
+    let dividends, interest = projectedYields byHand 100000.0 50000.0 0.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
+    check.Near(interest, float p.projectedIncome.interest)
+
+/// A Future whose every month returns the figures given (a replay's history, or draws at other parameters).
+let private futureReturning (stock: float) (bond: float) (cash: float) (inflation: float) (stockYield: float) : Future =
+    let f = RMT.zeroFuture ()
+    { f with
+        stockTotal = Array.create f.months stock
+        bondTotal = Array.create f.months bond
+        cash = Array.create f.months cash
+        inflation = Array.create f.months inflation
+        stockYield = stockYield
+        bondYield = stockYield }
 
 [<Fact>]
 let ``REQ-MC-9.2 in a historical replay the plan projects at the Assumption Set's expected returns, not the replayed returns`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 under parameter uncertainty the plan projects at the set's expected returns, not the Future's drawn ones`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 two Futures with the same balances at the plan's start but different past and drawn returns make the same plan`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 Social Security, rent and Floor Lines enter the projection at their scheduled amounts for the year's remaining months`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 a projected month whose outflow no source can fund leaves it unfunded, the projection continues to December, and the Life is not made bankrupt`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the plan's projected income and tax estimate include each RMD due in the year's remaining months at its required amount`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the plan's projected income and tax estimate include the year's scheduled Roth conversion at its full amount`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 with the primary Person under 59½ and the spouse over 65, the plan takes no planned tax-deferred withdrawal`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 REQ-MC-6.5 in the year the primary Person reaches 59½, the planned withdrawal is taken in equal monthly parts over the months from 59½ and none in the months before`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the 59½-to-65 months' need when that exceeds the bracket fill`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the bracket fill when that exceeds the 59½-to-65 months' need`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 on the marketplace, the planned withdrawal is cut to the ACA room when the larger of need and bracket fill exceeds it`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the solved plan's tax estimate is within $1 of the tax on its planned income, the planned withdrawal included`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the solved plan's expected credit is within $1 of the credit on its planned ACA income, the planned withdrawal included`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 between 59½ and 65 the solved planned withdrawal funds the projected outflows, the tax estimate and the credit-reduced premium included, within $1`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the first iteration starts from a zero planned withdrawal, a zero tax estimate and a zero expected credit`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 the iteration stops at the first pass in which none of tax estimate, planned withdrawal and expected credit changes by $1 or more`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 a plan not converged after 100 iterations fails the Run with an error naming the Life and the year`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the Run`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.5 from 65 the planned withdrawal brings the year's projected ordinary taxable income to the top of the configured bracket, even where it exceeds the outflows`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.5 with no bracket configured, the bracket fill reaches the top of that year's 12% bracket`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.5 a configured 22% bracket plans a larger withdrawal than the default, filling to that bracket's top`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.5 taxable Social Security counts toward the bracket fill, so a larger taxable benefit plans a smaller withdrawal by the same amount`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.5 qualified dividends and long-term gains do not count toward the bracket fill: adding them leaves the planned withdrawal unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred withdrawal already exceeds the bracket top, the plan takes the RMDs and nothing beyond`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred withdrawal exceeds the bracket top and no RMD is due, the plan takes no tax-deferred withdrawal`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.6 in a year that planned no tax-deferred withdrawal, a month no other source can fund is still funded from tax-deferred accounts`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 between 59½ and 65 in a marketplace year, the planned withdrawal stops where ACA income reaches the credit cutoff less the configured margin, though the outflows need more`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 ACA income planned exactly at the credit cutoff less the margin keeps the year's credit`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 non-taxable Social Security counts in the ACA income the cap limits, so a larger non-taxable benefit plans a smaller withdrawal by the same amount`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 in a year only the spouse is on the marketplace, the planned withdrawal stops where ACA income reaches the credit cutoff less the configured margin`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 in a year neither Person is on the marketplace, the planned withdrawal passes the credit cutoff less the configured margin to fund the band's need in full`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 from 65 in a year the younger spouse is still on the marketplace, the bracket fill is cut to the ACA room`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year, wages below the cutoff count toward the ACA income the cap limits`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year whose wages alone exceed the credit cutoff there is no cap, and the planned withdrawal is the band's need in full`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-8.6 from 65 the bracket fill is taken in full even where it lifts the year's Medicare income into a higher surcharge tier`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-8.6 between 59½ and 65, below the ACA cap, tax-deferred accounts fund outflows before the brokerage even where brokerage funding would leave a larger credit`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact>]
-let ``REQ-MC-8.6 a higher configured benchmark premium changes the planned withdrawal only by the larger outflow it must fund, not the cap it is held to`` () =
-    Assert.Fail "placeholder: not yet written"
+    // A replay whose history gives stocks +3% and bonds −1% every month. Brokerage stocks 100,000 at plan start: the
+    // projected dividends are those of the set's 1.06^(1/12) − 1 (projectedYields), not of +3% a month.
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    let c = caseOn (persons under59 F.exemplarSpouseBorn) (futureReturning 0.03 -0.01 0.0 0.0 0.0) (m 2027 1) (fun fx -> F.put fx brokerage Stocks 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let dividends, _ = projectedYields { path with stock = Math.Pow(1.06, 1.0 / 12.0) - 1.0; stockYield = 0.002 } 100000.0 0.0 0.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
 
 [<Fact>]
 let ``REQ-MC-9.2 in a historical replay the plan projects inflation, cash return and income yields at the Assumption Set's expected values, not the replayed ones`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The replay's months: inflation 1%, cash 2%, yields 0.5% a month. Household cash 100,000 and brokerage stocks
+    // 100,000 at plan start, no Floor: the projected dividends and interest are those of the set's path (cash
+    // 1.025^(1/12) − 1 + 1.01^(1/12) − 1, stock yield 0.2%), not the replay's.
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    let c =
+        caseOn (persons under59 F.exemplarSpouseBorn) (futureReturning 0.0 0.0 0.02 0.01 0.005) (m 2027 1) (fun fx ->
+            F.putCash fx 100000.0
+            F.put fx brokerage Stocks 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let byHand =
+        { path with
+            stock = Math.Pow(1.06, 1.0 / 12.0) - 1.0
+            cash = Math.Pow(1.025, 1.0 / 12.0) - 1.0 + Math.Pow(1.01, 1.0 / 12.0) - 1.0
+            stockYield = 0.002 }
+    let dividends, interest = projectedYields byHand 100000.0 0.0 100000.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
+    check.Near(interest, float p.projectedIncome.interest)
+
+[<Fact>]
+let ``REQ-MC-9.2 under parameter uncertainty the plan projects at the set's expected returns, not the Future's drawn ones`` () =
+    // A Future drawn at an uncertain stock return of 9% a year (1.09^(1/12) − 1 every month): the plan still projects
+    // the set's 6% (projectedYields from 100,000 of brokerage stocks).
+    let check = Check()
+    let path = pathOf (inventedSet ())
+    let drawn = Math.Pow(1.09, 1.0 / 12.0) - 1.0
+    let c = caseOn (persons under59 F.exemplarSpouseBorn) (futureReturning drawn 0.0 0.0 0.0 0.0) (m 2027 1) (fun fx -> F.put fx brokerage Stocks 100000.0)
+    let p = planAt c path (m 2027 1) c.t
+    let dividends, _ = projectedYields { path with stock = Math.Pow(1.06, 1.0 / 12.0) - 1.0; stockYield = 0.002 } 100000.0 0.0 0.0
+    check.Near(dividends, float p.projectedIncome.qualifiedDividends)
+
+[<Fact>]
+let ``REQ-MC-9.2 two Futures with the same balances at the plan's start but different past and drawn returns make the same plan`` () =
+    // Between 59½ and 65; Floor 2,000 a month; IRA 200,000 and brokerage stocks 50,000 at plan start, on the invented
+    // set's path. Future A is zero; Future B's December 2026 and January 2027 return stocks −10%, bonds +2%, cash 1%,
+    // and its later months stocks +5%, bonds −3% (prices flat in both). The plans' values are equal.
+    let check = Check()
+    let setup = persons middle F.exemplarSpouseBorn |> RMT.configure (RMT.withFloor [ RMT.fixedLine "Example living" 2000.0 ])
+    let money (fx: F.Fx) =
+        F.put fx ira Stocks 200000.0
+        F.put fx brokerage Stocks 50000.0
+    let path = pathOf (inventedSet ())
+    let a = caseAt setup (m 2027 1) money
+    let futureB = RMT.zeroFuture ()
+    for i in 0 .. futureB.months - 1 do
+        futureB.stockTotal[i] <- if i <= 1 then -0.10 else 0.05
+        futureB.bondTotal[i] <- if i <= 1 then 0.02 else -0.03
+        futureB.cash[i] <- if i <= 1 then 0.01 else 0.0
+    let b = caseOn setup futureB (m 2027 1) money
+    let pa = planAt a path (m 2027 1) a.t
+    let pb = planAt b path (m 2027 1) b.t
+    check.Near(float pa.plannedWithdrawal, float pb.plannedWithdrawal)
+    check.Near(float pa.taxEstimate, float pb.taxEstimate)
+    check.Near(float pa.expectedCredit, float pb.expectedCredit)
+    check.Near(float pa.projectedIncome.qualifiedDividends, float pb.projectedIncome.qualifiedDividends)
+
+[<Fact>]
+let ``REQ-MC-9.2 Social Security, rent and Floor Lines enter the projection at their scheduled amounts for the year's remaining months`` () =
+    // Between 59½ and 65; the spouse (born 10 April 1964) claims at 62 and is paid all 2027; rent 1,000 a month; Floor
+    // 2,500 a month. Projected rent 12,000; projected benefits the twelve months' scheduled benefits B (read from the
+    // Life's own schedule); the planned withdrawal the Floor less rent and benefits, 30,000 − 12,000 − B (no tax:
+    // provisional income under 32,000 and AGI under both standard deductions).
+    let check = Check()
+    let setup =
+        persons middle spouseClaiming62
+        |> RMT.configure (spouseClaimsAt62 >> withRent 1000.0 >> RMT.withFloor [ RMT.fixedLine "Example living" 2500.0 ])
+    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 300000.0)
+    let benefits = benefitsPaid setup (m 2027 1) (monthsOf 2027)
+    check.True("the spouse is paid a benefit in 2027", benefits > 0.0)
+    let p = planOf c
+    check.Near(12000.0, float p.projectedIncome.rent)
+    check.Near(benefits, float p.projectedIncome.socialSecurityBenefits)
+    check.Within(1.0, 30000.0 - 12000.0 - benefits, w p)
+
+[<Fact>]
+let ``REQ-MC-9.2 a projected month whose outflow no source can fund leaves it unfunded, the projection continues to December, and the Life is not made bankrupt`` () =
+    // Under 59½; Floor 5,000 a month; household cash 10,000 and nothing else, so March onward cannot be funded. The
+    // spouse (claiming at 62) is paid every month: the projection reaches December with the twelve months' benefits
+    // in its income. The plan is made (no error) and the Life's own household cash is still 10,000.
+    let check = Check()
+    let setup =
+        persons under59 spouseClaiming62
+        |> RMT.configure (spouseClaimsAt62 >> RMT.withFloor [ RMT.fixedLine "Example living" 5000.0 ])
+    let c = caseAt setup (m 2027 1) (fun fx -> F.putCash fx 10000.0)
+    let benefits = benefitsPaid setup (m 2027 1) (monthsOf 2027)
+    let p = planOf c
+    check.Int(12, p.projectedMonths)
+    check.Near(benefits, float p.projectedIncome.socialSecurityBenefits)
+    check.Near(10000.0, RMT.cash c.fx)
+
+/// 2038 rules on the zero Future (no inflation): chained values are the 2027 values × 0.998^11 (the 0.2-point chained
+/// gap) rounded down to $50 (MonteCarloRules.md conventions, REQ-MC-4.3): standard deduction 32,450, 1,650 for each
+/// spouse 65 or older, no senior deduction (zero from 2029); 10% to 25,000, 12% to 101,750, 22% to 213,450, 24% to
+/// 407,550; North Carolina 2.99% (2033 on) over 25,500.
+let federal2038 (taxable: float) =
+    let edges = [| 0.0, 0.10; 25000.0, 0.12; 101750.0, 0.22; 213450.0, 0.24; 407550.0, 0.32 |]
+    edges
+    |> Array.mapi (fun i (start, rate) ->
+        let top = if i + 1 < edges.Length then fst edges[i + 1] else Double.PositiveInfinity
+        rate * max 0.0 (min taxable top - start))
+    |> Array.sum
+
+[<Fact>]
+let ``REQ-MC-9.2 the plan's projected income and tax estimate include each RMD due in the year's remaining months at its required amount`` () =
+    // January 2038: the primary Person (born 15 January 1963) reaches 75, the RMD age for 1963; his IRA's prior
+    // December 31 balance 2,460,000: RMD 2,460,000 / 24.6 = 100,000. The bracket fill configured to the 10% bracket's
+    // top (at most 25,000 + 35,750 = 60,750) is less, so the plan takes the RMD. Both are paid Social Security in 2038
+    // (B, from the Life's schedule). Tax on the RMD: provisional income 100,000 + B/2, taxable benefit
+    // min(0.85B, 0.85 × (provisional − 44,000) + min(B/2, 6,000)); federal on 100,000 + that − 35,750 (32,450 +
+    // 2 × 1,650); NC 2.99% × (100,000 − 25,500) = 2,227.55 (Social Security deducted).
+    let check = Check()
+    let setup = retirees2038 () |> RMT.configure (bracketRate 0.10)
+    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 2460000.0)
+    let p = planAt c flat (m 2038 1) (januaryState c 2038 2)
+    let b = benefitsPaid setup (m 2027 1) (monthsOf 2038)
+    check.True("both are paid a benefit in 2038", b > 0.0)
+    let provisional = 100000.0 + b / 2.0
+    let taxable = min (0.85 * b) (0.85 * max 0.0 (provisional - 44000.0) + min (b / 2.0) 6000.0)
+    let expectedTax = federal2038 (100000.0 + taxable - 35750.0) + 0.0299 * (100000.0 - 25500.0)
+    check.Within(1.0, 100000.0, float p.requiredMinimumDistributions)
+    check.Within(1.0, 100000.0, float p.projectedIncome.taxDeferredDistributions)
+    check.Within(1.0, expectedTax, float p.taxEstimate)
+
+[<Fact>]
+let ``REQ-MC-9.2 the plan's projected income and tax estimate include the year's scheduled Roth conversion at its full amount`` () =
+    // Under 59½; the conversion parameter names 2027 at 50,000; IRA 100,000. Tax on 50,000 ordinary: taxable 16,800
+    // → 1,680; NC 3.49% × 24,500 = 855.05; 2,535.05.
+    let check = Check()
+    let setup = persons under59 F.exemplarSpouseBorn |> RMT.configure (conversions [ 2027, 50000.0 ])
+    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 100000.0)
+    let p = planOf c
+    check.Near(50000.0, float p.rothConversion)
+    check.Near(50000.0, float p.projectedIncome.rothConversions)
+    check.Within(1.0, 2535.05, float p.taxEstimate)
+
+// =============================================================================
+// REQ-MC-9.2 — age bands
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-9.2 with the primary Person under 59½ and the spouse over 65, the plan takes no planned tax-deferred withdrawal`` () =
+    // Primary 57, spouse 69 (no benefit) with her IRA 500,000; Floor 2,000 a month; brokerage 100,000.
+    let check = Check()
+    let setup = persons under59 spouseOver65 |> RMT.configure (noSpouseBenefit >> claimAt70 >> RMT.withFloor [ RMT.fixedLine "Example living" 2000.0 ])
+    let c =
+        caseAt setup (m 2027 1) (fun fx ->
+            F.put fx spouseIra Stocks 500000.0
+            F.put fx brokerage Stocks 100000.0)
+    check.Near(0.0, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-6.5 in the year the primary Person reaches 59½, the planned withdrawal is taken in equal monthly parts over the months from 59½ and none in the months before`` () =
+    // Born 15 January 1968: 59½ on 15 July 2027, so the band draws tax-deferred accounts first from August. Floor
+    // 1,000 a month: the need of August to December, 5,000, in parts of 1,000 from August; 0 in January to July.
+    let check = Check()
+    let setup = persons reaches59HalfInJuly F.exemplarSpouseBorn |> floorThousand
+    let c =
+        caseAt setup (m 2027 1) (fun fx ->
+            F.put fx ira Stocks 100000.0
+            F.put fx brokerage Stocks 100000.0)
+    let p = planOf c
+    check.Within(1.0, 5000.0, w p)
+    for month in 1..12 do
+        let part = float (AP.valuesFor p (m 2027 month) c.t).plannedWithdrawal
+        check.Within(0.2, (if month >= 8 then 1000.0 else 0.0), part)
+
+/// Retired June 2027; the primary Person born 10 June 1962 (June between 59½ and 65, July to December from 65; on
+/// Medicare from June, so no one is on the marketplace in the year's months from the Retirement Date); the spouse 69
+/// with no benefit.
+let private turning65 (floor: float) (lump: float) =
+    persons turns65InJuly spouseOver65
+    |> RMT.configure (
+        noPrimaryBenefit
+        >> noSpouseBenefit
+        >> claimAt70
+        >> RMT.withFloor [ RMT.fixedLine "Example living" floor ]
+        >> RMT.withLumpSums [ RMT.lumpSum lump (m 2027 6) Portfolio ]
+    )
+
+[<Fact>]
+let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the 59½-to-65 months' need when that exceeds the bracket fill`` () =
+    // June's need: a Lump Sum of 200,000, the Floor 1,000, both Persons' Medicare premiums M (June's outflows less
+    // the Lump Sum and Floor, read from the month's outflows with nothing planned), and the instalment of the year's
+    // tax, a seventh of it. W is taken in seven equal parts, June to December (both bands draw tax-deferred accounts
+    // first); June's need beyond its part is drawn from the IRA unplanned, and July to December each take their part
+    // (the excess reinvested). The year's tax-deferred income is so June's need plus six parts, 13W/7, and
+    // W = 201,000 + M + tax(13W/7)/7, tax for two spouses 65 or older, solved by hand (about 213,508). The bracket
+    // fill (152,366.07) is less.
+    let check = Check()
+    let c = caseAt (turning65 1000.0 200000.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let june = RMT.outflowsIn c.r (m 2027 6) PV.nothingPlanned c.t
+    let medicare = float june.medicarePremiums
+    let expected = fixedPoint (fun x -> 201000.0 + medicare + ordinaryTax2027 2 (13.0 * x / 7.0) / 7.0) 200000.0
+    check.Within(1.0, expected, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the bracket fill when that exceeds the 59½-to-65 months' need`` () =
+    // June's need is small (Floor 1,000, no Lump Sum). The bracket fill: ordinary taxable income 104,050 at AGI X with
+    // deductions 33,200 + 3,400 + 2 × (6,000 − 6% × (X − 150,000)): 1.12X − 66,600 = 104,050, X = 152,366.07.
+    let check = Check()
+    let c = caseAt (turning65 1000.0 0.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
+    check.Within(1.0, 170650.0 / 1.12, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 on the marketplace, the planned withdrawal is cut to the ACA room when the larger of need and bracket fill exceeds it`` () =
+    // Retired January 2027; the primary Person born 10 June 1962, on the marketplace to May; the exemplar spouse on it
+    // all year. The bracket fill (one spouse 65 by year end: 104,050 + 40,900 = 144,950) exceeds the cap 85,560.
+    let check = Check()
+    let setup = persons turns65InJuly F.exemplarSpouseBorn |> RMT.configure noPrimaryBenefit |> floorThousand
+    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    check.Within(1.0, cap2027, w (planOf c))
+
+// =============================================================================
+// REQ-MC-9.2 — solving
+// =============================================================================
+
+// Between 59½ and 65 below the cap: the primary Person born 10 March 1965 and the exemplar spouse on the marketplace,
+// the age-21 benchmark premium 420; Floor 3,000 a month; IRA 300,000 and brokerage 300,000. The year's premiums P
+// (premiums1965) all exceed the monthly contribution, so the credit is ΣP − a(W)·W and the net premiums a(W)·W.
+// The planned withdrawal funds the year: W = 36,000 + a(W)·W + tax(W), with ACA income W (no other income); solved
+// by hand.
+let private belowCap (age21: float) (floor: float) =
+    persons middle F.exemplarSpouseBorn
+    |> RMT.configure (benchmark age21 >> RMT.withFloor [ RMT.fixedLine "Example living" floor ])
+
+let private belowCapMoney (fx: F.Fx) =
+    F.put fx ira Stocks 300000.0
+    F.put fx brokerage Stocks 300000.0
+
+let private solvedBelowCap (floor: float) =
+    fixedPoint (fun x -> 12.0 * floor + applicable2027 (x / povertyTwo) * x + ordinaryTax2027 0 x) 40000.0
+
+[<Fact>]
+let ``REQ-MC-9.2 the solved plan's tax estimate is within $1 of the tax on its planned income, the planned withdrawal included`` () =
+    // At the cap (Floor 10,000): W = 85,560; tax on 85,560: taxable 52,360 → 2,560 + 12% × 26,760 = 5,771.20; NC
+    // 3.49% × 60,060 = 2,096.094; 7,867.294.
+    let check = Check()
+    let c = caseAt (belowCap 0.0 10000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    check.Within(1.0, cap2027, w p)
+    check.Within(1.0, 7867.294, float p.taxEstimate)
+
+[<Fact>]
+let ``REQ-MC-9.2 the solved plan's expected credit is within $1 of the credit on its planned ACA income, the planned withdrawal included`` () =
+    // The plan's ACA income X is its projected year's: the planned withdrawal and any month's unplanned draw (the
+    // premiums grow month by month while the parts are equal, so later months draw a little beyond their part). The
+    // expected credit is the credit at X by hand: ΣP − a(X)·X.
+    let check = Check()
+    let c = caseAt (belowCap 420.0 3000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    let x = float p.projectedTax.acaIncome
+    check.True("the planned withdrawal is in the ACA income", x >= w p && w p > 30000.0)
+    check.Within(1.0, credit (premiums1965 420.0 [ 1..12 ]) x povertyTwo, float p.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-9.2 between 59½ and 65 the solved planned withdrawal funds the projected outflows, the tax estimate and the credit-reduced premium included, within $1`` () =
+    // W = the Floor 36,000 + the premiums ΣP less the plan's expected credit + the plan's tax estimate, and the tax
+    // estimate is the tax by hand on the projected year's ordinary income (about 39,500 against the hand solution
+    // 39,436.38 with W alone as income: the months' unplanned draws add to it).
+    let check = Check()
+    let c = caseAt (belowCap 420.0 3000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    let premiums = premiums1965 420.0 [ 1..12 ] |> List.sum
+    check.Within(1.0, ordinaryTax2027 0 (float p.projectedIncome.taxDeferredDistributions), float p.taxEstimate)
+    check.Within(1.0, 36000.0 + premiums - float p.expectedCredit + float p.taxEstimate, w p)
+    check.Within(100.0, solvedBelowCap 3000.0, w p)
+
+[<Fact>]
+let ``REQ-MC-9.2 the first iteration starts from a zero planned withdrawal, a zero tax estimate and a zero expected credit`` () =
+    // A plan whose solution is no withdrawal, no tax and no credit (under 59½, nothing to fund, no income) converges on
+    // its first iteration only if the iteration starts there: one pass, every value 0.
+    let check = Check()
+    let c = caseAt (persons under59 F.exemplarSpouseBorn) (m 2027 1) ignore
+    let p = planOf c
+    check.Int(1, p.iterations)
+    check.Near(0.0, w p)
+    check.Near(0.0, float p.taxEstimate)
+    check.Near(0.0, float p.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-9.2 the iteration stops at the first pass in which none of tax estimate, planned withdrawal and expected credit changes by $1 or more`` () =
+    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan not converged after 100 iterations fails the Run with an error naming the Life and the year`` () =
+    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the Run`` () =
+    Assert.Fail "Src: AnnualPlan.make offers no injected iteration step, the seam slice 9 ruling 1 requires for this name (s9-failures.md)"
+
+// =============================================================================
+// REQ-MC-9.5, 9.6 — from 65
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-9.5 from 65 the planned withdrawal brings the year's projected ordinary taxable income to the top of the configured bracket, even where it exceeds the outflows`` () =
+    // Both 65 or older, retired January 2027; the bracket fill configured to the 10% bracket: 25,600 + 48,600 = 74,200,
+    // far above the year's outflows (Floor 12,000, Medicare premiums and the tax 4,259.63).
+    let check = Check()
+    let c = caseAt (retirees () |> floorThousand |> RMT.configure (bracketRate 0.10)) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    check.Within(1.0, 74200.0, w p)
+    check.Within(1.0, 25600.0, float p.projectedTax.result.ordinaryTaxableIncome)
+
+[<Fact>]
+let ``REQ-MC-9.5 with no bracket configured, the bracket fill reaches the top of that year's 12% bracket`` () =
+    // The exemplar configuration read without policy.bracketFillTopRate: the default, the 12% bracket. Both 65 or older:
+    // X = 170,650 / 1.12 = 152,366.07 (as in the turning-65 name).
+    let check = Check()
+    let root = Text.Json.Nodes.JsonNode.Parse(Exemplar.json ())
+    root["policy"].AsObject().Remove("bracketFillTopRate") |> ignore
+    match Ui.InterfaceBridge.BoundaryConverters.MonteCarloHouseholdConverters.readHouseholdConfiguration (root.ToJsonString()) with
+    | Error e -> Assert.Fail $"A configuration with no bracket configured is refused: {e.ToMessage()}"
+    | Ok read ->
+        let c = caseAt (retirees () |> floorThousand |> RMT.configure (bracketRate read.policy.bracketFillTopRate)) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+        check.Within(1.0, 170650.0 / 1.12, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.5 a configured 22% bracket plans a larger withdrawal than the default, filling to that bracket's top`` () =
+    // Ordinary taxable income 218,250: at X > 250,000 the senior deductions are gone, so X = 218,250 + 36,600 = 254,850
+    // (more than the default's 152,366.07).
+    let check = Check()
+    let c = caseAt (retirees () |> floorThousand |> RMT.configure (bracketRate 0.22)) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    check.Within(1.0, 254850.0, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.5 taxable Social Security counts toward the bracket fill, so a larger taxable benefit plans a smaller withdrawal by the same amount`` () =
+    // January 2029, both 65 or older and on Medicare (no marketplace, so no ACA cap). The primary Person has no
+    // benefit; the spouse, born 15 January 1963 and claiming at 62, is paid her own benefit all 2029 (B a year from
+    // the Life's schedule), on her configured record and on that record doubled. Far above the adjusted base, 85% of
+    // each benefit is taxable, so W + 0.85B is the same fill X both times: W1 − W2 = 0.85 (B2 − B1). (A spouse 65 in
+    // 2027 cannot carry a benefit: the rules data's COLA starts in 2025.)
+    let check = Check()
+    let setupOf factor =
+        persons over65 spouseEligible2025 |> floorThousand |> RMT.configure (noPrimaryBenefit >> spouseClaimsAt62 >> spouseEarningsTimes factor)
+    let planned factor =
+        let c = caseAt (setupOf factor) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+        w (planAt c flat (m 2029 1) (januaryState c 2029 2)), benefitsPaid (setupOf factor) (m 2027 1) (monthsOf 2029)
+    let w1, b1 = planned 1.0
+    let w2, b2 = planned 2.0
+    check.True("the doubled record pays the larger benefit", b2 > b1 && b1 > 0.0)
+    check.True("the plan fills above the benefit", w1 > 50000.0)
+    check.Within(1.0, w1 - 0.85 * (b2 - b1), w2)
+
+[<Fact>]
+let ``REQ-MC-9.5 qualified dividends and long-term gains do not count toward the bracket fill: adding them leaves the planned withdrawal unchanged`` () =
+    // Both 65 or older, the fill to the 10% bracket (74,200; AGI stays under 150,000, so no senior deduction is phased
+    // out). Adding 500,000 of brokerage stocks yielding 0.2% a month and 10,000 of long-term gains already realised in
+    // the year leaves the planned withdrawal 74,200.
+    let check = Check()
+    let setup = retirees () |> floorThousand |> RMT.configure (bracketRate 0.10)
+    let plain = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let more =
+        caseAt setup (m 2027 1) (fun fx ->
+            F.put fx ira Stocks 1000000.0
+            F.put fx brokerage Stocks 500000.0)
+    let withGains = more.t |> withIncome (fun i -> { i with longTermGains = usd 10000.0 })
+    let p = planAt more { flat with stockYield = 0.002 } (m 2027 1) withGains
+    check.Within(1.0, 74200.0, w (planOf plain))
+    check.True("the projection has qualified dividends", float p.projectedIncome.qualifiedDividends > 10000.0)
+    check.Within(1.0, 74200.0, w p)
+
+/// Both 65 or older with ordinary income of 200,000 already in the year (interest), well over the 12% bracket's top
+/// without any tax-deferred withdrawal.
+let private overTheTop (money: F.Fx -> unit) =
+    let c = caseAt (retirees () |> floorThousand) (m 2027 1) money
+    c, c.t |> withIncome (fun i -> { i with interest = usd 200000.0 })
+
+[<Fact>]
+let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred withdrawal already exceeds the bracket top, the plan takes the RMDs and nothing beyond`` () =
+    // January 2038 (the primary Person 75), 200,000 of interest already in the year; his IRA's prior December 31
+    // balance 246,000: RMD 10,000.
+    let check = Check()
+    let c = caseAt (retirees2038 () |> floorThousand) (m 2027 1) (fun fx -> F.put fx ira Stocks 246000.0)
+    let t = januaryState c 2038 2 |> withIncome (fun i -> { i with interest = usd 200000.0 })
+    check.Within(1.0, 10000.0, w (planAt c flat (m 2038 1) t))
+
+[<Fact>]
+let ``REQ-MC-9.6 from 65, when ordinary taxable income without any tax-deferred withdrawal exceeds the bracket top and no RMD is due, the plan takes no tax-deferred withdrawal`` () =
+    let check = Check()
+    let c, t = overTheTop (fun fx -> F.put fx ira Stocks 500000.0)
+    check.Near(0.0, w (planAt c flat (m 2027 1) t))
+
+[<Fact>]
+let ``REQ-MC-9.6 in a year that planned no tax-deferred withdrawal, a month no other source can fund is still funded from tax-deferred accounts`` () =
+    // The plan takes nothing (no RMD due); household cash, brokerage and Roth are empty; January's outflows (Floor
+    // 1,000, Medicare premiums, the instalment) are all drawn from the IRA, nothing unfunded.
+    let check = Check()
+    let c, t = overTheTop (fun fx -> F.put fx ira Stocks 500000.0)
+    let p = planAt c flat (m 2027 1) t
+    check.Near(0.0, w p)
+    let outcome, _ = MS.afterGrowth true c.r (m 2027 1) (AP.monthPlan p (m 2027 1)) t c.fx.s |> orFail
+    check.Near(float outcome.funded.outflows.total, float outcome.funded.funded.taxDeferredDistributions)
+    check.Near(0.0, float outcome.funded.funded.unfunded)
+
+// =============================================================================
+// REQ-MC-9.7 — the ACA cap
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-9.7 between 59½ and 65 in a marketplace year, the planned withdrawal stops where ACA income reaches the credit cutoff less the configured margin, though the outflows need more`` () =
+    // Floor 10,000 a month (a need over 120,000): W = 85,560.
+    let check = Check()
+    let c = caseAt (belowCap 0.0 10000.0) (m 2027 1) belowCapMoney
+    check.Within(1.0, cap2027, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.7 ACA income planned exactly at the credit cutoff less the margin keeps the year's credit`` () =
+    // At the cap with the benchmark 420: the year lived as planned (the Life's Future is the plan's flat path) ends
+    // with ACA income 85,560 and a settled credit of ΣP − 10.22% × 85,560 (85,560 / 21,640 = 3.95: the 300–400% band).
+    let check = Check()
+    let c = caseAt (belowCap 420.0 10000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    check.Within(1.0, cap2027, w p)
+    let outcomes, _ = liveYear c p c.t
+    let settled = (List.last outcomes).settlement.Value
+    check.Within(1.0, cap2027, float settled.actual.acaIncome)
+    check.Within(1.0, credit (premiums1965 420.0 [ 1..12 ]) cap2027 povertyTwo, float settled.actual.credit)
+
+[<Fact>]
+let ``REQ-MC-9.7 non-taxable Social Security counts in the ACA income the cap limits, so at the cap a larger benefit plans a smaller withdrawal by the whole benefit, not only its taxable part`` () =
+    // At the cap (Floor 10,000); the spouse (born 10 April 1964) claims at 62, paid all 2027, on her record and on it
+    // doubled. ACA income is W plus every benefit dollar, taxable or not: W = 85,560 − B.
+    let check = Check()
+    let setupOf factor =
+        persons middle spouseClaiming62
+        |> RMT.configure (spouseClaimsAt62 >> spouseEarningsTimes factor >> RMT.withFloor [ RMT.fixedLine "Example living" 10000.0 ])
+    let planned factor =
+        let c = caseAt (setupOf factor) (m 2027 1) belowCapMoney
+        w (planOf c), benefitsPaid (setupOf factor) (m 2027 1) (monthsOf 2027)
+    let w1, b1 = planned 1.0
+    let w2, b2 = planned 2.0
+    check.True("the doubled record pays the larger benefit", b2 > b1 && b1 > 0.0)
+    check.Within(1.0, cap2027 - b1, w1)
+    check.Within(1.0, cap2027 - b2, w2)
+
+[<Fact>]
+let ``REQ-MC-9.7 in a year only the spouse is on the marketplace, the planned withdrawal stops where ACA income reaches the credit cutoff less the configured margin`` () =
+    // Primary 66 on Medicare, the exemplar spouse on the marketplace; 10,000 of interest already in the year. The
+    // bracket fill (104,050 + 40,900 − 10,000 = 134,950) is cut where ACA income reaches 85,560: W = 75,560.
+    let check = Check()
+    let c = caseAt (persons over65 F.exemplarSpouseBorn |> RMT.configure noPrimaryBenefit |> floorThousand) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let t = c.t |> withIncome (fun i -> { i with interest = usd 10000.0 })
+    check.Within(1.0, cap2027 - 10000.0, w (planAt c flat (m 2027 1) t))
+
+[<Fact>]
+let ``REQ-MC-9.7 in a year neither Person is on the marketplace, the planned withdrawal passes the credit cutoff less the configured margin to fund the band's need in full`` () =
+    // Both 65 or older: from 65 the band's planned withdrawal is the bracket fill, 152,366.07, past 85,560.
+    let check = Check()
+    let c = caseAt (retirees () |> floorThousand) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    check.Within(1.0, 170650.0 / 1.12, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.7 from 65 in a year the younger spouse is still on the marketplace, the bracket fill is cut to the ACA room`` () =
+    // Primary 66, the exemplar spouse on the marketplace: the fill 144,950 cut to 85,560.
+    let check = Check()
+    let c = caseAt (persons over65 F.exemplarSpouseBorn |> RMT.configure noPrimaryBenefit |> floorThousand) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    check.Within(1.0, cap2027, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year, wages below the cutoff count toward the ACA income the cap limits`` () =
+    // Worked December 2026 to June 2027 at 120,000 a year (wages 60,000), retired July; Floor 10,000 a month: W = 85,560 −
+    // 60,000 = 25,560.
+    let check = Check()
+    let c =
+        caseWorked (belowCap 0.0 10000.0) (RMT.zeroFuture ()) (RMT.monthsBetween (m 2026 12) (m 2027 6)) (m 2027 7) belowCapMoney
+    check.Near(60000.0, float c.t.income.wages)
+    check.Within(1.0, cap2027 - 60000.0, w (planOf c))
+
+[<Fact>]
+let ``REQ-MC-9.7 REQ-MC-7.10 in the Retirement Date's year whose wages alone exceed the credit cutoff there is no cap, and the planned withdrawal is the band's need in full`` () =
+    // Worked December 2026 to September (2027 wages 90,000 > 86,560), retired October; Floor 20,000 a month. W funds October to
+    // December's 60,000 and the instalments of the year's tax less the tax on the wages alone:
+    // W = 60,000 + T(90,000 + W) − T(90,000), solved by hand.
+    let check = Check()
+    let c =
+        caseWorked (belowCap 0.0 20000.0) (RMT.zeroFuture ()) (RMT.monthsBetween (m 2026 12) (m 2027 9)) (m 2027 10) belowCapMoney
+    let expected = fixedPoint (fun x -> 60000.0 + ordinaryTax2027 0 (90000.0 + x) - ordinaryTax2027 0 90000.0) 60000.0
+    check.Near(90000.0, float c.t.income.wages)
+    check.Within(1.0, expected, w (planOf c))
 
 [<Fact>]
 let ``REQ-MC-9.7 REQ-MC-10.3 between 59½ and 65 in a marketplace year, the arrangement's realised gains reduce the planned tax-deferred withdrawal by the same amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Floor 10,000 a month: targets cash 138,000 and bonds 552,000 (120,000 × 1.15, 1 and 4 years). The IRA (650,000)
+    // holds 650,000 of them; the brokerage sells all its stocks (40,000, basis 20,000) for the other 40,000, realising
+    // 20,000 of long-term gain within the room 85,560. The first plan: W = 85,560 − 20,000 = 65,560.
+    let check = Check()
+    let c =
+        caseAt (belowCap 0.0 10000.0) (m 2027 1) (fun fx ->
+            F.put fx ira Stocks 650000.0
+            F.put fx brokerage Stocks 40000.0
+            RMT.setBasis fx brokerage Stocks 20000.0)
+    let targets = Buckets.arrangementTargets c.r c.t |> orFail
+    let room = AcaCap.roomBeforePlan c.r c.t |> orFail
+    let placed = Buckets.arrange c.fx.ctx (m 2027 1) targets room c.fx.s
+    let t = Buckets.recordPlacement placed c.t
+    check.Near(20000.0, float t.income.longTermGains)
+    check.Within(1.0, cap2027 - 20000.0, w (planAt c flat (m 2027 1) t))
+
+// =============================================================================
+// REQ-MC-8.6 — healthcare does not steer the plan
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-8.6 from 65 the bracket fill is taken in full even where it lifts the year's Medicare income into a higher surcharge tier`` () =
+    // Both 65 or older, the fill to the 24% bracket: 416,650 + 36,600 = 453,250, the year's Medicare income (AGI) far
+    // over the first surcharge threshold 224,000.
+    let check = Check()
+    let c = caseAt (retirees () |> floorThousand |> RMT.configure (bracketRate 0.24)) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    check.Within(1.0, 453250.0, w p)
+    check.Within(1.0, 453250.0, float p.projectedTax.medicareIncome)
+
+[<Fact>]
+let ``REQ-MC-8.6 between 59½ and 65, below the ACA cap, tax-deferred accounts fund outflows before the brokerage even where brokerage funding would leave a larger credit`` () =
+    // Below the cap (Floor 3,000, benchmark 420): January is funded from the planned part, the IRA drawn W/12, nothing
+    // sold in the brokerage.
+    let check = Check()
+    let c = caseAt (belowCap 420.0 3000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    let outcome, _ = MS.afterGrowth true c.r (m 2027 1) (AP.monthPlan p (m 2027 1)) c.t c.fx.s |> orFail
+    check.Within(0.01, w p / 12.0, float outcome.funded.funded.taxDeferredDistributions)
+    check.Near(0.0, float outcome.funded.funded.brokerageProceeds)
+
+[<Fact>]
+let ``REQ-MC-8.6 a higher configured benchmark premium changes the planned withdrawal only by the larger outflow it must fund, not the cap it is held to`` () =
+    // At the cap (Floor 10,000): W = 85,560 at a benchmark of 420 and of 840. Below the Medicaid line (Floor 1,000,
+    // benchmarks 100 and 200, ACA income under 138% of 21,640 = 29,863.20, so no credit and the full premium): W is
+    // 12,000 plus the year's premiums at each benchmark (no tax: under both standard deductions).
+    let check = Check()
+    for age21 in [ 420.0; 840.0 ] do
+        let c = caseAt (belowCap age21 10000.0) (m 2027 1) belowCapMoney
+        check.Within(1.0, cap2027, w (planOf c))
+    for age21 in [ 100.0; 200.0 ] do
+        let c = caseAt (belowCap age21 1000.0) (m 2027 1) belowCapMoney
+        let expected = 12000.0 + List.sum (premiums1965 age21 [ 1..12 ])
+        check.True("under the Medicaid line", expected < 1.38 * povertyTwo)
+        check.Within(1.0, expected, w (planOf c))
 
 [<Fact>]
 let ``REQ-MC-8.6 the year's premium tax credit and Medicare surcharge are computed from the income the policy actually produced, the bracket fill and any cap overrun included`` () =
-    Assert.Fail "placeholder: not yet written"
+    // (1) Both 65 or older, the fill to the 22% bracket (254,850) lived through 2027: the settled year's Medicare
+    // income, from which the surcharge two years on is set, is the 254,850 the policy produced.
+    // (2) Primary 66 with the exemplar spouse on the marketplace (benchmark 420), Floor 10,000 a month and only the
+    // IRA: the plan stops at 85,560, but the months are funded beyond it from the IRA, so the year's ACA income passes
+    // the cutoff 86,560 and its settled credit is 0.
+    let check = Check()
+    let c = caseAt (retirees () |> floorThousand |> RMT.configure (bracketRate 0.22)) (m 2027 1) (fun fx -> F.put fx ira Stocks 2000000.0)
+    let outcomes, _ = liveYear c (planOf c) c.t
+    check.Within(1.0, 254850.0, float (List.last outcomes).settlement.Value.actual.medicareIncome)
+    let setup =
+        persons over65 F.exemplarSpouseBorn |> RMT.configure noPrimaryBenefit
+        |> RMT.configure (benchmark 420.0 >> RMT.withFloor [ RMT.fixedLine "Example living" 10000.0 ])
+    let c2 = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p2 = planOf c2
+    check.Within(1.0, cap2027, w p2)
+    let outcomes2, _ = liveYear c2 p2 c2.t
+    let settled = (List.last outcomes2).settlement.Value
+    check.True("ACA income passes the cutoff", float settled.actual.acaIncome > 86560.0)
+    check.Near(0.0, float settled.actual.credit)
+
+// =============================================================================
+// Carried from slice 5 (Healthcare.fs): the credit's tax household and its sharing over the plan's months
+// =============================================================================
+
+// Under 59½ (no planned withdrawal), the exemplar spouse; benchmark 420; 60,000 of interest already in the year (its
+// ACA income); the brokerage funds the outflows at no gain. 2027's months' premiums (premiums1970).
+let private creditCase (households: (int * int) list) (retirementDate: Month.Month) =
+    let setup =
+        persons under59 F.exemplarSpouseBorn
+        |> RMT.configure (benchmark 420.0 >> fun c -> { c with healthcare = { c.healthcare with acaTaxHouseholdByYear = Map.ofList households } })
+    let c = caseAt setup retirementDate (fun fx -> F.put fx brokerage Stocks 300000.0)
+    c, c.t |> withIncome (fun i -> { i with interest = usd 60000.0 })
+
+[<Fact>]
+let ``REQ-MC-8.2 with no configured tax household the credit uses the two-person poverty line`` () =
+    // (From slice 5.) 60,000 / 21,640 = 2.7726: 8.66% + 1.56% × 0.2726 / 0.5 = 9.5105%.
+    let check = Check()
+    let c, t = creditCase [] (m 2027 1)
+    let p = planAt c flat (m 2027 1) t
+    check.Within(1.0, credit (premiums1970 420.0 [ 1..12 ]) 60000.0 povertyTwo, float p.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-8.2 a tax household of three configured for a year uses the three-person poverty line in that year only`` () =
+    // (From slice 5.) Three configured for 2027: 60,000 / 27,320 = 2.1962, 6.78% + 1.88% × 0.1962 / 0.5 = 7.5178%.
+    // Three configured for 2028 only: 2027 keeps the two-person line.
+    let check = Check()
+    let c, t = creditCase [ 2027, 3 ] (m 2027 1)
+    check.Within(1.0, credit (premiums1970 420.0 [ 1..12 ]) 60000.0 27320.0, float (planAt c flat (m 2027 1) t).expectedCredit)
+    let c2, t2 = creditCase [ 2028, 3 ] (m 2027 1)
+    check.Within(1.0, credit (premiums1970 420.0 [ 1..12 ]) 60000.0 povertyTwo, float (planAt c2 flat (m 2027 1) t2).expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-8.3 in the Retirement Date's year the estimated credit is shared equally over the months from the Retirement Date's month to December`` () =
+    // (From slice 5.) Retired May 2027: the credit of May to December's premiums at 60,000, shared over 8 months.
+    let check = Check()
+    let c, t = creditCase [] (m 2027 5)
+    let p = planAt c flat (m 2027 5) t
+    let expected = credit (premiums1970 420.0 [ 5..12 ]) 60000.0 povertyTwo
+    check.Within(1.0, expected, float p.expectedCredit)
+    for month in 5..12 do
+        check.Within(0.2, expected / 8.0, float (AP.valuesFor p (m 2027 month) t).creditShare)
+
+// =============================================================================
+// Carried from slice 8 (TaxSettlement.fs): the estimate
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-7.9 the January estimate is the tax on the year's planned income, so a year that unfolds exactly as planned has a December true-up of zero`` () =
+    // (From slice 8.) Between 59½ and 65, Floor 3,000, no premium; the Life's Future is the plan's flat path, so the
+    // year unfolds as planned: the December true-up (tax less instalments, credit less advances) is 0 within $1.
+    let check = Check()
+    let c = caseAt (belowCap 0.0 3000.0) (m 2027 1) belowCapMoney
+    let p = planOf c
+    check.True("the year owes tax", float p.taxEstimate > 100.0)
+    let outcomes, _ = liveYear c p c.t
+    check.Within(1.0, 0.0, float (List.last outcomes).settlement.Value.trueUp)
+
+[<Fact>]
+let ``REQ-MC-7.9 the amount carried into January is among that year's planned required outflows`` () =
+    // (From slice 8.) January 2028's plan, Floor 1,000 a month between 59½ and 65: 12,000 with nothing carried,
+    // 17,000 with 5,000 carried into January (no tax either way).
+    let check = Check()
+    let c = caseAt (persons middle F.exemplarSpouseBorn |> floorThousand) (m 2027 5) (fun fx -> F.put fx ira Stocks 100000.0)
+    let t = januaryState c 2028 0
+    check.Within(1.0, 12000.0, w (planAt c flat (m 2028 1) t))
+    check.Within(1.0, 17000.0, w (planAt c flat (m 2028 1) { t with carriedToJanuary = usd 5000.0 }))
+
+[<Fact>]
+let ``REQ-MC-7.10 the estimate paid in instalments in the Retirement Date's year is the year's estimated whole tax less the tax on its wages alone`` () =
+    // (From slice 8.) Under 59½; worked December 2026 to June 2027 at 120,000 a year (wages 60,000), retired July; a Roth
+    // conversion of 30,000 in 2027. Whole tax on 90,000: 2,560 + 12% × 31,200 = 6,304 + NC 2,251.05 = 8,555.05; on the
+    // wages alone: 2,560 + 12% × 1,200 = 2,704 + NC 1,204.05 = 3,908.05. Estimate 4,647, paid 774.50 a month July to
+    // December.
+    let check = Check()
+    let setup = persons under59 F.exemplarSpouseBorn |> RMT.configure (conversions [ 2027, 30000.0 ])
+    let c = caseWorked setup (RMT.zeroFuture ()) (RMT.monthsBetween (m 2026 12) (m 2027 6)) (m 2027 7) (fun fx -> F.put fx ira Stocks 100000.0)
+    let p = planOf c
+    check.Within(1.0, 4647.0, float p.taxEstimate)
+    check.Within(0.2, 774.5, float (AP.valuesFor p (m 2027 7) c.t).taxInstalment)
