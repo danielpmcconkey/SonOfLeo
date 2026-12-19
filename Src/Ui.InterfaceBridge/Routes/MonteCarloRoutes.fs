@@ -774,6 +774,15 @@ type private ProgressSplitJson =
       lockedToday: float
       provisional: bool }
 
+type private ProgressSetSplitJson =
+    { kind: string
+      rulesVersion: string
+      assumptionSet: string
+      candidate: string
+      availableToday: float
+      lockedToday: float
+      provisional: bool }
+
 type private ProgressCandidateJson =
     { kind: string
       rulesVersion: string
@@ -791,6 +800,8 @@ type private ProgressJson =
       secondsPerLife: float option
       hoursLeft: float option
       provisional: bool
+      // Each set's Projected Split at every candidate, once the set's first unit is stored.
+      projectedSplits: ProgressSetSplitJson list
       candidates: ProgressCandidateJson list }
 
 let private dollars (amount: float<usdToday>) = (float amount).ToString("N0", Globalization.CultureInfo.InvariantCulture)
@@ -836,7 +847,11 @@ let private progressText (progress: Progress) : string =
                     |> String.concat "; "
                 $"Provisional: {name}, {searchToString r.requirementSearch} Requirement {amountText r.requirementAmount}; {shares}")
         split @ alone @ combined
-    header @ (progress.candidates |> List.collect candidate) |> String.concat Environment.NewLine
+    let splits =
+        progress.splits
+        |> List.map (fun split ->
+            $"Provisional: Projected Split of {scopeKindToString split.kind} {split.rulesVersion} {split.assumptionSet} at {Month.toString split.candidate}: available ${dollars split.availableToday}, locked ${dollars split.lockedToday}")
+    header @ splits @ (progress.candidates |> List.collect candidate) |> String.concat Environment.NewLine
 
 let private progressJson (progress: Progress) : Result<string, IAppError> =
     let amount (a: float<usdToday> option) = a |> Option.map float
@@ -848,6 +863,16 @@ let private progressJson (progress: Progress) : Result<string, IAppError> =
           secondsPerLife = progress.secondsPerLife
           hoursLeft = progress.hoursLeft
           provisional = true
+          projectedSplits =
+            progress.splits
+            |> List.map (fun split ->
+                { kind = scopeKindToString split.kind
+                  rulesVersion = split.rulesVersion
+                  assumptionSet = split.assumptionSet
+                  candidate = Month.toString split.candidate
+                  availableToday = float split.availableToday
+                  lockedToday = float split.lockedToday
+                  provisional = true })
           candidates =
             progress.candidates
             |> List.map (fun c ->

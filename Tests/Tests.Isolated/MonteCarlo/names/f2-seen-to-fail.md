@@ -507,3 +507,18 @@ Each round was built and run; the sources were restored from a copy and rebuilt.
 | `MonteCarloCli.REQ-MC-9.1 REQ-MC-13.2 a Run records its policy's name and version and every parameter the configuration gave it` | 1 | MonteCarloCli.fs:712 | Assert.Equal() Failure: Collections differ / Expected: [Tuple ("acaCapMargin", 1000), Tuple ("annualPlanMethod.projection", 2), Tuple ("bondBucketYears", 4), Tuple ("bracketFillTopRate", 0.12), Tuple ("cashBucketYears", 1), ···] / Actual:   [Tuple ("acaCapM... |
 | `MonteCarloCli.REQ-MC-9.1 REQ-MC-13.2 a Run whose configuration names no annual plan method records estimate as the method in its stored policy parameters` | 1 | MonteCarloCli.fs:1111 | Assert.Equal() Failure: Strings differ / ↓ (pos 10) / Expected: "projections" |
 | `MonteCarloCli.REQ-MC-9.1 REQ-MC-13.2 a Run whose configuration names no annual plan method records estimate as the method in its stored policy parameters` | 2 | MonteCarloCli.fs:1122 | Assert.Equal() Failure: Collections differ / Expected: [Tuple ("annualPlanMethod.estimate", 2)] / Actual:   [Tuple ("annualPlanMethod.estimate", 1)] |
+
+## Renegotiated at step 11 (build lead, F2-S11-3 and F2-S11-4)
+
+Three MonteCarloResume tests were changed under the rulings in spec-edits.md: the hours-left test now asserts
+REQ-MC-13.7's estimate, and the Projected Split and text-versus-JSON tests read progress's own `projectedSplits`
+section. Each was run under MC_PERTURB rounds 1 to 6 against one build, after all three passed unperturbed. A failing
+round is listed; rounds past each test's last assertion passed.
+
+| Test | Rounds that failed | Rounds that passed |
+|---|---|---|
+| `REQ-MC-13.7 progress reports the hours left as the remaining units' Lives at the seconds per Life the stored units took` | 1, 2 | 3–6 |
+| `REQ-MC-13.7 progress reports each set's Projected Split once that set's first unit is stored` | 1 (line 1071), 2, 3 (line 1082), 4 (line 1084) | 5–6 |
+| `REQ-MC-13.7 progress --json writes JSON holding the same units, hours left, figures and provisional marks as the printed progress` | 1, 2, 3 | 4–6 |
+
+8 perturbations, 8 failures.

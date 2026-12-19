@@ -977,12 +977,33 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         let s = sharedStopped fixture 6
         let stored = runUnits s.stoppedRunId
         let secondsPerLife = (stored |> List.sumBy _.seconds) / float (stored |> List.sumBy _.lives)
-        // The remaining units' Lives: the Lives those units simulate, as the same Run uninterrupted stored them.
-        let remainingLives = r.finalSnapshot.units |> List.skip 6 |> List.sumBy _.lives
+        // The remaining units' Lives, estimated as REQ-MC-13.7 says (F2-S11-3): each remaining unit's Retirement Lives at
+        // the mean of the stored units of its kind, plus 2 × 2 × 1,000 Projection Lives for each set whose Projection
+        // Lives have not run. A unit's name is kind|set kind|rules|Assumption Set|...; the first stored unit of a set
+        // carries its Projection Lives.
+        let projectionLives = 4000L
+        let field (i: int) (name: string) = name.Split('|').[i]
+        let setOf (name: string) = if field 0 name = "final" then None else Some(String.Join("|", name.Split('|').[1..3]))
+        let carriers =
+            stored
+            |> List.choose (fun u -> setOf u.unitName |> Option.map (fun set -> set, u))
+            |> List.groupBy fst
+            |> List.map (fun (_, us) -> (us |> List.minBy (fun (_, u) -> u.ordinal) |> snd).unitName)
+        let retirementLives (u: RunUnit.RunUnit) =
+            float (if carriers |> List.contains u.unitName then u.lives - projectionLives else u.lives)
+        let meanOf (kind: string) =
+            match stored |> List.filter (fun u -> field 0 u.unitName = kind) with
+            | [] -> stored |> List.averageBy retirementLives
+            | ofKind -> ofKind |> List.averageBy retirementLives
+        let storedNames = stored |> List.map _.unitName |> Set.ofList
+        let remaining = r.finalSnapshot.units |> List.map _.unitName |> List.filter (fun n -> not (storedNames.Contains n))
+        let setsStarted = stored |> List.choose (fun u -> setOf u.unitName) |> Set.ofList
+        let setsToStart = remaining |> List.choose setOf |> List.distinct |> List.filter (fun set -> not (setsStarted.Contains set))
+        let remainingLives = (remaining |> List.sumBy (fun n -> meanOf (field 0 n))) + float setsToStart.Length * float projectionLives
         let json = progressJson s.stoppedRunId
         let reportedPerLife = (number json "secondsPerLife").Value
         check.Near(secondsPerLife, reportedPerLife, secondsPerLife * 1e-9)
-        let expectedHours = float remainingLives * secondsPerLife / 3600.0
+        let expectedHours = remainingLives * secondsPerLife / 3600.0
         check.Near(expectedHours, (number json "hoursLeft").Value, expectedHours * 1e-9)
 
     [<Fact>]
@@ -1047,18 +1068,20 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         use made = new Made()
         // Before any unit: no Projected Split.
         let none, _ = stopped made ignore 0 (p ())
-        check.True("a Projected Split is reported before any unit is stored", entries (progressJson none) |> List.forall (fun e -> isNull e.["projectedSplit"]))
+        check.True("a Projected Split is reported before any unit is stored", (progressJson none).["projectedSplits"].AsArray().Count = 0)
         // After the deciding set's first unit: its Projected Split at each candidate, as stored.
         let s = sharedStopped fixture 1
         let json = progressJson s.stoppedRunId
+        // Reported in progress's own section of Projected Splits (F2-S11-4), at every candidate, finished or not.
+        let reportedSplits = json.["projectedSplits"].AsArray() |> List.ofSeq
         for split in r.finalSnapshot.rows.projectedSplits |> List.filter (fun x -> x.kind = Main) do
             let reported =
-                entryFor json "Main" split.candidate
-                |> Option.bind (fun e -> Option.ofObj e.["projectedSplit"])
+                reportedSplits
+                |> List.tryFind (fun x -> text x "kind" = "Main" && text x "candidate" = Month.toString split.candidate)
                 |> Option.map (fun x -> (number x "availableToday").Value, (number x "lockedToday").Value)
             check.Equal<(float * float) option>(Some(float split.availableToday, float split.lockedToday), reported, fun _ -> None)
         // Parameter uncertainty's first unit is not stored: no Projected Split of its.
-        check.True("parameter uncertainty's Projected Split is reported", entries json |> List.forall (fun e -> text e "kind" <> "ParameterUncertainty"))
+        check.True("parameter uncertainty's Projected Split is reported", reportedSplits |> List.forall (fun x -> text x "kind" <> "ParameterUncertainty"))
 
     [<Fact>]
     member _.``REQ-MC-13.7 every figure progress reports is marked provisional`` () =
@@ -1153,6 +1176,11 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         // Every line the JSON's content gives, as the printed progress words it, each marked provisional.
         let fromJson =
             [ $"""Provisional: {json.["unitsDone"]} units done, {json.["unitsRemaining"]} remaining, about {hours} hours left""" ]
+            // Each set's Projected Split, in its own section (F2-S11-4).
+            @ (json.["projectedSplits"].AsArray()
+               |> Seq.map (fun x ->
+                   $"""Provisional: Projected Split of {text x "kind"} {text x "rulesVersion"} {text x "assumptionSet"} at {text x "candidate"}: available {dollars (number x "availableToday").Value}, locked {dollars (number x "lockedToday").Value}""")
+               |> List.ofSeq)
             @ (entries json
                |> List.collect (fun e ->
                    let name = $"""{text e "kind"} {text e "rulesVersion"} {text e "assumptionSet"}, {text e "candidate"}"""

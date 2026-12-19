@@ -1173,7 +1173,12 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
     Lives gave (a point decided early counts only the Lives it ran). Once both values are done
     the Requirement is REQ-MC-12.4's, and once it is measured its shares are the measurement's.
     The hours left are the remaining units' Lives at the seconds per Life the stored units took.
-    (2026-12-19)
+    (2026-12-19) A remaining unit's Lives are not known until it runs, so they are estimated: its
+    Retirement Lives as the mean of the stored units of its kind (candidate, measurement,
+    present position, last; of every stored unit when none of its kind is), plus 2 × 2 × N
+    Projection Lives for each set whose Projection Lives have not yet run (the sensitivities that
+    reuse the deciding set's share its). Each set's Projected Split is reported at every candidate,
+    apart from the finished candidates, once its first unit is stored. (2026-12-19)
 - **REQ-MC-13.8** Units run in an order that sketches the whole curve early: the deciding
   Assumption Set under the first correlation value first; within it, candidates coarse to fine
   (every 12th candidate across the search range, then the 6th, then the 3rd, then the rest); then

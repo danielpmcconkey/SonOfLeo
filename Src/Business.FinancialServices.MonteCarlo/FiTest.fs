@@ -737,6 +737,8 @@ type UnitResult =
       output: UnitOutput
       groupProjections: GroupProjections option
       unitLives: int64
+      // Projection Lives this execution ran again for a group whose Projection Lives an earlier execution stored.
+      regeneratedLives: int64
       // This unit's own counts, by Assumption Set in the configured order.
       unitTallies: UnsettledPlans list
       unitSeconds: float }
@@ -1131,7 +1133,10 @@ let private runUnitsWith
                       unitName = UnitOrder.name (Array.toList groups) ctx.candidates key
                       output = output
                       groupProjections = projectionsGo
-                      unitLives = projectionLives + lives
+                      // A group's Projection Lives count with the unit that stores them; regenerated on a resume, they
+                      // count only in this execution's total.
+                      unitLives = (if projectionsGo.IsSome then projectionLives else 0L) + lives
+                      regeneratedLives = if projectionsGo.IsSome then 0L else projectionLives
                       unitTallies = talliesOf uctx
                       unitSeconds = stopwatch.Elapsed.TotalSeconds }))
         let mutable outcome = Ok()
@@ -1155,7 +1160,7 @@ let private runUnitsWith
         outcome
         |> Result.map (fun () ->
             { results = List.ofSeq results
-              unitsLivesSimulated = results |> Seq.sumBy _.unitLives }))
+              unitsLivesSimulated = results |> Seq.sumBy (fun r -> r.unitLives + r.regeneratedLives) }))
 
 type private MemoryJournal() =
     interface IUnitJournal with

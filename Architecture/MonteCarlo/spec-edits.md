@@ -182,3 +182,14 @@ bankruptcy, stress or passing. The Waived and Unenforceable tables are untouched
 | F2-C2 | A draw beyond the brokerage before 59½ is counted as ordinary income with no additional tax. | Stands: the order never takes a withdrawal carrying additional tax (REQ-MC-9.8). Spec text now says so. |
 | F2-C3 | The RMD top-up is figured against every estimated tax-deferred draw, the spec said "the planned withdrawal". | The Src is right (any tax-deferred withdrawal counts toward an account's minimum, REQ-MC-9.9); spec wording corrected. |
 | F2-C1, C4–C6 | Test-design notes. | Accepted as the test agent wrote them. |
+
+### Rulings at step 9 and 11 on the save-as-you-go tests (`names/f2-names.md`, F2-S11-2 to F2-S11-4, F2-T1, F2-T2)
+
+| # | Finding | Ruling |
+|---|---|---|
+| F2-S11-2 | After a resume, the first unit of a group whose first unit was already stored counted the group's regenerated Projection Lives in its `run_unit.lives`, so the unit rows differed from the uninterrupted Run's. | Src defect, fixed: a group's Projection Lives count with the unit that stores them. Projection Lives a resume runs again count only in that execution's total Lives. No test change. |
+| F2-S11-3 | The hours left cannot be the remaining units' actual Lives, which are unknown until they run. | Spec gap. REQ-MC-13.7 now says how they are estimated: each remaining unit's Retirement Lives at the mean of the stored units of its kind, plus 2 × 2 × N Projection Lives for each set whose Projection Lives have not yet run. Src follows it (Projection Lives no longer inflate the kind means). The test was renegotiated to that rule. |
+| F2-S11-4 | A set's Projected Split was printed only inside a finished candidate's entry, and another test requires that an unfinished candidate has no entry. | Both stand. Progress now reports each set's Projected Split at every candidate in a section of its own (JSON `projectedSplits`). REQ-MC-13.7 says so. The test was renegotiated to read that section. |
+| F2-T1 | The header is marked Completed in its own step just after the last unit is stored. | Kept. It is what lets a Run be stopped after its last unit and before it is marked complete (the brief's k = last), and a resume of such a Run stores nothing and marks it complete. |
+| F2-T2 | A Run asks again for scan Lives when it measures that amount. | Accepted as the test agent checked it (counts, not request sets). |
+| (none) | Replays at a candidate ran under both correlation values once the Run became units, so REQ-MC-12.7's "one replay Life for each candidate, tested pair and Assumption Set" broke (found by existing tests). | Src fixed before the tests: replays run once, under the first value; the second value's candidate unit reads which grid amounts failed on replay from the first's, and its present-position unit reads the replay verdict. |
