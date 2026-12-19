@@ -284,3 +284,25 @@ let ``REQ-MC-9.7 before 59½ in a marketplace year, the rule-of-55 employer plan
     let total = float o.funded.outflows.total
     check.Within(0.5, 5560.0, float o.funded.funded.taxDeferredDistributions)
     check.Within(0.5, total - 5560.0, 300000.0 - F.basisOf c.fx rothIra)
+
+// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+
+[<Fact>]
+let ``REQ-MC-9.14 from 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 between 59½ and 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 a month whose planned part is wholly used by its outflows withholds nothing: household cash keeps no withheld tax and nothing is reinvested`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 of a month's planned part that exceeds its outflows, only the excess is withheld from: the withheld tax is the share times the planned part less the outflows, not the share times the whole planned part`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 the withheld tax is part of the month's tax-deferred distribution, not added to it: the distribution is the planned part, whatever the withholding share`` () =
+    Assert.Fail "placeholder: not yet written"

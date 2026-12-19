@@ -811,3 +811,13 @@ let ``REQ-MC-9.2 under the estimate, a month's unplanned tax-deferred withdrawal
     // The room follows the plan's values, each solved to within $1: within $2.
     check.Within(2.0, 2000.0, float (funded.taxDeferredDistributions - funded.plannedWithdrawalTaken))
     check.Within(2.0, 750.0, float funded.brokerageProceeds)
+
+// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+
+[<Fact>]
+let ``REQ-MC-9.14 under the estimate, the withholding share is the year's estimated tax less the estimated tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 under the estimate, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero`` () =
+    Assert.Fail "placeholder: not yet written"

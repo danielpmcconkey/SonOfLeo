@@ -1416,3 +1416,29 @@ let ``REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown th
     check.True("not bankrupt", t.outcome.bankruptcy.IsNone)
     check.True($"never below K = 1 (lowest {t.outcome.lowestFundedRatio})", t.outcome.lowestFundedRatio >= 1.0)
     check.True("Stress-free", t.outcome.stressFree)
+
+// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+
+[<Fact>]
+let ``REQ-MC-9.14 every month's excess and December's RMD top-up in one plan year are withheld from at the same share, the plan's withholding share`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth whose outflows household cash meets, a planned part's excess sold from stocks, its withheld tax and its reinvestment in brokerage stocks are not a Forced Equity Sale`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, the planned move's reinvestment in brokerage stocks does not net against the stocks the bucket rule spends: the Forced Equity Sale's amount is the bucket rule's stocks alone`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth, an RMD top-up sold from stocks, its withheld tax and its reinvestment in the brokerage are not a Forced Equity Sale`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, stocks sold to fund the true-up beyond the tax withheld and paid are a Forced Equity Sale of that amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown than the configured depth are planned moves (excess or RMD top-up, withheld tax, reinvestment), not bankrupt and with Funded Ratio never below K, is Stress-free`` () =
+    Assert.Fail "placeholder: not yet written"

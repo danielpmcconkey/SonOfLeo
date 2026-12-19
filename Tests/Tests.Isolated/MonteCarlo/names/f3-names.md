@@ -204,3 +204,61 @@ signature that gives the same information will do; this is the most natural one 
   With the HSA fixed the trace (`fes-trace.md`) expects A, B and C to remain; the first sales the test finds not from
   exhausted buckets fall before 65 with the buckets far from empty, consistent with C (unmirrored stocks paid for the bucket rule's bonds). Fixing C is in the ruling
   (F3-2); A and B wait on Dan and Hobson.
+
+# REQ-MC-9.14 withholding
+
+Named from `Specs/Behavioral/MonteCarlo.md` alone at 981b73d (§1 *Forced Equity Sale* as edited by F3-6, REQ-MC-9.2,
+9.5, 9.9, 9.14, 10.1) and `Architecture/MonteCarlo/spec-edits.md` F3-5 and F3-6, with `fes-trace.md` as background only,
+before any Src body was read (only type and function signatures, to place each test). Committed as failing
+placeholders (`Assert.Fail "placeholder: not yet written"`).
+
+| Name | File |
+|---|---|
+| `REQ-MC-9.14 from 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage` | PlanFunding.fs |
+| `REQ-MC-9.14 between 59½ and 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage` | PlanFunding.fs |
+| `REQ-MC-9.14 a month whose planned part is wholly used by its outflows withholds nothing: household cash keeps no withheld tax and nothing is reinvested` | PlanFunding.fs |
+| `REQ-MC-9.14 of a month's planned part that exceeds its outflows, only the excess is withheld from: the withheld tax is the share times the planned part less the outflows, not the share times the whole planned part` | PlanFunding.fs |
+| `REQ-MC-9.14 the withheld tax is part of the month's tax-deferred distribution, not added to it: the distribution is the planned part, whatever the withholding share` | PlanFunding.fs |
+| `REQ-MC-9.14 of December's RMD top-up, the plan's withholding share is withheld into household cash and only the rest is bought into the brokerage, adding only that rest to cost basis` | RmdConversion.fs |
+| `REQ-MC-9.14 every month's excess and December's RMD top-up in one plan year are withheld from at the same share, the plan's withholding share` | RetirementLife.fs |
+| `REQ-MC-9.14 under the estimate, the withholding share is the year's estimated tax less the estimated tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up` | AnnualPlanEstimate.fs |
+| `REQ-MC-9.14 under the projection, the withholding share is the year's projected tax less the projected tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up` | AnnualPlan.fs |
+| `REQ-MC-9.14 under the estimate, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero` | AnnualPlanEstimate.fs |
+| `REQ-MC-9.14 under the projection, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero` | AnnualPlan.fs |
+| `REQ-MC-9.14 a marginal tax greater than the expected excess and top-up gives a withholding share of exactly 1` | AnnualPlan.fs |
+| `REQ-MC-9.14 a marginal tax below zero gives a withholding share of exactly 0` | AnnualPlan.fs |
+| `REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth whose outflows household cash meets, a planned part's excess sold from stocks, its withheld tax and its reinvestment in brokerage stocks are not a Forced Equity Sale` | RetirementLife.fs |
+| `REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, the planned move's reinvestment in brokerage stocks does not net against the stocks the bucket rule spends: the Forced Equity Sale's amount is the bucket rule's stocks alone` | RetirementLife.fs |
+| `REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth, an RMD top-up sold from stocks, its withheld tax and its reinvestment in the brokerage are not a Forced Equity Sale` | RetirementLife.fs |
+| `REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, stocks sold to fund the true-up beyond the tax withheld and paid are a Forced Equity Sale of that amount` | RetirementLife.fs |
+| `REQ-MC-9.14 REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown than the configured depth are planned moves (excess or RMD top-up, withheld tax, reinvestment), not bankrupt and with Funded Ratio never below K, is Stress-free` | RetirementLife.fs |
+
+18 names, all isolated.
+
+## Name review (step 7), REQ-MC-9.14
+
+**Not independent**, as before: this session had no tool to spawn a separate grader agent, so the grader prompt was
+applied by the test agent to its own names. An independent pass is still owed.
+
+1. *Withheld into household cash* — first drafted as "the excess is withheld at the plan's share", which a test
+   checking only the brokerage satisfies. Now names both destinations: the share into household cash, only the rest
+   reinvested.
+2. *Only the excess* — a name saying the share is withheld would pass an implementation withholding from the whole
+   planned part when the outflows are zero. Added the sibling with outflows using part of the planned part, stating
+   the amount (share × (planned part − outflows)), and the no-excess sibling (nothing withheld, nothing reinvested).
+3. *Not grossed up* — the withholding could be added on top of the distribution. Named that the distribution stays
+   the planned part.
+4. *The share's formula* — one name per method, parallel in shape; the zero case one name per method, parallel.
+5. *Clamp* — "clamped to [0, 1]" is satisfiable by any share in range; named each bound as an exact value from a
+   marginal tax outside it. Whether either is reachable from a plan is a spec finding (S-W3).
+6. *Both sides* (F3-6) — "the planned move is not a Forced Equity Sale" alone is one-sided: an implementation that
+   nets the reinvestment against a genuine bucket-rule sale passes it. Added the sibling asserting the sale's amount
+   is the bucket rule's stocks alone in a month that also has a planned move.
+7. *True-up beyond the withheld tax still counts* — names the cause (buckets exhausted) and the amount.
+
+Clauses deliberately left unnamed:
+- "into household cash, from which the year's tax is paid": household cash funds a month's outflows, the instalment
+  among them, before any account (REQ-MC-9.2 *Funding a month*, already tested); a withheld dollar is household cash.
+- "A December true-up beyond what was withheld and paid is funded by the order as any outflow is": the funding is
+  REQ-MC-7.9's, already tested; only its Forced Equity Sale consequence is named here.
+- The *Why* and the rejected options: not behaviour.

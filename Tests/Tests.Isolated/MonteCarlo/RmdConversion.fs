@@ -350,3 +350,9 @@ let ``REQ-MC-6.5 REQ-MC-9.9 a Person's required minimum distribution is drawn on
     topUpIn fx 2027 [ F.acctRolloverIra, 100000.0; F.acctSpouseIra, 100000.0 ] [] |> ignore
     near 95934.9593496 (F.bal fx F.acctRolloverIra)
     near 100000.0 (F.bal fx F.acctSpouseIra)
+
+// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+
+[<Fact>]
+let ``REQ-MC-9.14 of December's RMD top-up, the plan's withholding share is withheld into household cash and only the rest is bought into the brokerage, adding only that rest to cost basis`` () =
+    Assert.Fail "placeholder: not yet written"

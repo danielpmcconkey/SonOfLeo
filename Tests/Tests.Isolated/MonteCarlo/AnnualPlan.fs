@@ -1501,3 +1501,21 @@ let ``REQ-MC-7.2 a Person first eligible in the rules data's first cost-of-livin
             | None -> Error(RulesRowYearBeforeFirstValue(row, year, 0)))
     let pia = SocialSecurity.piaInMonth ctx.rules valueOf 2000 (usd 1000.0) (m 2027 1) |> orFail
     check.Near(byHand, float pia)
+
+// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+
+[<Fact>]
+let ``REQ-MC-9.14 under the projection, the withholding share is the year's projected tax less the projected tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 under the projection, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 a marginal tax greater than the expected excess and top-up gives a withholding share of exactly 1`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.14 a marginal tax below zero gives a withholding share of exactly 0`` () =
+    Assert.Fail "placeholder: not yet written"
