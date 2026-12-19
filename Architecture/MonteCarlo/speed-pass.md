@@ -353,3 +353,11 @@ Sets and N = 1,000. The Run completed: 66,513 Lives in 1,019 s (65 a second). It
 | J.P. Morgan | 229,435 | 0 | 0 | 0 of 5,754 |
 | BlackRock | 223,228 | 0 | 0 | 0 of 5,602 |
 | Historical | 294,288 | 0 | 0 | 0 of 7,370 |
+
+**Ruled (2026-12-19, slice 14 fixer ruling CR-7).** The 7 harvest plans that converged after pass 80 on the old path
+and converge elsewhere on the late path are an accepted deviation: they converge within $1 either way of the old
+result, and every benchmark Life is unchanged. `fullyRelaxedFrom` stays 80 (`spec-edits.md`, the note under CV-1).
+
+**The unsettled counts are stored** (2026-12-19, slice 14 fixer ruling AR-4): the Run writes them, per Assumption Set,
+to the results store's `unsettled_plans` table (a new results migration) and the report's Run facts give one line,
+"Unsettled plans", with each set's count. The paragraph above saying they are not in the report is superseded.

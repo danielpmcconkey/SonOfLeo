@@ -407,7 +407,7 @@ Upward". **Hobson to add "retirement simulation" to that principle in the archim
 | `Src/Business.FinancialServices.MonteCarlo` | Business | `App.Utility` only | The pure simulation core: its foundations first — `MonteCarloError` (a DU implementing `IAppError`, no wildcard `ToMessage`, AR-15), units and `Month`, the shared contracts between slices (`Future`, `RulesYear`, `ProjectionRecord`, `RetirementOutcome`, `LifeRequest`, §3.10a) and `ModelVersion` — then rules projection, generators, tax/benefit/healthcare functions, the Life, the FI test orchestration. No database, no I/O, no SonOfLeo domain types, no clock. The canonical data files (§7) as embedded resources, exposed as raw text. |
 | `Src/Business.FinancialServices.MonteCarloResults` | Business | the core, `App.Utility`, `App.DataAccessLayer` | The results store: one entity module per results table (`persist`, `persistBatch`, `fetchByRunId`, …), its error DU as the container's foundation, and the report read. Every function takes a `ResultsContext` (a `ResultsTransaction` and the operation's instant), never `App.Session.Context`, so no call can resolve SonOfLeo's data source (AR-9). |
 | `Src/Ui.InterfaceBridge` (additions) | Ui | adds direct `ProjectReference`s to the core and the results store, in base-first order: `App.Utility`, `App.DataAccessLayer`, `App.Session`, `Business.FinancialServices.MonteCarlo`, `Business.FinancialServices.MonteCarloResults`, `Business.CrossDomainOrchestration` (AR-16) | Contracts and converters, split by concern so that parallel build slices do not edit one file: `InterfaceContracts/MonteCarloDataContracts.fs` and `BoundaryConverters/MonteCarloDataConverters.fs` (rules data, Assumption Sets, market history → core types); `InterfaceContracts/MonteCarloHouseholdContracts.fs` and `BoundaryConverters/MonteCarloHouseholdConverters.fs` (configuration contract → core configuration with REQ-MC-3.1 strictness); `BoundaryConverters/MonteCarloStartStateConverters.fs` (route returns → Start State); `BoundaryConverters/MonteCarloResultsConverters.fs` (core results → results-store rows) — together called `MonteCarloConverters` below; `ReportWriters/MonteCarloReportWriter.fs`, `Routes/MonteCarloStartStateRead.fs` (calls the existing read route handlers in process, §2.3) and `Routes/MonteCarloRoutes.fs` — the Run flow: `run`, `rerun`, `report`, `validate`, `estimate` (read → validate → simulate → persist → report), calling the core and the results store (AR-10). Each file placed after the classification files in its layer. |
-| `Src/Ui.MonteCarloCli` | Ui (interface) | `Ui.InterfaceBridge` only | `MonteCarloCliError.fs` and `Program.fs`: a thin dispatcher like `Ui.OperatorCli`. It parses arguments (`--household`, `--as-of`, `--report-dir`, `--alternate-rules`, `--keep-lives`, `--threads`) and calls the matching `MonteCarloRoutes` function. No business flow. |
+| `Src/Ui.MonteCarloCli` | Ui (interface) | `Ui.InterfaceBridge` only | `MonteCarloCliError.fs` and `Program.fs`: a thin dispatcher like `Ui.OperatorCli`. It parses arguments (`--household`, `--as-of`, `--report-dir`, `--alternate-rules`, `--threads`) and calls the matching `MonteCarloRoutes` function. No business flow. |
 
 Why two Business projects: the project boundary makes the core's purity a compile-time fact (it
 cannot see the data access layer), which is what lets every REQ area be tested as a pure function.
@@ -1138,18 +1138,22 @@ results can be truncated and regenerated (REQ-MC-13.5).
 | `projected_split` (`mcps`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`) | `available_today`, `locked_today`, `median_n` |
 | `grid_point` (`mcgp`) | (`scope_id`, `candidate`, `search`, `amount_today`) | `passed`, `decided_by` (`Replay`, `Counts`, `Full`), `lives_evaluated`, `bankrupt_count`, `stress_free_count` |
 | `requirement` (`mcrq`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`) | `amount_today` (null when unreachable), `least_passing_by_correlation` float8[2] |
-| `requirement_measure` (`mcrm`) | (`requirement` key, `correlation`, `future_set`) | `bankrupt_share`, `bankrupt_se`, `stress_free_share`, `stress_free_se`, `median_years_short`, `test_failing` |
+| `requirement_measure` (`mcrm`) | (`requirement` key, `correlation`, `future_set`) | `bankrupt_share`, `bankrupt_se`, `stress_free_share`, `stress_free_se`, `median_years_short` (null when no Life on the Future set went bankrupt; the report shows "none"), `test_failing` |
 | `replay_result` (`mcrr`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`, `amount_today`, `start_month`) | `passed`, `bankrupt_month`, `years_short`, `window_months`, `funded_ratio_at_window_end` (null with `fully_funded_at_window_end`), stored for the Requirement amounts and the present-position test |
 | `retirement_life` (`mcrl`) | `retirement_life_id` | `run_id`, `purpose` (`TotalRequirementChart`, `ApproximationCheck`), `scope_id`, `future_set`, `n`, `candidate`, `available_today`, `locked_today`, `bankrupt`, `bankrupt_month`, `years_short`, `lowest_funded_ratio` (null when `fully_funded`), `fully_funded` bool, `lowest_funded_ratio_month`, `stress_free`, `forced_equity_sales` jsonb, `year_end_year` int[] (the year of each year-end element), `year_end_portfolio`, `year_end_countable`, `year_end_cumulative_inflation`, `year_taxes`, `year_healthcare`, `year_credit` (float8[]) |
-| `present_position` (`mcpp`) | (`run_id`, `assumption_set`, `correlation`, `future_set`) | `bankrupt_share`, `stress_free_share`, `replays_passed`, `passed` |
+| `present_position` (`mcpp`) | (`run_id`, `assumption_set`, `correlation`, `future_set`) | `bankrupt_share`, `stress_free_share`, `replays_passed` (whether every present-position replay passed; each replay's own result is not stored, as REQ-MC-14.4 asks only pass or fail), `passed` |
 | `position_check` (`mcpc`) | (`run_id`, `candidate`) | `available_today`, `countable_today`, `meets` |
 | `household_path` (`mchp`) | (`run_id`, `candidate`) | `share_crossed` |
+| `unsettled_plans` (`mcup`) | (`run_id`, `assumption_set`) | `lives`, `lives_with_unsettled_plan`, `plans`, `unsettled_plans` (bigint): the plans not settled within the iteration limit (spec-edits CV-1), shown per set in the report's Run facts (2026-12-19, slice 14 fix AR-4) |
 
 The stored inputs (`start_state`, `household_config`, `rules_data`, `alternate_rules`, `assumption_sets`) are
 `json`, not `jsonb` (2026-12-18, slice 12): `json` keeps the text exactly as read, character for character,
 where `jsonb` would reorder keys, drop whitespace and renormalise numbers, so the stored Start State and inputs
 would no longer be the ones the Run read (REQ-MC-2.2, 13.2). `future_sets`, `policy` and `forced_equity_sales`
 are the application's own serialisation and stay `jsonb`.
+
+Row ids the Run derives (scopes, Retirement Lives) are name-based UUIDs, RFC 4122 version 5, with the Run's id as
+namespace and the row's key as name, so one Run's rows always carry the same ids (2026-12-19).
 
 Aliases are new and unique across the codebase (SrcDeveloper table). Amounts are `double precision`,
 nominal where named so and `_today` where deflated. A rules set is identified by its version
@@ -1162,9 +1166,10 @@ Per Run, with the §12 configuration: `grid_point` ≈ 16 scopes × 84 × 2 × 2
 (≈ 45 MB), `projection_life` ≈ 24,000 rows (≈ 50 MB), `retirement_life` ≈ 1,250 rows, the stored
 inputs ≈ 0.5 MB, the rest small. Per-Life records are kept for the REQ-MC-14.5 chart's Lives
 (1,000) and the REQ-MC-12.13 Lives (3 per candidate). Everything else the report shows is an
-aggregate computed from in-memory records before they are dropped (I-32). A `--keep-lives` switch
-persists the full per-Life record of every measurement Life for diagnosis (tens of millions of
-rows; off by default).
+aggregate computed from in-memory records before they are dropped (I-32). There is no switch to keep
+every measurement Life's record (an earlier draft's `--keep-lives`, removed 2026-12-19, slice 14 fix
+AR-1): the spec requires none, and a Run can be re-run from its stored inputs to see any Life again
+(REQ-MC-13.4).
 
 Bulk writes go through the results execute functions (§2.2): rows are sent in chunks of 5,000 as
 one `Jsonb` parameter and inserted with `jsonb_to_recordset` (doubles serialise shortest-round-trip,
@@ -1178,6 +1183,10 @@ Results are written when the computation is complete, in one transaction. Comple
 or `Failed` with the error's message, and `completed_at`) is a separate operation,
 `Run.markCompleted`, whose own `ResultsContext` supplies the instant the same way `Context.create`
 obtains one, so no fresh clock read appears in the results store (`check-clock.sh`, AR-18).
+Everything after the header, the simulation, the stored rows and the completion, runs under one guard: an error, or
+an exception (`RunFailedUnexpectedly`), marks the Run `Failed` with its message. If marking it fails too, the route
+returns `RunNotMarkedFailed`, whose message gives both errors, and the CLI prints it to stderr and exits 1
+(2026-12-19, slice 14 fix CR-4).
 
 `rerun <runId>` reads the stored Run, refuses with `MonteCarloError.CodeVersionMismatch` (naming
 the stored code version, i.e. the commit to check out) when the stored code version differs from
@@ -1185,6 +1194,10 @@ the running one, and otherwise re-converts the stored Start State, household con
 data, alternate rules, Assumption Sets and market history, runs, and writes a new Run with
 `rerun_of` set. Under the same model and code version its results are identical (REQ-MC-13.4,
 AR-12). `report <runId>` reads only stored content.
+
+The code-version refusal stands (build lead, 2026-12-19, slice 14 fix CR-3): a re-run on other code could not
+reproduce the stored rows. It is not tested: REQ-MC-13.4 speaks of re-running under the same *model* version and
+says nothing of the code version, so no requirement's text supports a test of the refusal.
 
 ## 10. The report
 
@@ -1364,8 +1377,9 @@ Not an escalation yet. The grid's step and ceiling, the search range and N are c
 
 - implements every exact speedup of §11.4;
 - implements `estimate`;
-- makes `run` compute the estimate first and print a **warning** (not a refusal, and with no
-  override flag needed) when it exceeds 10 hours, then proceed;
+- prints the estimate, and its **warning** when it exceeds 10 hours, from the `estimate` command only. `run`
+  does not time an estimate sample before a Run (2026-12-19, slice 14 fix CR-16): that is the
+  `estimate` command's job, and the operator runs it before an overnight Run;
 - in the end-to-end slice, measures the real per-Life cost on the exemplar and reports the projected
   duration at a reasonable configuration (ceiling about 1.5× the expected Total Requirement, $25,000
   step, N = 1,000, four Assumption Sets, the four sensitivities). Only if that still exceeds 10 hours
@@ -1389,6 +1403,9 @@ Not an escalation yet. The grid's step and ceiling, the search range and N are c
   without `.git`), `run` and `rerun` fail with `MonteCarloError.CodeVersionUnknown` before
   anything is written, because such a Run could never be reproduced by version.
 - `rerun` refuses under a different code version and names the one to check out (§9.4, AR-12).
+- The model version stays 1.0 through the build (build lead, 2026-12-19, slice 14 fix AR-3): it is the first
+  release and nothing earlier was stored, so no Run compares across a change made before it, such as the
+  unsettled-plan fallback (spec-edits CV-1).
 - Results are compared only within a major model version; the report prints both numbers.
 
 ---

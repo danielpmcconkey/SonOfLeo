@@ -587,6 +587,42 @@ type ResultsStoreTests() =
             })
 
     [<Fact>]
+    member _.``REQ-MC-11.1 a Requirement's measure on a Future set where no Life went bankrupt stores no median Years Short and reads back with none`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId []
+                let key: RequirementKey =
+                    { runId = runId; kind = Main; rulesVersion = "rules-2026-12-01.3"; assumptionSet = "First Example Set"
+                      candidate = Month.create 2056 4; search = AvailableSearch }
+                let requirement: Requirement.Requirement =
+                    { key = key; amountToday = Some 1_250_000.0<usdToday>; leastPassingByCorrelation = [ Some 1_250_000.0<usdToday> ] }
+                do! requirement |> Requirement.persist context
+                let measure: RequirementMeasure.RequirementMeasure =
+                    { requirement = key; correlation = 0.1; futureSet = Test; bankruptShare = 0.0; bankruptStandardError = 0.0
+                      stressFreeShare = 0.9; stressFreeStandardError = 0.0095; medianYearsShort = None; testFailing = false }
+                do! [ measure ] |> RequirementMeasure.persistBatch context
+                let! read = runId |> RequirementMeasure.fetchByRunId context
+                Assert.Equal<float option list>([ None ], read |> List.map _.medianYearsShort)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-9.2 a Run's counts of unsettled plans read back for each Assumption Set as written`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId []
+                let counts: UnsettledPlans.UnsettledPlans list =
+                    [ { runId = runId; assumptionSet = "First Example Set"; lives = 27_787L; livesWithUnsettledPlan = 1L
+                        plans = 1_108_672L; unsettledPlans = 1L }
+                      { runId = runId; assumptionSet = "Second Example Set"; lives = 7_370L; livesWithUnsettledPlan = 0L
+                        plans = 3_000_000_000L; unsettledPlans = 0L } ]
+                do! counts |> UnsettledPlans.persistBatch context
+                let! read = runId |> UnsettledPlans.fetchByRunId context
+                Assert.Equal<UnsettledPlans.UnsettledPlans list>(counts, read)
+            })
+
+    [<Fact>]
     member _.``REQ-MC-11.1 a stored fully funded Retirement Life reads back fully funded, not as a ratio`` () =
         inResultsTransaction (fun context ->
             result {

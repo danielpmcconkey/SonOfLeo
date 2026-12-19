@@ -22,6 +22,7 @@
     <Compile Include="CliExecutor.fs" />
     <Compile Include="LiteralSearch.fs" />
     <Compile Include="MonteCarlo\MonteCarloExemplar.fs" />
+    <Compile Include="MonteCarlo\ResultsStoreRows.fs" />
   </ItemGroup>
 
   <ItemGroup>

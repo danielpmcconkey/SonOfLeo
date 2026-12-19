@@ -172,7 +172,8 @@ let private contextFor (household: HouseholdConfig) (rules: RulesData.RulesData)
 /// Reads and checks everything a Run uses, on a Start State already converted, before any Life: rules data with a
 /// version (REQ-MC-4.4) and distinct versions among the alternates (AR-11), the household configuration against the
 /// Start State (REQ-MC-3.1 and the rest of §3), the Assumption Sets the configuration names, the market history and
-/// its version, each set's Futures' parameters, each rules set's Run tables, and N ≥ 1,000 (REQ-MC-12.6).
+/// its version, each set's Futures' parameters, the configured state in each rules set (REQ-MC-7.7), each rules set's
+/// Run tables, and N ≥ 1,000 (REQ-MC-12.6).
 let prepareOn (startState: StartState.StartState) (sources: RunSources) : Result<PreparedRun, IAppError> =
     result {
         let! rules = readRulesData sources.rulesJson
@@ -193,6 +194,13 @@ let prepareOn (startState: StartState.StartState) (sources: RunSources) : Result
         let! history = readMarketHistory sources.marketHistoryVersionJson sources.marketHistoryCsv
         do! if history.version.IsSome then Ok() else fail MarketHistoryVersionMissing
         do! confirmGenerators household usedSets
+        // The configured state against each rules set, which a Life's first tax year would otherwise meet after the header.
+        do!
+            rules :: (alternates |> List.map (fun (_, _, alternate) -> alternate))
+            |> List.map (fun r -> StateTax.check c.state r |> Result.map ignore)
+            |> sequenceResults
+            |> Result.map ignore
+            |> lift
         let! currentContext = contextFor household rules
         let! alternateContexts =
             alternates
@@ -537,6 +545,11 @@ let runPreparedWith
 /// runPreparedWith the real runner, its store bounded by the configured memory budget.
 let runPrepared (log: string -> unit) (reportDirectory: string) (threads: int) (prepared: PreparedRun) : Result<string, IAppError> =
     budgetedRunner () |> Result.bind (fun makeRunner -> runPreparedWith makeRunner log reportDirectory threads prepared)
+
+/// A Run on sources already read: every check before the header, as run makes them, then runPrepared. The seam for a
+/// Run whose built-in files (the current rules data, the market history) a test changes.
+let runSources (log: string -> unit) (reportDirectory: string) (threads: int) (sources: RunSources) : Result<string, IAppError> =
+    prepare sources |> Result.bind (runPrepared log reportDirectory threads)
 
 /// rerun: the stored Run's inputs, as it read them, simulated again under the same code version, stored as a new Run
 /// that names the one it re-runs (REQ-MC-13.4); nothing is read from SonOfLeo.

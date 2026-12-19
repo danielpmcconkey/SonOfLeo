@@ -28,7 +28,6 @@ open System.Text
 open System.Text.Json.Nodes
 open System.Text.RegularExpressions
 open NodaTime
-open Npgsql
 open App.Utility
 open App.Utility.IAppError
 open App.Utility.Json
@@ -104,7 +103,7 @@ module Harness =
             (let settings = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")))
              DateTimeZoneProviders.Tzdb.[settings.["LocalizedTimeZone"].GetValue<string>()])
 
-    let todayInConfiguredZone () = SystemClock.Instance.GetCurrentInstant().InZone(configuredZone.Value).Date
+    let todayInConfiguredZone () = Clock.now().InZone(configuredZone.Value).Date
 
     // ---- the command line ----
 
@@ -122,12 +121,12 @@ module Harness =
         psi.UseShellExecute <- false
         for name, value in environment do
             if isNull value then psi.Environment.Remove name |> ignore else psi.Environment.[name] <- value
-        let invokedAt = SystemClock.Instance.GetCurrentInstant()
+        let invokedAt = Clock.now ()
         use proc = Process.Start psi
         let stdout = proc.StandardOutput.ReadToEndAsync()
         let stderr = proc.StandardError.ReadToEndAsync()
         proc.WaitForExit()
-        let exitedAt = SystemClock.Instance.GetCurrentInstant()
+        let exitedAt = Clock.now ()
         { exitCode = proc.ExitCode
           stdout = stdout.Result
           stderr = stderr.Result
@@ -145,37 +144,31 @@ module Harness =
 
     // ---- the results database ----
 
-    let private resultsConnection () =
-        let c = new NpgsqlConnection(Environment.GetEnvironmentVariable "SONOFLEO_MONTECARLO_TEST_CONNSTR")
-        c.Open()
-        c
+    // Read and cleaned through the data access layer's results functions (Tests.Helpers.MonteCarloResultsStore).
+    let deleteRun (runId: Guid) = MonteCarloResultsStore.deleteRun runId
 
-    /// Deletes a Run; every row of it goes with it (each results table cascades from the run row).
-    let deleteRun (runId: Guid) =
-        use c = resultsConnection ()
-        use cmd = new NpgsqlCommand("delete from montecarlo.run where run_id = @id", c)
-        cmd.Parameters.AddWithValue("id", runId) |> ignore
-        cmd.ExecuteNonQuery() |> ignore
+    let modelVersionColumns (runId: Guid) : int * int = MonteCarloResultsStore.modelVersionColumns runId
 
-    let runIds () : Set<Guid> =
-        use c = resultsConnection ()
-        use cmd = new NpgsqlCommand("select run_id from montecarlo.run", c)
-        use reader = cmd.ExecuteReader()
-        [ while reader.Read() do
-              yield reader.GetGuid 0 ]
-        |> Set.ofList
+    /// Every Run id the CLI's output names: "Run: <id>" on stdout and "Run <id>:" in its log on stderr. A Run that wrote
+    /// its header has logged its id, so these are the Runs a call made.
+    let runIdsNamedIn (text: string) : Guid list =
+        Regex.Matches(text, @"Run:? ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+        |> Seq.map (fun m -> Guid.Parse m.Groups.[1].Value)
+        |> Seq.distinct
+        |> List.ofSeq
 
-    let modelVersionColumns (runId: Guid) : int * int =
-        use c = resultsConnection ()
-        use cmd = new NpgsqlCommand("select model_major, model_minor from montecarlo.run where run_id = @id", c)
-        cmd.Parameters.AddWithValue("id", runId) |> ignore
-        use reader = cmd.ExecuteReader()
-        if reader.Read() then reader.GetInt32 0, reader.GetInt32 1 else failwith $"no run {runId}"
+    /// The configuration's JSON with its first Floor line's name made unique to this call, which changes nothing the
+    /// Run computes: a Run stored from it is found by its household text, apart from every other Run.
+    let uniquelyNamed (json: string) : string =
+        let root = JsonNode.Parse json
+        let line = root.["floor"].AsArray().[0]
+        line.["name"] <- JsonValue.Create(line.["name"].GetValue<string>() + " " + Guid.NewGuid().ToString("N"))
+        root.ToJsonString()
 
     let private inResults (work: ResultsContext.ResultsContext -> Result<'T, IAppError>) : 'T =
         let transaction = createResultsTransaction () |> orFail
         try
-            ResultsContext.create transaction (SystemClock.Instance.GetCurrentInstant()) |> work |> orFail
+            ResultsContext.create transaction (Clock.now ()) |> work |> orFail
         finally
             rollback transaction |> ignore
 
@@ -285,7 +278,8 @@ module Harness =
           retirementLives: ((ScopeKind * string * string * float * int) * RetirementLife.RetirementLife) list
           presentPositions: PresentPosition.PresentPosition list
           positionChecks: PositionCheck.PositionCheck list
-          householdPath: HouseholdPath.HouseholdPath list }
+          householdPath: HouseholdPath.HouseholdPath list
+          unsettledPlans: UnsettledPlans.UnsettledPlans list }
 
     let results (runId: Guid) : Results =
         let s = stored runId
@@ -308,7 +302,8 @@ module Harness =
             |> List.sort
           presentPositions = s.presentPositions |> List.map (fun x -> { x with runId = noRun }) |> List.sort
           positionChecks = s.positionChecks |> List.map (fun x -> { x with runId = noRun }) |> List.sort
-          householdPath = s.householdPath |> List.map (fun x -> { x with runId = noRun }) |> List.sort }
+          householdPath = s.householdPath |> List.map (fun x -> { x with runId = noRun }) |> List.sort
+          unsettledPlans = s.unsettledPlans |> List.map (fun x -> { x with runId = noRun }) |> List.sort }
 
     let private same (a: 'T) (b: 'T) = LanguagePrimitives.GenericEqualityER a b
 
@@ -327,6 +322,7 @@ module Harness =
         Assert.True(same expected.presentPositions actual.presentPositions, "the present positions differ")
         Assert.True(same expected.positionChecks actual.positionChecks, "the position checks differ")
         Assert.True(same expected.householdPath actual.householdPath, "the household's path differs")
+        Assert.True(same expected.unsettledPlans actual.unsettledPlans, "the unsettled plans' counts differ")
 
     // ---- changing SonOfLeo's data ----
 
@@ -418,7 +414,7 @@ module Shared =
                 r.Value)
 
     let changedRulesVersion = "2027.1-changed-in-test"
-    let changedHistoryVersion = "2023-06.1-changed-in-test"
+    let changedHistoryVersion = versionIn (marketHistoryVersionFileText ()) + "-changed-in-test"
 
     /// The market history with the stock return of every month of 1973 (the replay's months) set to -20%.
     let changedHistory () =
@@ -483,28 +479,40 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
     let runA () = Shared.runA fixture
     let headerA () = (stored (runA ()).runId).run
 
-    /// A CLI Run whose arguments the test gives; the test deletes what it made.
-    let refusedRun (householdText: string) (extra: string list) : CliOutcome * Set<Guid> * Set<Guid> =
+    /// A CLI Run the test expects refused, on the configuration given (made unique to the call). Returns the CLI's
+    /// outcome and the Runs stored from this call's configuration since the call began; deletes every Run the CLI's
+    /// output names, so none outlives the test.
+    let refusedRun (householdText: string) (extra: string list) : CliOutcome * Guid list =
         let directory = freshDirectory ()
         try
             let path = Path.Combine(directory, "household.json")
-            File.WriteAllText(path, householdText)
-            let before = runIds ()
+            let text = uniquelyNamed householdText
+            File.WriteAllText(path, text)
             let outcome = cli ([ "run"; "--household"; path; "--as-of"; asOfText (Shared.asOf fixture); "--report-dir"; directory ] @ extra)
-            let after = runIds ()
-            for runId in Set.difference after before do
+            let stored = MonteCarloResultsStore.runIdsSince outcome.invokedAt text
+            for runId in runIdsNamedIn (outcome.stdout + outcome.stderr) do
                 deleteRun runId
-            outcome, before, after
+            outcome, stored
         finally
             deleteDirectory directory
 
-    /// Re-runs a stored Run through the CLI; the caller deletes the new Run.
-    let rerun (runId: Guid) : Guid =
+    /// Re-runs a stored Run through the CLI on the number of threads given; the caller deletes the new Run.
+    let rerunOn (threads: int) (runId: Guid) : Guid =
         let directory = freshDirectory ()
         try
-            cli [ "rerun"; string runId; "--report-dir"; directory; "--threads"; "4" ] |> runIdIn
+            cli [ "rerun"; string runId; "--report-dir"; directory; "--threads"; string threads ] |> runIdIn
         finally
             deleteDirectory directory
+
+    /// Re-runs a stored Run through the CLI on four threads, as Run A was made; the caller deletes the new Run.
+    let rerun (runId: Guid) : Guid = rerunOn 4 runId
+
+    /// Run A's inputs prepared again in process, with the configuration made unique to the call: the Run's header can
+    /// then be found by its household text.
+    let preparedFromA () : MonteCarloRoutes.PreparedRun * string =
+        let sources = MonteCarloRoutes.sourcesOf (headerA ()) |> orFail
+        let household = uniquelyNamed sources.householdJson
+        (MonteCarloRoutes.prepare { sources with householdJson = household } |> orFail), household
 
     interface IClassFixture<SharedRunsCleanup>
 
@@ -661,9 +669,8 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
     [<Fact>]
     member _.``REQ-MC-5.9 REQ-MC-13.2 a Run records the market history file's version, and a changed market history file records a different version`` () =
         let header = headerA ()
-        // The version file beside the market history states "version": "2023-06.1".
-        Assert.Equal("2023-06.1", versionIn (marketHistoryVersionFileText ()))
-        Assert.Equal("2023-06.1", header.marketHistoryVersion)
+        // The version the file beside the market history states.
+        Assert.Equal(versionIn (marketHistoryVersionFileText ()), header.marketHistoryVersion)
         Assert.Equal(sha256 (marketHistoryCsvFileText ()), header.marketHistorySha256)
         let runD, changedCsv = Shared.runD fixture
         let headerD = (stored runD).run
@@ -726,20 +733,35 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
 
     [<Fact>]
     member _.``REQ-MC-4.4 a rules file that states no version fails the Run before any Life is simulated, naming the file, and stores no Life`` () =
-        // The current rules file is built into the simulator, so the Run is prepared in process from Run A's recorded
-        // inputs with the current rules stating no version.
+        // The current rules file is built into the simulator, so the Run is made in process, through the Run's route
+        // on sources already read (MonteCarloRoutes.runSources), from Run A's recorded inputs with the current rules
+        // stating no version and the configuration made unique to this call.
         let header = headerA ()
         let sources = MonteCarloRoutes.sourcesOf header |> orFail
-        let before = runIds ()
-        let outcome = MonteCarloRoutes.prepare { sources with rulesJson = sources.rulesJson |> withVersion None }
-        Assert.Equal<Set<Guid>>(before, runIds ())
-        match outcome with
-        | Error(:? MonteCarloError as e) ->
-            match e with
-            | RulesDataVersionMissing source -> Assert.Contains("current rules", source)
-            | other -> Assert.Fail $"Wrong error. {other}"
-        | Error other -> Assert.Fail $"Wrong error. {other.ToMessage()}"
-        | Ok _ -> Assert.Fail "Expected failure; got success"
+        let household = uniquelyNamed sources.householdJson
+        let directory = freshDirectory ()
+        let logged = Text.StringBuilder()
+        let started = Clock.now ()
+        try
+            let outcome =
+                MonteCarloRoutes.runSources
+                    (fun line -> logged.AppendLine line |> ignore)
+                    directory
+                    4
+                    { sources with rulesJson = sources.rulesJson |> withVersion None; householdJson = household }
+            Assert.Empty(MonteCarloResultsStore.runIdsSince started household)
+            Assert.DoesNotContain("simulating", logged.ToString())
+            match outcome with
+            | Error(:? MonteCarloError as e) ->
+                match e with
+                | RulesDataVersionMissing source -> Assert.Contains("current rules", source)
+                | other -> Assert.Fail $"Wrong error. {other}"
+            | Error other -> Assert.Fail $"Wrong error. {other.ToMessage()}"
+            | Ok _ -> Assert.Fail "Expected failure; got success"
+        finally
+            for runId in runIdsNamedIn (logged.ToString()) do
+                deleteRun runId
+            deleteDirectory directory
 
     [<Fact>]
     member _.``REQ-MC-4.4 an alternate rules file that states no version fails the Run before any Life is simulated, naming that file`` () =
@@ -748,11 +770,11 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
         try
             let unversioned = Path.Combine(directory, "unversioned-rules.json")
             File.WriteAllText(unversioned, rulesFileText () |> withVersion None)
-            let outcome, before, after = refusedRun a.householdText [ "--alternate-rules"; unversioned ]
+            let outcome, stored = refusedRun a.householdText [ "--alternate-rules"; unversioned ]
             Assert.Equal(1, outcome.exitCode)
             Assert.Contains(unversioned, outcome.stderr)
             Assert.DoesNotContain("simulating", outcome.stderr)
-            Assert.Equal<Set<Guid>>(before, after)
+            Assert.Empty stored
         finally
             deleteDirectory directory
 
@@ -761,29 +783,29 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
     [<Fact>]
     member _.``REQ-MC-12.6 a configuration giving 999 Lives per Future set fails the Run before any Life is simulated, naming the number, and stores no Life`` () =
         let a = runA ()
-        let outcome, before, after = refusedRun (a.householdText |> withItem [ "test"; "lives" ] "999") []
+        let outcome, stored = refusedRun (a.householdText |> withItem [ "test"; "lives" ] "999") []
         Assert.Equal(1, outcome.exitCode)
         Assert.Contains("999", outcome.stderr)
         Assert.DoesNotContain("simulating", outcome.stderr)
-        Assert.Equal<Set<Guid>>(before, after)
+        Assert.Empty stored
 
     [<Fact>]
     member _.``REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run, naming the state`` () =
         let a = runA ()
-        let outcome, before, after = refusedRun (a.householdText |> withItem [ "state" ] "\"ZZ\"") []
+        let outcome, stored = refusedRun (a.householdText |> withItem [ "state" ] "\"ZZ\"") []
         Assert.Equal(1, outcome.exitCode)
         Assert.Contains("state ZZ", outcome.stderr)
-        Assert.Equal<Set<Guid>>(before, after)
+        Assert.Empty stored
 
     [<Fact>]
     member _.``REQ-MC-5.1 a configuration whose inflation rate at the as-of date is -100 percent or below fails the Run before any Life is simulated, naming the rate`` () =
         let a = runA ()
         for rate in [ "-1"; "-1.5" ] do
-            let outcome, before, after = refusedRun (a.householdText |> withItem [ "economy"; "inflationAtAsOf" ] rate) []
+            let outcome, stored = refusedRun (a.householdText |> withItem [ "economy"; "inflationAtAsOf" ] rate) []
             Assert.Equal(1, outcome.exitCode)
             Assert.Contains($"economy.inflationAtAsOf is {rate}", outcome.stderr.Replace("\"", ""))
             Assert.DoesNotContain("simulating", outcome.stderr)
-            Assert.Equal<Set<Guid>>(before, after)
+            Assert.Empty stored
 
     // Where each Life's record is kept
 
@@ -983,3 +1005,95 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
             assertSameResults recorded (results again.Value)
         finally
             again |> Option.iter deleteRun
+
+    // A Run's thread count
+
+    [<Fact>]
+    member _.``REQ-MC-6.4 a Run re-run on one thread stores every Life record and aggregate identical to the same Run made on four threads`` () =
+        let a = runA ()
+        let mutable again = None
+        try
+            again <- Some(rerunOn 1 a.runId)
+            assertSameResults (results a.runId) (results again.Value)
+        finally
+            again |> Option.iter deleteRun
+
+    // Unsettled plans
+
+    [<Fact>]
+    member _.``REQ-MC-9.2 a Run stores, for each Assumption Set, its count of plans, of unsettled plans and of Lives with one, the counts its output gives`` () =
+        let a = runA ()
+        let stored = (stored a.runId).unsettledPlans
+        // The configuration's one Assumption Set; the output's line for it, "Unsettled plans, <set>: u of p plans, in l
+        // of L Lives".
+        Assert.Equal<string list>([ "Vanguard" ], stored |> List.map _.assumptionSet)
+        let counts = stored.Head
+        Assert.True(counts.plans > 0L && counts.lives > 0L, $"no plans or Lives counted: {counts}")
+        Assert.Contains(
+            $"Unsettled plans, Vanguard: {counts.unsettledPlans} of {counts.plans} plans, in {counts.livesWithUnsettledPlan} of {counts.lives} Lives",
+            a.outcome.stdout)
+
+    // A failure after the header. A Life's own exception is caught by the Run's orchestration and becomes its error;
+    // here the exception is thrown from outside any Life, by the log the Run writes to once its header is written.
+
+    [<Fact>]
+    member _.``a Run that throws after its header is written is marked Failed with the exception's message, and the Run's route returns that error`` () =
+        let prepared, household = preparedFromA ()
+        let directory = freshDirectory ()
+        let logged = Text.StringBuilder()
+        let started = Clock.now ()
+        let log (line: string) =
+            logged.AppendLine line |> ignore
+            if line.Contains "simulating" then raise (InvalidOperationException "forced after the header by the test")
+        try
+            let outcome = MonteCarloRoutes.runPrepared log directory 4 prepared
+            let runId = MonteCarloResultsStore.runIdsSince started household |> List.exactlyOne
+            match outcome with
+            | Error(:? MonteCarloError as e) ->
+                match e with
+                | RunFailedUnexpectedly(id, message) ->
+                    Assert.Equal(string runId, id)
+                    Assert.Contains("forced after the header by the test", message)
+                | other -> Assert.Fail $"Wrong error. {other}"
+            | Error other -> Assert.Fail $"Wrong error. {other.ToMessage()}"
+            | Ok _ -> Assert.Fail "Expected failure; got success"
+            match (stored runId).run.status with
+            | Ended(RunFailed message, _) -> Assert.Contains("forced after the header by the test", message)
+            | other -> Assert.Fail $"The Run was left {other}, not Failed."
+        finally
+            for runId in runIdsNamedIn (logged.ToString()) do
+                deleteRun runId
+            deleteDirectory directory
+
+    [<Fact>]
+    member _.``a Run that fails after its header and then cannot be marked Failed reports both errors`` () =
+        // The forced failure first deletes the Run's header, so marking it Failed finds no Run to mark.
+        let prepared, household = preparedFromA ()
+        let directory = freshDirectory ()
+        let logged = Text.StringBuilder()
+        let started = Clock.now ()
+        let log (line: string) =
+            logged.AppendLine line |> ignore
+            if line.Contains "simulating" then
+                for runId in MonteCarloResultsStore.runIdsSince started household do
+                    deleteRun runId
+                raise (InvalidOperationException "forced after the header by the test")
+        try
+            let outcome = MonteCarloRoutes.runPrepared log directory 4 prepared
+            Assert.Empty(MonteCarloResultsStore.runIdsSince started household)
+            match outcome with
+            | Error(:? MonteCarloError as e) ->
+                match e with
+                | RunNotMarkedFailed(_, failure, marking) ->
+                    Assert.Contains("forced after the header by the test", failure)
+                    Assert.False(String.IsNullOrWhiteSpace marking, "the marking error is empty")
+                    let message = (e :> IAppError).ToMessage()
+                    Assert.Contains(failure, message)
+                    Assert.Contains(marking, message)
+                | other -> Assert.Fail $"Wrong error. {other}"
+            | Error other -> Assert.Fail $"Wrong error. {other.ToMessage()}"
+            | Ok _ -> Assert.Fail "Expected failure; got success"
+        finally
+            for runId in runIdsNamedIn (logged.ToString()) do
+                deleteRun runId
+            deleteDirectory directory

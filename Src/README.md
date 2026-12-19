@@ -42,7 +42,7 @@ blindly.
 | `Business.FinancialServices.Money` | All money arithmetic — `add`, `subtractVal1FromVal2`, `sumList`, `splitByN` | Arithmetic on raw `decimal` money values. |
 | `App.Session.Context` / `App.Operation.AuditEnvelope` | One context per user action — its transaction and its single instant — created at the route handler (`Context.create`) and threaded down. `Ui.InterfaceBridge.CommandRoute.runCommandRouteAndAutoRollback` is the rolled-back bracket. | A fresh `Clock.now()` or `Calendar.today()` anywhere in an operation, read or write. |
 | `App.Utility.Json` | `Json.fromJson<'T>` / `Json.toJson<'T>` | Constructing your own `JsonSerializerOptions`. |
-| `Ui.InterfaceBridge.Routes.MonteCarloRoutes` | The retirement simulator's Run flow: `run`, `rerun`, `report`, `validate`, `estimate` (read → validate → simulate → persist → report). `prepare` / `prepareOn` check every input before any Life; `runPrepared` runs prepared inputs from the header on; `codeVersion` is the stamped code version. FiTest results become results-store rows through `MonteCarloResultsConverters` (`` convert [FiTestResult] to [RunRows] ``). | Putting Run flow in `Ui.MonteCarloCli`, or reading SonOfLeo in `rerun` or `report`: a Run is explained by the Start State it stored (REQ-MC-2.2). |
+| `Ui.InterfaceBridge.Routes.MonteCarloRoutes` | The retirement simulator's Run flow: `run`, `rerun`, `report`, `validate`, `estimate` (read → validate → simulate → persist → report). `prepare` / `prepareOn` check every input before any Life; `runPrepared` runs prepared inputs from the header on (`runPreparedWith` on a runner the caller makes; `runSources` prepares sources already read first); `codeVersion` is the stamped code version. FiTest results become results-store rows through `MonteCarloResultsConverters` (`` convert [FiTestResult] to [RunRows] ``). | Putting Run flow in `Ui.MonteCarloCli`, or reading SonOfLeo in `rerun` or `report`: a Run is explained by the Start State it stored (REQ-MC-2.2). |
 
 ## Two conventions the code follows silently
 
@@ -81,9 +81,12 @@ dotnet run --project Src/Ui.MonteCarloCli -- estimate --household <file> [--as-o
 
 `--as-of` defaults to today; `--threads` to the processor count (results do not depend on it). The household
 configuration lives outside the repository, and the report directory must too (the route refuses one inside a working
-tree). `run` prints the projected duration first and warns above ten hours; it prints the Run's id, the report's path,
-the Lives simulated, the wall time and Lives a second, and for each Assumption Set its count of unsettled plans (annual
-plans not converged within 100 iterations, REQ-MC-9.2), also written to the log. `rerun` re-simulates a stored Run's own inputs under the same
+tree). `estimate` prints the projected duration and warns above ten hours; run it before an overnight Run. `run`
+prints the Run's id, the report's path, the Lives simulated, the wall time and Lives a second, and for each Assumption
+Set its count of unsettled plans (annual plans not converged within 100 iterations, REQ-MC-9.2), also written to the
+log, stored with the Run and shown in the report's Run facts. The memory the runner keeps Projection Lives in is
+bounded by `MonteCarloProjectionStoreBudgetBytes` in `appsettings.json` (8 GB when absent); past it, a Retirement Life
+simulates its Projection Life again, with the same results. `rerun` re-simulates a stored Run's own inputs under the same
 code version and stores a new Run that names it. Exit codes: 0 done, 1 the Run's error on stderr, 2 a command line it
 cannot read (usage on stderr, nothing run). The format of the household configuration is documented by the invented
 exemplar, `Tests/Tests.Helpers/MonteCarlo/household.exemplar.json`.
