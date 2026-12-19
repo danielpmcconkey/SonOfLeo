@@ -173,3 +173,12 @@ bankruptcy, stress or passing. The Waived and Unenforceable tables are untouched
 | F2-4 | Coarse to fine outside the deciding set's first correlation value. | It applies under every set, sensitivity and correlation value. Spec text added. |
 | F2-5 | A search range with no configured month. | Fails the Run before any Life. Spec text added. |
 | F2-6 | Resume of an unknown id or of a complete Run. | Refused, as is a failed Run. Spec text added. |
+
+### Rulings at step 9 and 11 on the plan-method and candidate-month tests (`names/f2-names.md`, "Step 9 and 10")
+
+| # | Finding | Ruling |
+|---|---|---|
+| F2-S11-1 | The Projection Life records every month from the search start, not only configured candidates. | Not a defect in what REQ-MC-6.1/11.1 ask: the record holds each candidate's state and figures; that it also holds the months between is how it is stored (and is what the default, all twelve months, needs anyway). The test was renegotiated to the record at each configured candidate; "and of no other month" and the length checks dropped. Seen to fail after the rewrite. |
+| F2-C2 | A draw beyond the brokerage before 59½ is counted as ordinary income with no additional tax. | Stands: the order never takes a withdrawal carrying additional tax (REQ-MC-9.8). Spec text now says so. |
+| F2-C3 | The RMD top-up is figured against every estimated tax-deferred draw, the spec said "the planned withdrawal". | The Src is right (any tax-deferred withdrawal counts toward an account's minimum, REQ-MC-9.9); spec wording corrected. |
+| F2-C1, C4–C6 | Test-design notes. | Accepted as the test agent wrote them. |

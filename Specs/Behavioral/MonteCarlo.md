@@ -761,15 +761,16 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
       band draws tax-deferred accounts first is met first by the planned
       withdrawal; the rest, and the whole share of months before 59½, is sold from the
       brokerage. What the brokerage's balance at the plan's start cannot meet is counted as a
-      tax-deferred distribution (ordinary income), the least favourable source.
+      tax-deferred distribution (ordinary income, with no additional tax, since the order never
+      takes a withdrawal that carries it, REQ-MC-9.8), the least favourable source the order may take.
     - The refill is made, on a copy of the state at the plan's start with December's targets,
       only when the expected path's stock index is at its Equity Peak in December. Its sale is
       limited to the room the ACA cap leaves after the year's other estimated income, and its
       gains are those that sale realises. They are income of the year for the tax estimate and
       the credit; the room under the ACA cap for the planned withdrawal is figured on the year
       without them, as under the projection.
-    - Required minimum distributions not met by the planned withdrawal are distributed in
-      December; a Roth conversion is taken at the plan's start, as under the projection.
+    - Required minimum distributions not met by the year's estimated tax-deferred draws (the
+      planned withdrawal and any draw beyond the brokerage) are distributed in December; a Roth conversion is taken at the plan's start, as under the projection.
     - The income still planned for the year's remaining months, seen from each month (the room
       rule), is each month's own share of the estimated planned income: Social Security, rent
       less the rental's expenses, the spouse's income and the planned withdrawal's parts in the

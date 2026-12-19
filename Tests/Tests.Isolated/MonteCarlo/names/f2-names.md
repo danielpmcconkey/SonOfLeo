@@ -249,3 +249,7 @@ f2-seen-to-fail.md.
   (MonteCarloResultsConverters: `availableToday = deflated record.availableFunds ...`) so carry figures for months that
   are not candidates. Left failing. Either the Src records configured months only (and Requirement.positionAt,
   ProjectionRecord and the store follow), or the spec allows the record to hold every month of the range.
+
+### Build lead's step-9 ruling on F2-S11-1 (renamed)
+
+`REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life records its state, available funds, countable wealth and cumulative inflation at the first of each configured candidate month and of no other month` is now `... at the first of each configured candidate month`. Whether the record also holds the months between is storage, not a requirement. Rewritten by the build lead: March 503,000 and June 506,000 at their own indices; seen to fail with June perturbed to 506,001 ("Expected: 506001, Actual: 506000").
