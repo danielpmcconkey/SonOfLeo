@@ -80,6 +80,12 @@
     <Compile Include="Buckets.fs" />
     <Compile Include="MonthSequence.fs" />
     <Compile Include="AnnualPlan.fs" />
+    <Compile Include="FundedRatio.fs" />
+    <Compile Include="ForcedEquitySale.fs" />
+    <Compile Include="YearsShort.fs" />
+    <Compile Include="Rescale.fs" />
+    <Compile Include="RetirementLife.fs" />
+    <Compile Include="LifeRunner.fs" />
     <Compile Include="Percentile.fs" />
     <Compile Include="Grid.fs" />
     <Compile Include="PassRule.fs" />

@@ -682,9 +682,35 @@ let ``REQ-MC-7.3 a benefit in a year after 2100 is paid at 65 percent of the sch
     // 1,500 × 0.65 = 975, frozen after 2100.
     Assert.Equal<string list>([ "975.00"; "975.00" ], [ payable 2101; payable 2150 ])
 
-[<Fact(Skip = "carried to slice 10: the Retirement Life keeps the Life's records")>]
+[<Fact>]
 let ``REQ-MC-7.3 a Life records each month's scheduled benefit beside its payable benefit, the scheduled amount undivided by the payable fraction`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let m = Month.create
+    // A Retirement Life (Rescale.fs's harness, not rescaled) of a primary Person born 10 March 1960, the Horizon at 80,
+    // retiring January 2027 with the Roth IRA's 1,000,000 and nothing charged; every series of the Future zero, so no
+    // cost-of-living increase moves the scheduled benefit. Lived to February 2034. Each month the Life records the
+    // primary Person's scheduled benefit and the benefit paid: in 2033 the same (payable fraction 1); in January and
+    // February 2034 the scheduled benefit is December 2033's, undivided, and the paid one 83% of it.
+    let x = Tests.Isolated.MonteCarlo.Funding.setup (LocalDate(1960, 3, 10)) |> Tests.Isolated.MonteCarlo.Rescale.horizon 80 (m 2029 6)
+    let c =
+        Tests.Isolated.MonteCarlo.Rescale.lifeCase x (Tests.Isolated.MonteCarlo.RetirementMonth.zeroFuture ()) (m 2027 1) (fun fx ->
+            Tests.Isolated.MonteCarlo.Funding.put fx Tests.Isolated.MonteCarlo.Funding.acctRothIra AssetClassMapping.Stocks 1000000.0
+            Tests.Isolated.MonteCarlo.Funding.putBasis fx Tests.Isolated.MonteCarlo.Funding.acctRothIra 1000000.0)
+    let t =
+        Tests.Isolated.MonteCarlo.Rescale.traceWith
+            (Tests.Isolated.MonteCarlo.Rescale.inputsOf c (Some(m 2034 2)))
+            c
+            SharedContracts.Unrescaled
+    let benefit (month: Month.Month) =
+        let r = t.months |> List.find (fun r -> r.month = month)
+        float r.outcome.funded.income.primarySocialSecurity.scheduled, float r.outcome.funded.income.primarySocialSecurity.paid
+    let december, decemberPaid = benefit (m 2033 12)
+    check.True("a benefit is scheduled in December 2033", (december > 0.0))
+    check.Near(december, decemberPaid)
+    for month in [ m 2034 1; m 2034 2 ] do
+        let scheduled, paid = benefit month
+        check.Near(december, scheduled)
+        check.Near(0.83 * december, paid)
 
 [<Fact>]
 let ``REQ-MC-7.3 the FI test counts payable benefits, so a Life that passes on scheduled benefits but not on payable ones fails`` () =
