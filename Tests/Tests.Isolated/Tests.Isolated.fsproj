@@ -76,6 +76,10 @@
     <Compile Include="MonteCarlo\RetirementLife.fs" />
     <Compile Include="MonteCarlo\ReplayLife.fs" />
     <Compile Include="MonteCarlo\Report.fs" />
+    <Compile Include="MonteCarlo\AnnualPlan.fs" />
+    <Compile Include="MonteCarlo\PlanFunding.fs" />
+    <Compile Include="MonteCarlo\Buckets.fs" />
+    <Compile Include="MonteCarlo\LifeExactness.fs" />
   </ItemGroup>
 
   <ItemGroup>

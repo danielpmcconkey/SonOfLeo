@@ -1,0 +1,149 @@
+# Speed pass: the Retirement Life month, faster with every bit unchanged
+
+Branch `montecarlo-build-speed`, off `montecarlo-build` @966bb2a (slice 9 merged). Every change here gives the same
+bits as the base: no warm start, no change to the plan's start or stopping rule, no approximation, no float operation
+reordered inside a computation that feeds a result.
+
+## 1. Method
+
+**Benchmark** (scratch, not committed: `/tmp/speedbench`, built against the worktree; `/tmp/speedbench-base`, built
+against an untouched copy of 966bb2a). It builds the exemplar household with the embedded rules data and the first
+Assumption Set (lognormal, correlation −0.3, Validation stream). For each of N Futures it lives the working months with
+`WorkingLife.step` up to a Retirement Date (untimed), then, timed, a Retirement-Life-like sequence to the Horizon
+(2070-06), bankruptcy, or a plan that does not converge:
+
+- the Retirement Date's month: growth, the Roth employer plan's rollover, the bucket arrangement, `AnnualPlan.make`,
+  `MonthSequence.afterGrowth`;
+- each January: growth, `AnnualPlan.make`, `afterGrowth`;
+- every other month: `MonthSequence.month`.
+
+This stands in for slice 10's driver, which does not exist yet.
+
+**Hash check.** Two hashes per run, at Retirement Dates 2028-01, 2031-01, 2033-07 and 2036-06 (60 Lives each):
+- *fast*: the bits of every plan's planned withdrawal, tax estimate, expected credit, bracket fill and iteration
+  count, the final state, and the end month;
+- *deep*: a reflection hash over the bits of every value the Life produces: every plan (all fields), every real
+  month's MonthOutcome and TaxState, and the final state. The one field left out is a brokerage Sale's `holdings`, an
+  echo of the after-sale holdings that the state holds itself. `sellFromState` no longer fills it, and no caller reads
+  it.
+
+Base hashes:
+
+| Retirement Date | fast | deep |
+|---|---|---|
+| 2028-01 | d171f79dd1146307 | 3b4770b56dec6a75 |
+| 2031-01 | 35b8b69afbfd6a4d | f39e181a51b73b54 |
+| 2033-07 | b404ba08b98ad16c | 4859a8073d233ff5 |
+| 2036-06 | 37eaa7cc0916877a | 833d039fcf12e452 |
+
+After every step all eight were identical. The parallel mode (80 Lives at 2031-01 on 1 and 4 threads) also gave the
+same combined hash for the base and the head (`3f7f4042b15acf1a`).
+
+**Timing.** Release build, .NET 10, workstation GC, on this shared 4-core container. Another agent was building at the
+same time, so the noise was about ±15%. Each run is 40 Lives at 2031-01 for 5 rounds. Round 1 (JIT warm-up) is
+dropped, and I report the median over rounds 2–5 of 2–3 runs.
+- **"ms per Life"** counts only the Lives whose plans all converged, which live to the Horizon or to bankruptcy. That
+  is the cost of a real Life.
+- **Allocation** is averaged over all 40 Lives, including those cut short.
+
+**Permanent guard.** `Tests/Tests.Isolated/MonteCarlo/LifeExactness.fs` (about 3 s) lives three exemplar Lives the
+same way, one at a time and then in parallel in reverse order. It hashes the bits of everything they produce and
+compares that with `0xA33B293CB9C99E9D`, recorded on 966bb2a. Seen to fail: `names/speed-seen-to-fail.md`.
+
+## 2. Finding outside the speed pass: plans that do not converge
+
+On the exemplar, many Lives in this sequence hit `PlanDidNotConverge` (100 passes) in some year. Of 60 Lives:
+- 32 at 2028-01;
+- 26 at 2031-01;
+- 27 at 2033-07;
+- 9 at 2036-06.
+
+The failing years are typically marketplace years (2032–2040). In a Run this would fail the Run. This is the same
+self-reference recorded in `s9-failures.md` (a projected unplanned amount counted against its own room). It is slice 9's
+behaviour, unchanged here, and it needs a ruling or fix before slice 10's Run can complete on the exemplar. Each failed
+Life costs 100 projections of its year. The benchmark ends such a Life at the error and leaves it out of the ms-per-Life
+figure.
+
+## 3. Results by step
+
+| Step | Commit | ms per Life (median) | µs per projected month | Allocation per Life | Hashes |
+|---|---|---|---|---|---|
+| Base | 966bb2a | **65** (64.1–67.9) | 18.3 | 63.8 MB | recorded |
+| 1. Prototypes P1–P5 | b983796 | 38.1 | 10.6 | 33.6 MB | identical |
+| 2. Per-Run/per-Life precompute, lighter funding | 76a0013, c6ce53c | **21** (20.0–21.7) | 5.6 | 19.9 MB | identical |
+
+The last pair of back-to-back runs, base then head, gave 65.0 / 21.7 and 67.9 / 20.7 ms: **3.1–3.3× faster**.
+
+**Step 1** (re-applied by hand to slice 9's AnnualPlan):
+- `BrokerageSale.sellFromState` sells on the state's own values. It uses the same arithmetic in the same order: an
+  insertion sort by (gain fraction, position), and consumption from the oldest lot.
+- A Life keeps its Social Security payments by month, and the payable fraction by year, in `Retirement.socialSecurityMemo`.
+  The memo is used only while the rules values read are the Life's own; it checks this by reference.
+- A plan's projection keeps each projected month's two `PersonHealthcare` for its iterations
+  (`Retirement.healthcareMemo`, made per plan).
+- The tax-deferred and Roth orders compare field by field instead of through generic tuples.
+
+**Step 2:**
+- The Context holds values read once for the Run:
+  - each account's facts (`ProjectionLife.accountFacts` now reads them);
+  - each owner's 59½ month;
+  - the rule-of-55 year;
+  - the tax-deferred and HSA accounts;
+  - the Roth conversion years (kept as a Result, so an error still surfaces in the funding);
+  - the primary Person's 59½ and 65 months;
+  - the tax-deferred and Roth accounts in their orders' kind-and-owner keys.
+
+  The orders now sort by balance only within a kind and owner, which gives the same order as the full sort.
+- A Life keeps each Person's PIA chain by year (`SocialSecurity.PiaChain`, the same increases in the same order) and the
+  Floor's lines by month.
+- `AssetClassReduction` uses arrays instead of a `Map`.
+
+Public signatures are unchanged. The changes add record fields (`Retirement`, `Context`), which only their own
+`prepare` functions construct, plus `SocialSecurity.scheduledBenefitFrom` and `PiaChain`, and
+`TaxDeferredOrder.byLargerBalance` and `byBalanceWithinKindAndOwner`.
+
+**Step 3 (array-based projection month step): not done.** After step 2, a projected month costs about 5.6 µs. Its time
+is split as follows:
+- funding: about 55%;
+- outflows and income: about 25%;
+- the TaxState record, growth and the December steps: the rest.
+
+The remaining gain (the investigation's estimate is 1–1.5 µs per month, 3–5 ms per Life) needs a second, imperative
+implementation of the month's funding and tax recording for the projection. It would have to match the Life's own month
+bit for bit, and it would sit in the modules slice 10 is changing now. I judged it not worth taking on in this pass:
+- two implementations of the same rules can drift apart;
+- the merge with slice 10 is a risk.
+
+If the run time below is still too long, it is the next lever. Take it after slice 10 lands, under LifeExactness's guard.
+
+## 4. Full-Run estimate (design §12.2's configuration, 8 cores)
+
+Design §12.3 counts ≈ 334 M forty-year-equivalent Lives. The benchmark Life runs from 2031-01 to 2070-06, 39.5 years,
+so the cost per forty-year equivalent is ms × 40 / 39.5.
+
+| | ms per 40-yr Life | core-hours = 334e6 × ms / 3.6e6 | hours on 8 cores (ideal) | at 4-thread efficiency measured here |
+|---|---|---|---|---|
+| Base | 65 × 1.013 = 65.8 | 6,105 | **763 h** | 763 / 0.62 ≈ 1,230 h |
+| Step 1 | 38.1 × 1.013 = 38.6 | 3,581 | 448 h | ≈ 720 h |
+| Step 2 (head) | 21 × 1.013 = 21.3 | 1,976 | **247 h** | ≈ 400 h |
+| Design assumption | 1.0 | 93 | 11.6 h | |
+
+**Parallel efficiency.** On 4 threads the head lived 80 Lives at 6.0–6.5 ms of wall time per Life, against 14.8–15.5
+single-threaded, an efficiency of about 0.6. Server GC (`DOTNET_gcServer=1`) gave 5.8–6.0 ms. The machine was shared, so
+this efficiency is a lower bound. A Run host should set `<ServerGarbageCollection>true</ServerGarbageCollection>`; that
+is not done here, because the Run host is slice 10's.
+
+**Verdict.** The estimate is still about 20× the design's 1 ms per Life, and 25–40× its 10-hour threshold (§12.4).
+Exact speedups cannot close that gap. The plan's iteration count is the main multiplier: a mean of 6.2 passes, up to
+100 in the non-converging years above. The escalation the earlier investigation recommended stands:
+- the configuration (§12.4);
+- the non-convergence (§2);
+- whether the plan solver may change (REQ-MC-9.2).
+
+## 5. Verification
+
+- Isolated: 1,558 passed, 21 skipped, 0 failed (the base had 1,557 / 21 / 0; the new test is LifeExactness).
+- Integrated: 1,872 passed, 1 skipped, 0 failed.
+- `Checks/run-all.sh`: 15 passed, 1 skipped (traceability, enforced on main).
+- `dotnet build SonOfLeo.slnx -m:2`: 0 warnings, 0 errors.
+- No test's expectations were edited.

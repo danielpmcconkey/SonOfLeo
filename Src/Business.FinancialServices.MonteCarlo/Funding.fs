@@ -100,7 +100,7 @@ let private householdClassHolding (s: LifeState) (c: AssetClass) : float<usd> =
     total
 
 let private ownerIsFiftyNineAndAHalf (ctx: Context) (account: int) (month: Month.Month) : bool =
-    Ages.hasReached (ProjectionLife.accountFacts ctx account).ownerBirthdate 59 6 month
+    month >= ctx.fiftyNineAndAHalf[account]
 
 /// Funds the month's required outflows after the month's income has reached household cash: the HSA pays its
 /// holder's qualified costs from 65; then household cash; then the planned tax-deferred withdrawal, what the outflows
@@ -110,10 +110,13 @@ let private ownerIsFiftyNineAndAHalf (ctx: Context) (account: int) (month: Month
 let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: LifeState) : Result<FundedMonth, MonteCarloError> =
     let month = inputs.month
     let retirementDate = inputs.retirementDate
-    let primaryBirthdate = (primary ctx.household).birthdate
     let accountCount = ctx.runTables.accounts.Length
     let atPeak = tables.atPeak[Month.monthsFrom tables.firstMonth month]
-    let band = ageBand primaryBirthdate month
+    // ageBand, its bounds read once for the Run.
+    let band =
+        if month >= ctx.primarySixtyFive then FromSixtyFive
+        elif month >= ctx.primaryFiftyNineAndAHalf then FiftyNineAndAHalfToSixtyFive
+        else BeforeFiftyNineAndAHalf
     let withdrawn = Array.create accountCount 0.0<usd>
     let conversions =
         Array.init accountCount (fun a -> if a < inputs.rothConversions.Length then inputs.rothConversions[a] else [])
@@ -196,16 +199,9 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             capRoom <- capRoom |> Option.map (fun r -> max 0.0<usd> (r - fresh))
             gainsCharged <- gains
 
+    // Roth IRAs before Roth employer plans; within a kind the older owner's first, then the larger balance.
     let rothAccounts () =
-        [ 0 .. accountCount - 1 ]
-        |> List.choose (fun a ->
-            let facts = ProjectionLife.accountFacts ctx a
-            match facts.kind with
-            | RothIra -> Some((0, facts.ownerBirthdate, -float (accountBalance a s), a), a)
-            | RothEmployerPlan -> Some((1, facts.ownerBirthdate, -float (accountBalance a s), a), a)
-            | _ -> None)
-        |> List.sortBy fst
-        |> List.map snd
+        TaxDeferredOrder.byBalanceWithinKindAndOwner ctx ctx.rothByKindAndOwner (fun _ -> true) s
 
     let drawRoth (conversionYears: int) (basisOnly: bool) =
         for account in rothAccounts () do
@@ -261,7 +257,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
         before - need
 
     let payFromHsa () : Result<(int * Hsa.Withdrawal) list, MonteCarloError> =
-        let hsas = [ 0 .. accountCount - 1 ] |> List.filter (fun a -> ctx.runTables.accounts[a].kind = Hsa)
+        let hsas = ctx.hsaAccounts
         let rec go (rest: int list) (outOfPocket: float<usd>) (medicare: float<usd>) (paid: (int * Hsa.Withdrawal) list) =
             match rest with
             | [] ->
@@ -304,7 +300,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                 stocksBought <- stocksBought + amount
             | None -> setHouseholdCash (householdCash s + amount) s
 
-    match RulesProjection.lastSetValue TaxForYear.TaxRowIds.rothConversionYears ctx.rules with
+    match ctx.rothConversionYears with
     | Error e -> Error e
     | Ok years ->
         let conversionYears = int years

@@ -222,10 +222,6 @@ let ``REQ-MC-3.12 outside the spouse-income sensitivity a configured spouse inco
         near 0.0 (cash fx)
         near 0.0 (float income.spouseIncome)
 
-[<Fact(Skip = "carried to slice 9: Net Need (the year's need that sizes the buckets) is first computed by the buckets and the plan")>]
-let ``REQ-MC-3.12 outside the spouse-income sensitivity a configured spouse income stream leaves the year's Net Need and taxed income unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
-
 [<Fact>]
 let ``REQ-MC-3.12 REQ-MC-3.4 in the spouse-income sensitivity the spouse's income is paid to household cash in each month from the Retirement Date's month to its end month inclusive, and in no other month`` () =
     // Fixed 3,000 a month ending 2027-08; Retirement Date 2027-03. January and February 2027 are working
@@ -271,10 +267,6 @@ let ``REQ-MC-3.3 REQ-MC-3.12 in the spouse-income sensitivity a price-indexed sp
     let r = retire fx future (m 2027 1) true
     near 3000.0 (float (RM.income r (m 2027 5) fx.s |> orFail).spouseIncome)
     near 3030.0 (float (RM.income r (m 2027 6) fx.s |> orFail).spouseIncome)
-
-[<Fact(Skip = "carried to slice 9: Net Need (the year's need that sizes the buckets) is first computed by the buckets and the plan")>]
-let ``REQ-MC-3.12 in the spouse-income sensitivity the year's Net Need is the baseline Net Need less the year's spouse income`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-3.12 in the spouse-income sensitivity the year's spouse income is taxed as wages, raising the year's ordinary income by its amount and leaving net investment income unchanged`` () =
@@ -420,14 +412,6 @@ let ``REQ-MC-3.14 an Earnings Lump Sum in the Retirement Date's own month is a r
         let out = outflowsIn r (m 2027 6) PV.nothingPlanned (taxStart fx (m 2027 6))
         near 10000.0 (float out.lumpSums)
         near 10000.0 (float out.total)
-
-[<Fact(Skip = "carried to slice 9: Net Need (the year's need that sizes the buckets) is first computed by the buckets and the plan")>]
-let ``REQ-MC-3.14 a Lump Sum in a year leaves that year's Net Need unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
-
-[<Fact(Skip = "carried to slice 9: the buckets' targets are sized there")>]
-let ``REQ-MC-3.14 a Lump Sum leaves every bucket's target size unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
 
 [<Fact(Skip = "carried to slice 10: the Funded Ratio and its present value are the Retirement Life's (slice 10)")>]
 let ``REQ-MC-3.14 a Lump Sum still to come adds the present value of its inflated amount in its month to the Funded Ratio's present value, and a Lump Sum already paid adds nothing`` () =

@@ -121,7 +121,8 @@ type Fx =
 
 let futureMonths = 120
 
-let build (x: Setup) : Fx =
+/// The validated household of the setup, before the Run's context is prepared.
+let householdOf (x: Setup) : HouseholdConfig =
     let persons =
         Exemplar.persons
         |> List.map (fun p ->
@@ -140,6 +141,10 @@ let build (x: Setup) : Fx =
     let h =
         HouseholdConfig.create start c
         |> Result.defaultWith (fun ps -> failwith ((toAppError (HouseholdConfigurationInvalid ps)).ToMessage()))
+    h
+
+let build (x: Setup) : Fx =
+    let h = householdOf x
     let ctx = Ctx.prepare h rules.Value settings.Value |> orFail
     let zeros = Array.create futureMonths 0.0
     let future: Future =

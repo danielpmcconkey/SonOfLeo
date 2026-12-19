@@ -158,7 +158,7 @@ type PolicyInput =
       cashBucketYears: float
       bondBucketYears: float
       acaCapMargin: float
-      bracketFillTopRate: float
+      bracketFillTopRate: float option
       rothConversions: Map<string, float>
       rollRothEmployerPlanAtRetirement: bool }
 

@@ -153,7 +153,9 @@ let step (ctx: Context) (future: Future) (tables: FutureTables) (month: Month.Mo
     let year = Month.year month
     let ri = RunTables.monthIndex ctx.runTables month
     let rulesYear = rulesYearOf tables year
-    let inflation = inflationAt tables month
+    // A price-indexed monthly contribution is grown, like every price-indexed monthly amount, by the Life's inflation
+    // from the as-of date through the month.
+    let inflation = inflationThrough tables month
     let hsaIndex = hsaEmployerIndex ctx tables year
     grow future month s
     let salary = ctx.runTables.baseSalary[ri]
