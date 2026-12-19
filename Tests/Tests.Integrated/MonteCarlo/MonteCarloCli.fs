@@ -551,13 +551,34 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
         let a = runA ()
         let storedJson, storedState = storedStartState (headerA ())
         let readJson, readState = readStartStateOn a.asOf
-        // Every route reply, as read.
-        Assert.Equal(readJson, storedJson)
-        Assert.Equal<Person list>(StartState.persons readState, StartState.persons storedState)
-        Assert.Equal<InvestmentAccount list>(StartState.investmentAccounts readState, StartState.investmentAccounts storedState)
-        Assert.Equal<LedgerBalance list>(StartState.cashAccounts readState, StartState.cashAccounts storedState)
-        Assert.Equal<LedgerBalance list>(StartState.liabilities readState, StartState.liabilities storedState)
-        Assert.Equal<Property list>(StartState.properties readState, StartState.properties storedState)
+        // Every route reply, as read: each reply's items, value for value. The routes promise no order (two reads of
+        // the balances route list the same balances in different orders), so each reply's items, and every list within
+        // them, are compared sorted.
+        let rec canonical (node: JsonNode) : string =
+            match node with
+            | :? JsonArray as a -> "[" + (a |> Seq.map canonical |> Seq.sort |> String.concat ",") + "]"
+            | :? JsonObject as o -> "{" + (o |> Seq.map (fun p -> $"\"{p.Key}\":{canonical p.Value}") |> String.concat ",") + "}"
+            | null -> "null"
+            | value -> value.ToJsonString()
+        let items (reply: string) = (JsonNode.Parse reply).AsArray() |> Seq.map canonical |> Seq.sort |> List.ofSeq
+        let replies (j: StartStateRouteJson) =
+            [ "Person List", items j.personList
+              "Holding FetchAsOf", items j.holdingFetchAsOf
+              "InvestmentAccount List", items j.investmentAccountList
+              "Account FetchAll", items j.accountFetchAll
+              "Account FetchBalances", items j.accountFetchBalances
+              "Property List", items j.propertyList ]
+        Assert.Equal(readJson.asOf, storedJson.asOf)
+        Assert.Equal<(string * string list) list>(replies readJson, replies storedJson)
+        Assert.Equal<Person list>(StartState.persons readState |> List.sort, StartState.persons storedState |> List.sort)
+        let accounts (st: StartState) =
+            StartState.investmentAccounts st
+            |> List.map (fun a -> { a with lines = a.lines |> List.map (fun l -> { l with lots = List.sort l.lots }) |> List.sort })
+            |> List.sort
+        Assert.Equal<InvestmentAccount list>(accounts readState, accounts storedState)
+        Assert.Equal<LedgerBalance list>(StartState.cashAccounts readState |> List.sort, StartState.cashAccounts storedState |> List.sort)
+        Assert.Equal<LedgerBalance list>(StartState.liabilities readState |> List.sort, StartState.liabilities storedState |> List.sort)
+        Assert.Equal<Property list>(StartState.properties readState |> List.sort, StartState.properties storedState |> List.sort)
         // And, from the fixture as staged (PositionsFixture.fs): the three Persons, and Sam 401k's d3 lines.
         Assert.Equal<(string * LocalDate) list>(
             [ PF.alex, PF.alexBirthdate; PF.jordan, PF.jordanBirthdate; PF.sam, PF.samBirthdate ],
