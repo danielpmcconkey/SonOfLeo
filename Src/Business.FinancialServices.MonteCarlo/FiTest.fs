@@ -162,7 +162,9 @@ type ApproximationLife =
       lifePosition: TodayPosition
       meetsRequirement: bool
       lifeBankruptcy: Bankruptcy option
-      lifeStressFree: bool }
+      lifeStressFree: bool
+      // The Life's whole record, which the Run stores for the report.
+      approximationOutcome: RetirementOutcome }
 
 type ChartChoice =
     | HalfCrossed
@@ -745,7 +747,8 @@ let private approximationPhase
                   lifePosition = position
                   meetsRequirement = meets curve.[k] position
                   lifeBankruptcy = outcome.Value.bankruptcy
-                  lifeStressFree = outcome.Value.stressFree })
+                  lifeStressFree = outcome.Value.stressFree
+                  approximationOutcome = outcome.Value })
             items
             outcomes
         |> Array.toList)
@@ -889,40 +892,48 @@ let private groupsOf (inputs: FiTestInputs) : ResidencyGroup list =
 let private confirmEnoughLives (inputs: FiTestInputs) : Result<unit, MonteCarloError> =
     if inputs.lives < minimumLives then Error(FutureSetLivesBelowMinimum inputs.lives) else Ok()
 
+/// The Run's orchestration below its N ≥ 1,000 check: every other step of `run`, at whatever number of Lives the
+/// inputs give. It is the seam the determinism tests use at a small N (REQ-MC-6.4); a Run always goes through `run`.
+let runAtStatedLives
+    (inputs: FiTestInputs)
+    (runner: ILifeRunner)
+    (parallelism: int)
+    (taskOrder: TaskOrder)
+    : Result<FiTestResult, MonteCarloError> =
+    let ctx = context inputs runner parallelism taskOrder
+    let groups = groupsOf inputs
+    let rec runAll (index: int) (remaining: ResidencyGroup list) (finished: GroupRun list) =
+        match remaining with
+        | [] -> Ok(List.rev finished)
+        | group :: rest -> runGroup ctx index group |> Result.bind (fun done' -> runAll (index + 1) rest (done' :: finished))
+    runAll 0 groups []
+    |> Result.bind (fun runs ->
+        let deciding = runs.Head
+        let decidingGroup = deciding.result.group
+        let baseline = deciding.result.variantResults.Head
+        let curve = baseline.candidateResults |> Array.map _.candidateRequirement
+        let testRecords = deciding.result.projections |> List.find (fun p -> p.projectionCorrelation = ctx.correlations.[0] && p.projectionFutureSet = Test) |> _.records
+        let path = HouseholdPath.compute ctx.candidates curve testRecords
+        chartPhase ctx 0 decidingGroup deciding.result.splits curve path
+        |> Result.bind (fun chart ->
+            approximationPhase ctx 0 decidingGroup testRecords curve
+            |> Result.map (fun approximation ->
+                let chartLives = chart |> Option.map (fun _ -> int64 ctx.inputs.lives) |> Option.defaultValue 0L
+                { candidateMonths = ctx.candidates
+                  groups = runs |> List.map _.result
+                  curve = curve
+                  householdPath = path
+                  chartLives = chart
+                  approximation = approximation
+                  positionCheck = PositionCheck.compute inputs.ruleOf55Age inputs.household ctx.candidates curve
+                  livesSimulated =
+                    (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length })))
+
 /// Runs the financial independence test, every Life through the runner. Lives of one task run in ascending n and every
 /// count, share and percentile is reduced in index order after its phase, so results are identical whatever the
 /// parallelism and task order; a failing Run names the same Life whatever they are.
 let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Result<FiTestResult, MonteCarloError> =
-    confirmEnoughLives inputs
-    |> Result.bind (fun () ->
-        let ctx = context inputs runner parallelism taskOrder
-        let groups = groupsOf inputs
-        let rec runAll (index: int) (remaining: ResidencyGroup list) (finished: GroupRun list) =
-            match remaining with
-            | [] -> Ok(List.rev finished)
-            | group :: rest -> runGroup ctx index group |> Result.bind (fun done' -> runAll (index + 1) rest (done' :: finished))
-        runAll 0 groups []
-        |> Result.bind (fun runs ->
-            let deciding = runs.Head
-            let decidingGroup = deciding.result.group
-            let baseline = deciding.result.variantResults.Head
-            let curve = baseline.candidateResults |> Array.map _.candidateRequirement
-            let testRecords = deciding.result.projections |> List.find (fun p -> p.projectionCorrelation = ctx.correlations.[0] && p.projectionFutureSet = Test) |> _.records
-            let path = HouseholdPath.compute ctx.candidates curve testRecords
-            chartPhase ctx 0 decidingGroup deciding.result.splits curve path
-            |> Result.bind (fun chart ->
-                approximationPhase ctx 0 decidingGroup testRecords curve
-                |> Result.map (fun approximation ->
-                    let chartLives = chart |> Option.map (fun _ -> int64 ctx.inputs.lives) |> Option.defaultValue 0L
-                    { candidateMonths = ctx.candidates
-                      groups = runs |> List.map _.result
-                      curve = curve
-                      householdPath = path
-                      chartLives = chart
-                      approximation = approximation
-                      positionCheck = PositionCheck.compute inputs.ruleOf55Age inputs.household ctx.candidates curve
-                      livesSimulated =
-                        (runs |> List.sumBy _.lives) + chartLives + int64 approximation.Length }))))
+    confirmEnoughLives inputs |> Result.bind (fun () -> runAtStatedLives inputs runner parallelism taskOrder)
 
 type EstimateSample =
     { sampleCandidate: Month.Month

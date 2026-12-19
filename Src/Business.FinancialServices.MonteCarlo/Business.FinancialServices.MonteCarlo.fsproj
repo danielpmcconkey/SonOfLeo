@@ -113,4 +113,15 @@
     <ProjectReference Include="..\App.Utility\App.Utility.fsproj" />
   </ItemGroup>
 
+  <!-- The code version (design §13): the SDK stamps AssemblyInformationalVersion with the git commit; a build from a
+       working tree with uncommitted changes is marked "-dirty", so a Run never claims a commit it was not built from. -->
+  <Target Name="MarkUncommittedSourceRevision" AfterTargets="InitializeSourceControlInformation" Condition="'$(SourceRevisionId)' != ''">
+    <Exec Command="git status --porcelain" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="UncommittedChanges" />
+    </Exec>
+    <PropertyGroup Condition="'$(UncommittedChanges)' != ''">
+      <SourceRevisionId>$(SourceRevisionId)-dirty</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
+
 </Project>

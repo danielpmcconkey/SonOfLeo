@@ -18,6 +18,7 @@
     <Project Path="Src\Business.FinancialServices.Positions\Business.FinancialServices.Positions.fsproj" />
     <Project Path="Src\Business.General\Business.General.fsproj" />
     <Project Path="Src\Ui.InterfaceBridge\Ui.InterfaceBridge.fsproj" />
+    <Project Path="Src\Ui.MonteCarloCli\Ui.MonteCarloCli.fsproj" />
     <Project Path="Src\Ui.OperatorCli\Ui.OperatorCli.fsproj" />
     <Project Path="Src\Ui.ReportCli\Ui.ReportCli.fsproj" />
   </Folder>

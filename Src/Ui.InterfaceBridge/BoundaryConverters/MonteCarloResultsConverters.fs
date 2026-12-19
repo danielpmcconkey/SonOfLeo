@@ -129,3 +129,309 @@ let ``convert [StoredRun] to [MonteCarloReport]``
               projectionSettings = projectionSettings
               failingAbovePassing = failing }
     }
+
+// ---- a Run's results → the results store's rows ----
+
+/// Everything a Run stores once its Lives are done, as the results store's rows.
+type RunRows =
+    { scopes: RunScope.RunScope list
+      projectionLives: ProjectionLife.ProjectionLife list
+      projectedSplits: ProjectedSplit.ProjectedSplit list
+      gridPoints: GridPoint.GridPoint list
+      requirements: Requirement.Requirement list
+      requirementMeasures: RequirementMeasure.RequirementMeasure list
+      replayResults: ReplayResult.ReplayResult list
+      retirementLives: RetirementLife.RetirementLife list
+      presentPositions: PresentPosition.PresentPosition list
+      positionChecks: PositionCheck.PositionCheck list
+      householdPath: HouseholdPath.HouseholdPath list }
+
+// A row's id from its Run and its key, so the same Run's results always carry the same ids.
+let private idOf (runId: Guid) (key: string) : Guid =
+    let bytes = Security.Cryptography.SHA256.HashData(Text.Encoding.UTF8.GetBytes $"{runId}|{key}")
+    Guid(Array.sub bytes 0 16)
+
+let private kindOf (group: Scopes.ResidencyGroup) (variant: ScopeVariant) : ScopeKind =
+    match variant, group.kind with
+    | ScopeVariant.ScheduledSocialSecurity, _ -> ScopeKind.ScheduledSocialSecurity
+    | ScopeVariant.SpouseIncome, _ -> ScopeKind.SpouseIncome
+    | ScopeVariant.ParameterUncertainty, _ -> ScopeKind.ParameterUncertainty
+    | Baseline, Scopes.MainSearch -> Main
+    | Baseline, Scopes.AlternateRulesSensitivity -> AlternateRules
+    | Baseline, Scopes.ParameterUncertaintySensitivity -> ScopeKind.ParameterUncertainty
+
+let private scopeIdOf (runId: Guid) (kind: ScopeKind) (rulesVersion: string) (assumptionSet: string) (correlation: float) : Guid =
+    let correlationText = correlation.ToString("R", Globalization.CultureInfo.InvariantCulture)
+    idOf runId $"scope|{scopeKindToString kind}|{rulesVersion}|{assumptionSet}|{correlationText}"
+
+// The shared contract carries a fully funded ratio as +∞; the store keeps it as FullyFunded, never as an infinity.
+let private storedRatio (ratio: float) : StoredFundedRatio =
+    if Double.IsPositiveInfinity ratio then FullyFunded else Ratio ratio
+
+let private deflated (amounts: float<usd>[]) (inflation: float[]) : float<usdToday>[] =
+    Array.map2 (fun (amount: float<usd>) (factor: float) -> amount / factor * 1.0<usdToday/usd>) amounts inflation
+
+let private retirementLifeRow
+    (runId: Guid)
+    (purpose: LifePurpose)
+    (scopeId: Guid)
+    (futureSet: FutureSetId)
+    (n: int)
+    (candidate: Month.Month)
+    (available: float<usdToday>)
+    (locked: float<usdToday>)
+    (outcome: RetirementOutcome)
+    : RetirementLife.RetirementLife =
+    { retirementLifeId =
+        idOf runId $"life|{lifePurposeToString purpose}|{scopeId}|{futureSetToString futureSet}|{n}|{Month.toString candidate}"
+      runId = runId
+      purpose = purpose
+      scopeId = scopeId
+      futureSet = futureSet
+      n = n
+      candidate = candidate
+      availableToday = available
+      lockedToday = locked
+      bankruptcy = outcome.bankruptcy
+      lowestFundedRatio = storedRatio outcome.lowestFundedRatio
+      lowestFundedRatioMonth = outcome.lowestFundedRatioMonth
+      stressFree = outcome.stressFree
+      forcedEquitySales = outcome.forcedEquitySales
+      yearEnds = outcome.yearEnds }
+
+let private replayRow
+    (key: RequirementKey)
+    (amount: float<usdToday>)
+    (replay: Replay.ReplayRecord)
+    : Result<ReplayResult.ReplayResult, IAppError> =
+    match replay.outcome.replayWindow with
+    | None -> Error(toAppError (ReplayWindowNotRecorded(Month.toString key.candidate, Month.toString replay.startMonth)))
+    | Some window ->
+        Ok
+            { requirement = key
+              amountToday = amount
+              startMonth = replay.startMonth
+              passed = replay.passed
+              bankruptcy = replay.outcome.bankruptcy
+              windowMonths = Month.monthsFrom key.candidate replay.windowEnd + 1
+              fundedRatioAtWindowEnd = storedRatio window.fundedRatioAtEndOfLivedWindow }
+
+let private measureRows (key: RequirementKey) (measurement: FiTest.RequirementMeasurement) : RequirementMeasure.RequirementMeasure list =
+    let row (correlation: float) (futureSet: FutureSetId) (m: TestShare.Measurement) (testFailing: bool) : RequirementMeasure.RequirementMeasure =
+        { requirement = key
+          correlation = correlation
+          futureSet = futureSet
+          bankruptShare = m.bankrupt.share
+          bankruptStandardError = m.bankrupt.standardError
+          stressFreeShare = m.stressFree.share
+          stressFreeStandardError = m.stressFree.standardError
+          // No Life bankrupt: no median; the report shows none where the bankrupt share is zero.
+          medianYearsShort = m.medianYearsShortAmongBankrupt |> Option.defaultValue 0.0
+          testFailing = testFailing }
+    measurement.byCorrelation
+    |> List.collect (fun c ->
+        [ row c.measuredCorrelation Validation c.validation false
+          row c.measuredCorrelation Test c.test (c.testVerdict.bankruptShareFailing || c.testVerdict.stressFreeShareFailing) ])
+
+let private decidedBy (lives: int) (point: FiTest.PointResult) : DecidedBy =
+    if point.failedOnReplay then ByReplay
+    elif point.livesSimulated < lives then ByCounts
+    else ByFull
+
+type private VariantRows =
+    { variantScopes: RunScope.RunScope list
+      variantGridPoints: GridPoint.GridPoint list
+      variantRequirements: Requirement.Requirement list
+      variantMeasures: RequirementMeasure.RequirementMeasure list
+      variantReplays: Result<ReplayResult.ReplayResult, IAppError> list }
+
+let private variantRows
+    (runId: Guid)
+    (inputs: FiTest.FiTestInputs)
+    (group: Scopes.ResidencyGroup)
+    (variant: FiTest.VariantResult)
+    : VariantRows =
+    let kind = kindOf group variant.searchedVariant
+    let correlations = [ inputs.firstCorrelation; inputs.secondCorrelation ]
+    let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet
+    let perSearch =
+        variant.candidateResults
+        |> Array.toList
+        |> List.collect (fun c ->
+            let searched = ProjectedSplit.searches c.split
+            [ c.availableSearch; c.totalSearch ]
+            |> List.map (fun outcome ->
+                let key =
+                    { runId = runId
+                      kind = kind
+                      rulesVersion = group.rulesVersion
+                      assumptionSet = group.assumptionSet
+                      candidate = c.candidate
+                      search = outcome.search }
+                let requirement: Requirement.Requirement =
+                    { key = key
+                      amountToday =
+                        match outcome.requirement with
+                        | Requirement.Reachable amount -> Some amount
+                        | Requirement.Unreachable -> None
+                      leastPassingByCorrelation = outcome.searchesByCorrelation |> List.map _.result.leastPassing }
+                // A search not run (no locked funds) takes the Available search's points, which are stored once.
+                let points =
+                    if searched |> List.contains outcome.search then
+                        outcome.searchesByCorrelation
+                        |> List.collect (fun s ->
+                            s.points
+                            |> Array.toList
+                            |> List.map (fun p ->
+                                let point: GridPoint.GridPoint =
+                                    { scopeId = scopeId s.searchCorrelation
+                                      candidate = c.candidate
+                                      search = outcome.search
+                                      amountToday = p.amount
+                                      passed = p.passed
+                                      decidedBy = decidedBy inputs.lives p
+                                      livesEvaluated = p.livesSimulated
+                                      bankruptCount = p.bankruptCount
+                                      stressFreeCount = p.stressFreeCount }
+                                point))
+                    else
+                        []
+                let measures, replays =
+                    match outcome.measurement with
+                    | None -> [], []
+                    | Some m -> measureRows key m, m.replaysAtRequirement |> List.map (replayRow key m.measuredAmount)
+                requirement, points, measures, replays))
+    { variantScopes =
+        correlations
+        |> List.mapi (fun ordinal correlation ->
+            let scope: RunScope.RunScope =
+                { scopeId = scopeId correlation
+                  runId = runId
+                  kind = kind
+                  rulesVersion = group.rulesVersion
+                  assumptionSet = group.assumptionSet
+                  correlation = correlation
+                  correlationOrdinal = ordinal }
+            scope)
+      variantGridPoints = perSearch |> List.collect (fun (_, points, _, _) -> points)
+      variantRequirements = perSearch |> List.map (fun (requirement, _, _, _) -> requirement)
+      variantMeasures = perSearch |> List.collect (fun (_, _, measures, _) -> measures)
+      variantReplays = perSearch |> List.collect (fun (_, _, _, replays) -> replays) }
+
+/// The rows a finished Run stores: every scope's grid points, Requirements and measurements, the replays at each
+/// Requirement, each residency group's Projection Lives and Projected Splits, the present-position test, the chart's and
+/// the approximation check's Retirement Lives, the position check and the household's path (design §9.2).
+let ``convert [FiTestResult] to [RunRows]``
+    (runId: Guid)
+    (inputs: FiTest.FiTestInputs)
+    (fiTest: FiTest.FiTestResult)
+    : Result<RunRows, IAppError> =
+    let candidates = fiTest.candidateMonths
+    let groupRows (g: FiTest.GroupResult) =
+        let group = g.group
+        let groupKind = kindOf group group.projectionVariant
+        let variants = g.variantResults |> List.map (variantRows runId inputs group)
+        let projectionLives =
+            g.projections
+            |> List.collect (fun set ->
+                let scopeId = scopeIdOf runId groupKind group.rulesVersion group.assumptionSet set.projectionCorrelation
+                set.records
+                |> Array.toList
+                |> List.mapi (fun i record ->
+                    let life: ProjectionLife.ProjectionLife =
+                        { scopeId = scopeId
+                          futureSet = set.projectionFutureSet
+                          n = i + 1
+                          firstCandidate = record.firstCandidate
+                          availableToday = deflated record.availableFunds record.cumulativeInflation
+                          countableToday = deflated record.countableWealth record.cumulativeInflation
+                          cumulativeInflation = record.cumulativeInflation }
+                    life))
+        let splits =
+            g.splits
+            |> Array.toList
+            |> List.mapi (fun k (split: Business.FinancialServices.MonteCarlo.ProjectedSplit.ProjectedSplit) ->
+                let row: ProjectedSplit.ProjectedSplit =
+                    { runId = runId
+                      kind = groupKind
+                      rulesVersion = group.rulesVersion
+                      assumptionSet = group.assumptionSet
+                      candidate = candidates.[k]
+                      availableToday = split.available
+                      lockedToday = split.locked
+                      medianN = split.medianLife }
+                row)
+        let presentPositions =
+            match g.presentPosition with
+            | None -> []
+            | Some present ->
+                let replaysPassed = present.presentReplays |> List.forall _.passed
+                present.presentByCorrelation
+                |> List.collect (fun p ->
+                    let row futureSet (m: TestShare.Measurement) passed : PresentPosition.PresentPosition =
+                        { runId = runId
+                          assumptionSet = group.assumptionSet
+                          correlation = p.presentCorrelation
+                          futureSet = futureSet
+                          bankruptShare = m.bankrupt.share
+                          stressFreeShare = m.stressFree.share
+                          replaysPassed = replaysPassed
+                          passed = passed }
+                    [ row Validation p.presentValidation p.validationPasses; row Test p.presentTest p.testPasses ])
+        variants, projectionLives, splits, presentPositions
+    let perGroup = fiTest.groups |> List.map groupRows
+    let variants = perGroup |> List.collect (fun (v, _, _, _) -> v)
+    let deciding = fiTest.groups.Head
+    let decidingScopeId =
+        scopeIdOf runId Main deciding.group.rulesVersion deciding.group.assumptionSet inputs.firstCorrelation
+    let chartLives =
+        match fiTest.chartLives with
+        | None -> []
+        | Some chart ->
+            let k = Array.findIndex ((=) chart.chartCandidate) candidates
+            let available, locked =
+                match ProjectedSplit.pair TotalSearch deciding.splits.[k] chart.chartTotalRequirement with
+                | Pair(available, locked) -> available, locked
+                | Unrescaled -> chart.chartTotalRequirement, 0.0<usdToday>
+            chart.outcomes
+            |> Array.toList
+            |> List.mapi (fun i outcome ->
+                retirementLifeRow runId TotalRequirementChart decidingScopeId Test (i + 1) chart.chartCandidate available locked outcome)
+    let approximationLives =
+        fiTest.approximation
+        |> List.map (fun a ->
+            let available = a.lifePosition.availableToday
+            let locked = max 0.0<usdToday> (a.lifePosition.countableToday - available)
+            retirementLifeRow runId ApproximationCheck decidingScopeId Test a.life a.approximationCandidate available locked a.approximationOutcome)
+    result {
+        let! replays = variants |> List.collect _.variantReplays |> convertListOfResultsToResultsList
+        return
+            { scopes = variants |> List.collect _.variantScopes
+              projectionLives = perGroup |> List.collect (fun (_, lives, _, _) -> lives)
+              projectedSplits = perGroup |> List.collect (fun (_, _, splits, _) -> splits)
+              gridPoints = variants |> List.collect _.variantGridPoints
+              requirements = variants |> List.collect _.variantRequirements
+              requirementMeasures = variants |> List.collect _.variantMeasures
+              replayResults = replays
+              retirementLives = chartLives @ approximationLives
+              presentPositions = perGroup |> List.collect (fun (_, _, _, present) -> present)
+              positionChecks =
+                fiTest.positionCheck.byCandidate
+                |> List.map (fun c ->
+                    let check: PositionCheck.PositionCheck =
+                        { runId = runId
+                          candidate = c.candidate
+                          availableToday = c.position.availableToday
+                          countableToday = c.position.countableToday
+                          meets = c.meetsRequirement }
+                    check)
+              householdPath =
+                fiTest.householdPath.sharesCrossed
+                |> Array.toList
+                |> List.mapi (fun k share ->
+                    let path: HouseholdPath.HouseholdPath =
+                        { runId = runId
+                          candidate = candidates.[k]
+                          shareCrossed = share }
+                    path) }
+    }

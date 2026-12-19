@@ -59,6 +59,7 @@
     <Compile Include="Routes\ClassificationRoutes.fs" />
     <Compile Include="Routes\ReportRoutes.fs" />
     <Compile Include="Routes\MonteCarloStartStateRead.fs" />
+    <Compile Include="Routes\MonteCarloRoutes.fs" />
     <Compile Include="Startup.fs" />
   </ItemGroup>
 
