@@ -361,7 +361,9 @@ use. The real configuration is never available to the build. (2026-12-17)
     (REQ-MC-5.8);
   - the deciding Assumption Set (REQ-MC-12.11);
   - the policy's parameters (§9);
-  - the search range (REQ-MC-12.1) and the grid's step and ceiling (REQ-MC-12.4);
+  - the search range and the candidate months (REQ-MC-12.1), and the grid's step and ceiling
+    (REQ-MC-12.4);
+  - the annual plan's method (REQ-MC-9.2);
   - the number of Lives in each Future set (REQ-MC-12.6);
   - the replay start months and minimum window (REQ-MC-12.7);
   - the real discount rate and the tax rate on withdrawal used by the Funded Ratio;
@@ -713,7 +715,68 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   tax-deferred withdrawal (REQ-MC-9.4 to 9.7); any required minimum distributions (REQ-MC-9.9);
   any Roth conversion (REQ-MC-9.10); the expected premium tax credit (REQ-MC-8.3); and the tax
   estimate (REQ-MC-7.9).
-  - *The projection.* The plan is a deterministic projection of the remaining months from the
+  - *Method.* The plan's method is configured: `estimate` (the default) or `projection`.
+    Everything else in this requirement (what the plan sets, the age bands, the solving rule,
+    funding a month, the room rule) applies under both methods. (Dan, 2026-12-19: "let's have the
+    damned thing simplify the tax prep. Though, we may want to leave the complicated prep in as a
+    feature flag. For monte carlo, this is overkill.")
+    - *Why:* the plan is only a forecast. The real months stay exact and December's true-up
+      settles every dollar of actual tax and credit. The projection is kept for a later
+      single-path withdrawal advisor, where its cost is trivial. (2026-12-19)
+  - *The estimate* (method `estimate`). The plan works on the year's totals over its remaining
+    months, at the same expected values the projection uses, with no month-by-month rehearsal.
+    Each iteration of the solve is one calculation of the year's tax, credit and planned
+    withdrawal:
+    - **outflows:** the sum of the remaining months' required outflows as the month rules give
+      them on the expected path (Floor Lines, Loan payments, Lump Sums due, healthcare premiums
+      before credit and out-of-pocket costs, any carried true-up), and the bucket refill the
+      December step would make if it were made at the plan's start;
+    - **income:** Social Security and rent as known; investment income as each account's balance
+      at the plan's start times the Assumption Set's income yield, for the months remaining;
+    - **brokerage sales:** what the outflows and refill need after income, household cash and the
+      planned withdrawal, by the age band's order; their gains are the sales times the
+      brokerage's unrealised gain fraction at the plan's start, short- and long-term in the
+      proportion of its unrealised short- and long-term gains;
+    - **the year's income** for tax, ACA and the bracket fill: the year-to-date actual plus these
+      estimates; the caps (REQ-MC-9.5, 9.7) and the RMD (REQ-MC-9.9) apply to it as they do to
+      the projection's;
+    - in a year that spans two age bands, the year's need is split between them by their months.
+
+    How the estimate computes these (2026-12-19):
+    - The remaining months are the plan's months; the expected path is the projection's (its
+      inflation grows the Floor Lines, Lump Sums and healthcare as the month rules do).
+      Healthcare is each Person's marketplace premium before any credit, Medicare premiums and
+      out-of-pocket costs; nothing the HSA would pay from 65 (REQ-MC-9.12) is taken off. The
+      outflows also hold the tax estimate, paid in its instalments, and are not reduced by the
+      expected credit. The Floor's rental lines and the rental's depreciation are the year's
+      rental expenses as the month rules record them.
+    - Investment income is earned in the months after the plan's first, whose growth has
+      happened: the brokerage's stocks at their income yield (qualified dividends), its bonds at
+      theirs and its cash at the expected cash return (interest), and household cash at the
+      expected cash return (interest). Tax-advantaged accounts' income is not income of the
+      year. The spouse's income, in its sensitivity, is wages as known.
+    - The need is the outflows less the year's income paid to household cash, household cash at
+      the plan's start, and, in January, any refund carried from December. Its share in the
+      months whose band draws tax-deferred accounts first is met first by the planned
+      withdrawal; the rest, and the whole share of months before 59½, is sold from the
+      brokerage. What the brokerage's balance at the plan's start cannot meet is counted as a
+      tax-deferred distribution (ordinary income), the least favourable source.
+    - The refill is made, on a copy of the state at the plan's start with December's targets,
+      only when the expected path's stock index is at its Equity Peak in December. Its sale is
+      limited to the room the ACA cap leaves after the year's other estimated income, and its
+      gains are those that sale realises; the planned withdrawal is solved on the year without
+      them, as under the projection.
+    - Required minimum distributions not met by the planned withdrawal are distributed in
+      December; a Roth conversion is taken at the plan's start, as under the projection.
+    - The income still planned for the year's remaining months, seen from each month (the room
+      rule), is each month's own share of the estimated planned income: Social Security, rent
+      less the rental's expenses, the spouse's income and the planned withdrawal's parts in the
+      month and every later one, investment income in every later month, and any RMD still due
+      in December. Brokerage sales and draws beyond the planned withdrawal are not planned
+      income.
+    - The year's marketplace benchmark premiums, which the credit is figured on, are those of the
+      remaining months the projection would record.
+  - *The projection* (method `projection`). The plan is a deterministic projection of the remaining months from the
     balances at the plan's start. It runs the Life's own rules (§7 to §10) on a deterministic
     path at the expected values of the Assumption Set under test — in a historical replay as
     well: each month's stock and bond return is (1 + G)^(1/12) − 1, with G the geometric
@@ -923,8 +986,16 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 ### Candidates
 
 - **REQ-MC-12.1** Candidate Retirement Dates are the first of each month from the configured search
-  start to the configured search end. (Search start default: the first of the month on or after
-  the primary Person's 55th birthday, Dan, 2026-12-13.)
+  start to the configured search end whose month of the year is in the configured candidate
+  months (default: all twelve). (Search start default: the first of the month on or after
+  the primary Person's 55th birthday, Dan, 2026-12-13.) Every rule that speaks of the candidates
+  speaks of these; where a rule needs the first candidate at or after another, or adjacent
+  candidates (REQ-MC-12.8), it takes the configured ones in date order. The candidate months are
+  at least one month number from 1 to 12, none twice. (2026-12-19)
+  - *Why configurable:* a full Run each quarter and a shorter one each week, the weekly Run's
+    months chosen from the full Run's results. (Dan, 2026-12-19: "maybe we only model Feb 1, May
+    1, and Aug 1. … If I get to Aug 1 in any given year, it'd be stupid to not wait for the
+    bonus")
 
 ### Passing
 
@@ -1068,6 +1139,51 @@ The results database's schema is a Layer 2 decision, not this spec's. (2026-12-1
   results exactly.
 - **REQ-MC-13.5** Results may be truncated and regenerated; they carry no history the system
   depends on.
+- **REQ-MC-13.6** A Run stores its results as it goes, in units no larger than one candidate under
+  one Assumption Set and correlation value (a sensitivity counts as its own set). Its header
+  records it as incomplete until its last unit is stored. An interrupted Run (power loss, a killed
+  process) is resumed by its id: the resumed Run simulates only the units not stored, and its
+  stored results and report are identical to those of the same Run uninterrupted. A resume is
+  refused when the inputs or code version differ from the stored Run's. The report is written only
+  when the Run is complete. (Dan, 2026-12-19: "we also want it to save as you go")
+  - A candidate's measurement at its Requirement (REQ-MC-12.6) under one correlation value, its
+    replays at the Requirement, and the present-position test (REQ-MC-12.10) under one correlation
+    value are units of their own. A set's Projected Split and stored Projection Lives are stored
+    with its first unit. Results that span candidates (the household's path, the position check,
+    the percentile Lives, the chart's Lives, the counts of unsettled plans) are computed after the
+    last unit, from stored values and values regenerated from the Run's inputs. A resume keeps the
+    Run's id, reads its inputs from the stored Run as a re-run does (REQ-MC-13.4), reads nothing
+    from SonOfLeo, and refuses when the stored inputs no longer match the fingerprint the header
+    recorded for them. (2026-12-19)
+- **REQ-MC-13.7** The stored units of an incomplete Run can be read while it runs, for a
+  provisional view of the trend. A `progress <run-id>` command prints, from what is stored: the
+  units done and remaining with the projected hours left; for each finished candidate, under each
+  set and correlation done, its Available and Total Requirements (or unreachable), the bankruptcy
+  and Stress-free shares at them, and every failing grid amount above a passing one; and the
+  Projected Split. Every figure is marked provisional. With `--json` it writes the same as JSON,
+  for a script to read. It only reads; it never slows or changes the Run.
+  - Under one correlation value alone, a candidate's Requirement is its least amount at and above
+    which every grid amount passes under that value, and its shares are those its grid point's
+    Lives gave (a point decided early counts only the Lives it ran). Once both values are done
+    the Requirement is REQ-MC-12.4's, and once it is measured its shares are the measurement's.
+    The hours left are the remaining units' Lives at the seconds per Life the stored units took.
+    (2026-12-19)
+- **REQ-MC-13.8** Units run in an order that sketches the whole curve early: the deciding
+  Assumption Set under the first correlation value first; within it, candidates coarse to fine
+  (every 12th candidate across the search range, then the 6th, then the 3rd, then the rest); then
+  the deciding set's other correlation value, then the other sets, then the sensitivities. The
+  order never changes a result (REQ-MC-13.6's identity holds under any order).
+  - *Why:* a Run of several days should show the shape of the curve within its first day, so a
+    wrong input or a surprise is seen without waiting for the end. (Dan, 2026-12-19: "I would like
+    it if the 'save as you go' artifact provided you with info that you could give me preliminary
+    results (as trends)")
+  - Coarse to fine counts the configured candidates in date order from the first (the first is
+    the 1st): each pass takes, in date order, those not yet taken. The other sets run in their
+    configured order; the sensitivities in REQ-MC-12.12's order (scheduled Social Security, the
+    spouse's income, each alternate rules set as configured, parameter uncertainty); each set or
+    sensitivity runs under the first correlation value, then the second. A candidate's
+    measurement runs as soon as both its correlation values' units are stored; a present-position
+    unit runs after its set's candidate units under that correlation value. (2026-12-19)
 
 ## 14. The report
 
