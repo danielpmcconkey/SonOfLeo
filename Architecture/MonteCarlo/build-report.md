@@ -554,3 +554,181 @@ existing behaviour. The build has 0 warnings; 1,720 isolated and 1,906 integrate
 A reduced Run completed end to end, gave the same results on 1, 2 and 4 threads, and showed a real Life costs about
 23 ms per 40 years. At that cost a full Run at the spec's intended grid takes roughly 100–330 hours on the desktop.
 That is the main question for Dan, with eleven smaller ones above.
+
+---
+
+## 9. Follow-up build: plan method, save as you go, candidate months (branch `montecarlo-build-2`)
+
+Built on 2026-12-19 on `montecarlo-build-2`, made from `montecarlo-build` at `a4c67d5`, at ``90e35e6`` when this section
+was written. Nothing here has been merged to `main`. It answers Dan's reply to §7 question 1 with three changes. §7's
+other questions are not repeated; questions 2 (unsettled plans) and 3 (the credit flip-flop hold) apply under both
+plan methods.
+
+### 9.1 What changed
+
+**Change 1: the annual plan's method (REQ-MC-9.2, 3.22).** The plan is figured by one of two methods, set in the
+configuration's policy as `annualPlanMethod`:
+
+- `estimate`, the default. The year's outflows, income, brokerage sales and the two age bands' draws are figured
+  from the expected path in one pass, with no projected Life. The tax estimate is then iterated as before.
+- `projection`: the old method, word for word in the spec, kept behind the setting.
+
+Every plan test written before this change passes under `projection`, and LifeExactness's hash is unchanged there.
+New tests cover `estimate`. The method is part of the stored policy (`annualPlanMethod.<method>` = 1) and so of the
+Run's record and fingerprint. The model version is now 2.0 (REQ-MC-13.3), since the default changes what a Life does.
+
+**Change 2: save as you go (REQ-MC-13.6–13.8, new).**
+
+- A Run is split into units: each set's candidate month under one correlation value, the measurement at a
+  Requirement, the present-position test under one correlation value, and a final unit for the results that span
+  candidates. Each unit's rows, and a `montecarlo.run_unit` row, are stored in one transaction as it finishes.
+- `resume <run-id> --report-dir <dir> [--threads n]` carries on a Run that stopped. It keeps the id, reads its inputs
+  from the stored Run, and refuses when the inputs no longer match the header's SHA-256 fingerprint, when the code
+  version differs, or when the Run is not Running. Projection Lives are generated again on resume, never stored for it.
+- `progress <run-id> [--json]` gives provisional figures as the Run goes: each candidate's shares, the provisional
+  Requirement at each finished candidate, each set's Projected Split at every candidate, and the hours left. Every
+  figure is marked provisional.
+- Units run coarse to fine: every 12th configured candidate from the first, then every 6th, every 3rd, then the rest.
+  The deciding Baseline set runs first, so the shape of the curve shows within the first part of the Run.
+- Tested by stopping a Run after k units through a test seam (k = 0, 1, several, the last), resuming, and comparing
+  every stored row and the report, with ids and times masked, to an uninterrupted Run's.
+- New migration `DbMigration/MonteCarloScripts/202612191300-RunUnitsAndInputsFingerprint.sql` (`run.inputs_sha256`,
+  table `montecarlo.run_unit`). Apply it to the results database with the Migrator `--target results`, as before.
+
+**Change 3: candidate months (REQ-MC-12.1, 3.22).** Only the configured months of the year are candidates; the
+default is all twelve. A configuration naming no month, month 13 or a month twice fails the Run, as does a search
+range containing no configured month. Coarse-to-fine order counts the configured candidates.
+
+### 9.2 Test results
+
+At ``90e35e6``, with both test connection strings set:
+
+| Run | Result |
+|---|---|
+| `dotnet build SonOfLeo.slnx` | **0 warnings, 0 errors.** |
+| `Tests.Isolated` | **1,793 passed** of 1,793, none skipped (was 1,720). |
+| `Tests.Integrated` | **1,936 passed** of 1,936, none skipped (was 1,906). |
+| `bash Checks/run-all.sh` | **15 passed, 0 failed, 1 skipped** (traceability, off `main`). |
+
+Test names were drafted from the spec before Src and committed as a contract (`Tests/Tests.Isolated/MonteCarlo/names/f2-names.md`).
+Every assertion was seen to fail (`names/f2-seen-to-fail.md`, 209 perturbations). Three committed tests were
+renegotiated after rulings (F2-S11-1, F2-S11-3, F2-S11-4 in `spec-edits.md`).
+
+### 9.3 Every spec edit
+
+All are logged with their reasons in `spec-edits.md`, section "Follow-up build". In short:
+
+- **Dan's rulings, from the brief:** F-1 to F-3 (the method and its configuration), F-8 (candidate months), F-9, F-11,
+  F-13 (REQ-MC-13.6, 13.7, 13.8).
+- **The build's readings, least favourable where open:** F-4 (the estimate's outflows include the tax instalments
+  and take no credit or HSA payment off), F-5 (which income is the year's income), F-6 (what the brokerage cannot
+  meet is an ordinary-income draw; the refill and RMD rules), F-7 (planned income month by month), F-10 (what a
+  unit is; resume reads the stored inputs and checks a fingerprint), F-12 (the one-correlation provisional
+  Requirement), F-14 (where coarse to fine starts, and the units' order).
+- **Rulings on the test agent's findings:** F2-1 (the refill's gains are income of the year), F2-2 (bands share the
+  need by months), F2-3 (the final unit marks the Run complete), F2-4 (coarse to fine everywhere), F2-5 (a range with
+  no configured month fails the Run), F2-6 (resume refuses unknown, complete and failed Runs).
+- **Rulings at steps 9 and 11:** F2-S11-1 (the Projection Life record test renegotiated), F2-C2 and C3 (early draws
+  carry no additional tax; the RMD top-up counts every tax-deferred draw), F2-S11-2 (a Src defect in counting
+  Projection Lives, fixed), F2-S11-3 (REQ-MC-13.7 now says how hours left are estimated), F2-S11-4 (Projected Splits
+  in their own section).
+- **Review:** CR2-1 (model version 2.0), CR2-3 and 4 (two estimate defects, fixed), CR2-8 (the Requirement's replays
+  run once, with the first correlation value's measurement; spec wording follows). The rest were code fixes or notes.
+
+None changes what the test tells the household other than through Dan's own rulings, so none was escalated.
+
+### 9.4 The two methods compared
+
+On the invented exemplar: one candidate (2033-01), all four Assumption Sets, both correlation values, N = 1,000, a
+grid from $0 to $8 M in $1 M steps. Outputs in the bench logs, not the repo.
+
+**Requirements.** Every Requirement, Available and Total, is unreachable under both methods, for every set and both
+correlation values. So no Requirement moves between methods, and there is nothing to escalate under that rule. The
+reason it is unreachable is §9.6's question, and it holds under both methods.
+
+**Unsettled plans:** 0 under both methods (Vanguard 1.25 M plans, J.P. Morgan 0.29 M, BlackRock 0.29 M, Historical
+0.38 M under the estimate).
+
+**Shares** (bankruptcy, then Stress-free; each as c = −0.3 / c = +0.3):
+
+| Set | Method | $1 M bankrupt | $2 M bankrupt | $2 M Stress-free | $4 M Stress-free | $8 M Stress-free |
+|---|---|---|---|---|---|---|
+| Vanguard | estimate | .231 / .266 | .003 / .007 | .035 / .038 | .126 / .122 | .033 / .033 |
+| Vanguard | projection | .386 / .407 | .008 / .010 | .028 / .029 | .117 / .117 | .030 / .027 |
+| J.P. Morgan | estimate | .208 / .230 | .005 / .007 | .008 / .010 | .038 / .038 | .005 / .006 |
+| J.P. Morgan | projection | .334 / .354 | .010 / .011 | .009 / .009 | .040 / .038 | .005 / .005 |
+| BlackRock | estimate | .194 / .225 | .009 / .010 | .001 / .001 | .008 / .008 | .000 / .001 |
+| BlackRock | projection | .297 / .325 | .013 / .014 | .002 / .002 | .007 / .007 | .000 / .001 |
+| Historical | estimate | .124 / .168 | .002 / .002 | .014 / .014 | .272 / .274 | .195 / .192 |
+| Historical | projection | .250 / .288 | .002 / .002 | .013 / .013 | .262 / .267 | .174 / .172 |
+
+What differs: at $1 M the estimate goes bankrupt about 40% less often (for example Vanguard .231 against .386).
+Which of the estimate's rules drives that was not traced, because it moves no Requirement; it is the thin end of the
+grid, far below any amount the household would retire on. From $2 M up, where bankruptcy is rare, the two agree to within about 1–2 points
+of Stress-free share. Under the estimate the Stress-free shares are slightly higher at $4 M and $8 M.
+
+**Speed** (one thread, 150 Lives from 2033-01, the same Lives under each method):
+
+| Set | projection, ms per Life | estimate, ms per Life |
+|---|---|---|
+| Vanguard | 28.3 | 17.1 |
+| Historical | 27.8 | 17.8 |
+| Per 40-year Life (× 40/38) | **≈ 29.6** | **≈ 18.3** |
+
+The estimate is about **1.6× faster**, not the 5× the brief hoped for. The brief's premise was that about 85% of a
+Life's time is in the plan; about 67% was measured here, and the estimate still iterates the tax estimate and figures
+the credit, so its plan is not free. (The 4-thread comparison Run took 344 s under the estimate and 530 s under the
+projection: 17.6 and 28.2 core-ms per Life on a shared machine.)
+
+### 9.5 Full-Run hours under the estimate (8 cores)
+
+From `estimate` (REQ-MC-13.2's sample, on this container) with the estimate method, 84 candidates (2027-01 to
+2033-12, all twelve months), a $25k step, N = 1,000, four sets, two correlation values, four sensitivities. The
+sample candidate was 2030-07; it measured about 13.8 ms per Life on one core. `estimate` assumes perfect scaling;
+the central figure applies §3.2's 0.82 efficiency on 8 cores. Both include one alternate rules set (× 8/7), which the
+sample does not run.
+
+| Configuration | Lives | Hours, perfect scaling | Hours, central (0.82) | Before (§3.3, projection) |
+|---|---|---|---|---|
+| Design §12.2, $5 M ceiling | 100.8 M (115 M with alternate rules) | 55 h | **≈ 67 h** | ≈ 107 h |
+| Design §12.4's reasonable configuration, $3.75 M ceiling | 67.0 M (77 M) | 37 h | **≈ 45 h** | ≈ 219 h |
+| Design §12.2 at the design's Life count (334 M) | 334 M | 160 h | ≈ 196 h | ≈ 330 h |
+
+Notes:
+
+- The §12.4 row fell much further than the method alone explains (219 h to 45 h). §3.3's 219 h scaled the design's
+  Life count; this one is `estimate`'s own Life count on the exemplar at that ceiling. Because no Requirement is
+  reachable on the exemplar (§9.6, Q13), every search runs its grid to the ceiling, so these counts are close to the
+  most a Run at these settings can need.
+- **Still over a night**, so this stays §7 Q1's escalation. But Change 3 now gives a lever Dan already named:
+  candidates in February, May and August only (21 of 84) scales the reasonable configuration to about **11 h**
+  central (9 h at perfect scaling), and save as you go lets that run over two evenings with no loss.
+- 8-core scaling is still not measured (no 8-core machine here).
+
+### 9.6 New questions for Dan
+
+13. **On the exemplar, more money makes the household less Stress-free above about $4 M** (both methods). At
+    2033-01, under the estimate, Vanguard: Forced Equity Sales in 82% of Lives at $2 M, 88% at $4 M, 98% at $8 M; the
+    Funded Ratio falls below K in 85%, 4% and 0%. So at $8 M nearly every Life fails Stress-free through Forced
+    Equity Sales alone, and no Requirement is reachable at any ceiling. The sales are small and monthly (about $650 to
+    $3,900 a month in the sampled Lives), and look like tax-deferred withdrawals that sell equity during drawdowns.
+    It predates this follow-up: the base commit `a4c67d5` gives Stress-free .11 at $4 M and .049 at $6 M at 2027-01.
+    (An earlier end-to-end Run in 2026-10 found 75% Stress-free at $5–6 M; the difference was not traced.) The spec's
+    §1 definition counts any month in a deep Drawdown in which the household's equity falls, net of equity bought,
+    to fund outflows. Read literally, a larger portfolio holds more equity and draws from it in every drawdown, so
+    the richer the household the surer a Forced Equity Sale. Is a small planned withdrawal that sells equity in a
+    drawdown meant to count? If not, the definition needs a threshold or an exception, and that is a spec change for
+    you to make (it changes what the test tells the household); the build did not change it. Until it is settled,
+    no Run on the exemplar finds a Requirement, and the year-by-year chart (§8) still cannot be exercised end to end.
+14. **Resuming a Run that is still running.** Nothing stops a second process from resuming a Run another process is
+    still running; the two would collide and the Run would be marked Failed. A lock held for a Run's whole life needs
+    a connection the data access layer does not offer. For now `Src/README.md` says not to do it. Is that enough, or
+    do you want a lock (a data access change, so your call)?
+15. **Model version 2.0 and the method's name in the policy.** Making the estimate the default changes what a Life
+    does, so the model version went to 2.0 (REQ-MC-13.3); a Run stored at 1.0 is re-run only under 1.0 code. The
+    method is stored as a policy parameter named `annualPlanMethod.estimate` (or `.projection`) with the value 1,
+    since a stored policy is a list of named numbers. Are both all right?
+
+### 9.7 Housekeeping
+
+- Apply migration `202612191300` to the results database after merging, with the Migrator `--target results`.
