@@ -879,27 +879,12 @@ let private scriptedSeeing (values: int -> float * float * float) =
     step, given
 
 [<Fact>]
-let ``REQ-MC-9.2 when the expected credit is positive and then zero in a later iteration, it stays zero and the plan converges with no expected credit`` () =
-    // The step behaves as a year at the credit's lower limit: projected under no credit it solves (withdrawal, tax,
-    // credit) = (0, 100, 5,000); under a credit, (0, 0, 0). Pass 1 (given 0): (0, 100, 5,000). Pass 2 (given 5,000):
-    // (0, 0, 0), the credit held at zero from here. Pass 3 (given 0): the step solves 5,000, held: (0, 100, 0), the tax
-    // moved 100. Pass 4 (given 0): (0, 100, 0), nothing moved: converged on pass 4 with no expected credit and the tax
-    // of the year without it. Unheld, the passes would alternate and never converge.
-    let check = Check()
-    let given = ResizeArray<float>()
-    let step (plan: AP.Plan) =
-        given.Add(float plan.expectedCredit)
-        let credited = plan.expectedCredit > usd 0.0
-        Ok
-            { plan with
-                plannedWithdrawal = usd 0.0
-                taxEstimate = usd (if credited then 0.0 else 100.0)
-                expectedCredit = usd (if credited then 0.0 else 5000.0) }
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
-    check.Int(4, p.iterations)
-    check.Near(0.0, float p.expectedCredit)
-    check.Near(100.0, float p.taxEstimate)
-    check.True("passes 3 and 4 project under no credit", List.ofSeq given = [ 0.0; 5000.0; 0.0; 0.0 ])
+let ``REQ-MC-9.2 when the expected credit comes out zero after being positive for the second time, it stays zero and the plan converges with no expected credit`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 an expected credit that is zero in one iteration and positive again in the rest is not held at zero`` () =
+    Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
 let ``REQ-MC-9.2 a plan whose credit is positive in every iteration is not held at zero`` () =
