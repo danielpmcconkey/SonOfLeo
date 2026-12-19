@@ -70,6 +70,7 @@ type MonteCarloError =
     | MarketHistoryIsEmpty
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
+    | PlanDidNotConverge of string * int
     | ProjectionRecordMissingCandidate of string * string
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
@@ -162,6 +163,7 @@ type MonteCarloError =
             | MarketHistoryIsEmpty -> "The market history CSV has no months."
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
+            | PlanDidNotConverge(life, year) -> $"The annual plan for {year} of the {life} did not converge within 100 iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
