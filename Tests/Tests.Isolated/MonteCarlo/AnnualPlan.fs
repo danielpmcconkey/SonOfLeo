@@ -14,6 +14,7 @@ open Tests.Isolated.MonteCarlo.WorkingLife
 
 module Exemplar = Tests.Helpers.MonteCarloExemplar
 module LS = Business.FinancialServices.MonteCarlo.LifeState
+module Ctx = Business.FinancialServices.MonteCarlo.InitialState
 module RM = Business.FinancialServices.MonteCarlo.RetirementMonth
 module TS = Business.FinancialServices.MonteCarlo.TaxSettlement
 module TY = Business.FinancialServices.MonteCarlo.TaxYear
@@ -867,6 +868,123 @@ let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the 
     check.Int(100, p.iterations)
     check.Int(100, calls ())
     check.Near(198.0, w p)
+
+// A script that also records the expected credit each pass was given (the plan the step projects under).
+let private scriptedSeeing (values: int -> float * float * float) =
+    let given = ResizeArray<float>()
+    let step (plan: AP.Plan) =
+        given.Add(float plan.expectedCredit)
+        let w, t, x = values given.Count
+        Ok { plan with plannedWithdrawal = usd w; taxEstimate = usd t; expectedCredit = usd x }
+    step, given
+
+[<Fact>]
+let ``REQ-MC-9.2 when the expected credit comes out zero after being positive for the second time, it stays zero and the plan converges with no expected credit`` () =
+    // The step behaves as a year at the credit's lower limit: projected under no credit it solves (withdrawal, tax,
+    // credit) = (0, 100, 5,000); under a credit, (0, 0, 0). Pass 1 (given 0): (0, 100, 5,000). Pass 2 (given 5,000):
+    // (0, 0, 0), the first drop to zero, not held. Pass 3 (given 0): (0, 100, 5,000). Pass 4 (given 5,000): (0, 0, 0),
+    // the second drop: the credit is held at zero from here. Pass 5 (given 0): the step solves 5,000, held: (0, 100, 0),
+    // the tax moved 100. Pass 6 (given 0): (0, 100, 0), nothing moved: converged on pass 6 with no expected credit and
+    // the tax of the year without it. Unheld, the passes would alternate and never converge.
+    let check = Check()
+    let given = ResizeArray<float>()
+    let step (plan: AP.Plan) =
+        given.Add(float plan.expectedCredit)
+        let credited = plan.expectedCredit > usd 0.0
+        Ok
+            { plan with
+                plannedWithdrawal = usd 0.0
+                taxEstimate = usd (if credited then 0.0 else 100.0)
+                expectedCredit = usd (if credited then 0.0 else 5000.0) }
+    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(6, p.iterations)
+    check.Near(0.0, float p.expectedCredit)
+    check.Near(100.0, float p.taxEstimate)
+    check.True("passes 3 and 4 are given the credit again, passes 5 and 6 none", List.ofSeq given = [ 0.0; 5000.0; 0.0; 5000.0; 0.0; 0.0 ])
+
+[<Fact>]
+let ``REQ-MC-9.2 an expected credit that is zero in one iteration and positive again in the rest is not held at zero`` () =
+    // (withdrawal, tax, credit) by pass: (0, 100, 5,000), (0, 100, 0), (0, 100, 4,000), (0, 100, 4,000.50). Pass 2's
+    // zero after a positive credit is the only drop; passes 3 and 4 are positive again. Pass 4 moves nothing by $1: the
+    // plan is pass 4's with its credit 4,000.50, each pass given the credit the one before solved.
+    let check = Check()
+    let passes = [| 0.0, 100.0, 5000.0; 0.0, 100.0, 0.0; 0.0, 100.0, 4000.0; 0.0, 100.0, 4000.5; 0.0, 100.0, 0.0 |]
+    let step, given = scriptedSeeing (fun k -> passes[k - 1])
+    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(4, p.iterations)
+    check.Near(4000.5, float p.expectedCredit)
+    check.True("each pass is given the credit the one before solved", List.ofSeq given = [ 0.0; 5000.0; 0.0; 4000.0 ])
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan whose credit is positive in every iteration is not held at zero`` () =
+    // The credit falls from 5,000 to 0.50 (positive, under $1, not zero) and then 0.90: (0, 100, 5,000), (0, 100,
+    // 0.50), (0, 100, 0.90). Pass 3 moves nothing by $1: the plan is pass 3's with its credit 0.90, each pass given the
+    // credit the one before solved.
+    let check = Check()
+    let passes = [| 0.0, 100.0, 5000.0; 0.0, 100.0, 0.5; 0.0, 100.0, 0.9; 0.0, 100.0, 0.0 |]
+    let step, given = scriptedSeeing (fun k -> passes[k - 1])
+    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(3, p.iterations)
+    check.Near(0.9, float p.expectedCredit)
+    check.True("each pass is given the credit the one before solved", List.ofSeq given = [ 0.0; 5000.0; 0.5 ])
+
+// Before 59½ at the credit's lower limit: the primary Person born 15 January 1970 and the exemplar spouse on the
+// marketplace, benchmark 420 (premiums1970); Floor 1,000 a month; the year funded from a brokerage of 200,000 in stocks
+// with no cost basis, so every dollar sold is a long-term gain and ACA income is the year's sales. The planned
+// withdrawal is 0 (before 59½). Without the credit the sales are I = 12,000 + ΣP + tax(I): ΣP about 21,000, so I about
+// 33,200, over the lower limit 138% × 21,640 = 29,863.20 (North Carolina expanded Medicaid), and the credit there is
+// about 20,000. With that credit the sales fall to about 13,000, at or below the limit: no credit. No fixed point; held
+// at zero once it falls to zero, the plan is the year without the credit: I solved by hand, its tax North Carolina's
+// 3.49% over 25,500 (federal: taxable income under 1,000, all long-term gain at 0%).
+let private atLowerLimit () =
+    persons under59 F.exemplarSpouseBorn
+    |> RMT.configure (benchmark 420.0 >> RMT.withFloor [ RMT.fixedLine "Example living" 1000.0 ])
+
+let private gainOnlyBrokerage (fx: F.Fx) =
+    F.put fx ira Stocks 300000.0
+    F.put fx brokerage Stocks 200000.0
+    LS.setSlotBasis (Ctx.positionSlot fx.ctx (F.idx fx brokerage) Stocks) (usd 0.0) fx.s
+
+[<Fact>]
+let ``REQ-MC-9.2 a year whose income crosses the lower credit limit back and forth converges instead of failing the Run`` () =
+    let check = Check()
+    let premiums = premiums1970 420.0 [ 1..12 ]
+    let withoutCredit = fixedPoint (fun x -> 12000.0 + List.sum premiums + 0.0349 * max 0.0 (x - 25500.0)) 30000.0
+    let creditThere = credit premiums withoutCredit povertyTwo
+    let withCredit = 12000.0 + List.sum premiums - creditThere
+    check.True("without the credit the year is over the lower limit, with it at or under", withoutCredit > 1.38 * povertyTwo && withCredit <= 1.38 * povertyTwo)
+    let c = caseAt (atLowerLimit ()) (m 2027 1) gainOnlyBrokerage
+    match AP.make (AP.scratchFor c.r c.fx.s) c.r flat lifeName (m 2027 1) c.t c.fx.s with
+    | Error e -> Assert.Fail $"The plan failed: {(e :> App.Utility.IAppError.IAppError).ToMessage()}"
+    | Ok p ->
+        check.Near(0.0, float p.expectedCredit)
+        check.Within(1.0, withoutCredit, float p.projectedTax.acaIncome)
+        check.Within(1.0, 0.0349 * (withoutCredit - 25500.0), float p.taxEstimate)
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixed point without settling is relaxed after 64 passes and converges on it`` () =
+    // The step solves the withdrawal 300 less the withdrawal it was given and the tax 200 less the tax it was given, no
+    // credit: its fixed point is (150, 100), but from none the passes alternate (300, 200), (0, 0), ... Each pass starts
+    // from the step's own values (no pace) through pass 64, given (0, 0), (300, 200), ..., (300, 200). Pass 64 is not
+    // converged, so pass 65 starts halfway between pass 64's start (300, 200) and its step (0, 0): (150, 100), and its
+    // step solves (150, 100). Converged on pass 65 at the fixed point of the undamped step.
+    let check = Check()
+    let given = ResizeArray<float * float>()
+    let step (plan: AP.Plan) =
+        given.Add((float plan.plannedWithdrawal, float plan.taxEstimate))
+        Ok
+            { plan with
+                plannedWithdrawal = usd 300.0 - plan.plannedWithdrawal
+                taxEstimate = usd 200.0 - plan.taxEstimate
+                expectedCredit = usd 0.0 }
+    let p = AP.solvePaced AP.unpaced AP.relaxedFrom lifeName 2027 step (scriptedStart ()) |> orFail
+    check.Int(65, p.iterations)
+    check.Near(150.0, w p)
+    check.Near(100.0, float p.taxEstimate)
+    check.True(
+        "passes 1 to 64 are given the step's own values, pass 65 the halfway ones",
+        List.ofSeq given = [ for k in 1..64 -> if k % 2 = 1 then 0.0, 0.0 else 300.0, 200.0 ] @ [ 150.0, 100.0 ]
+    )
 
 // =============================================================================
 // REQ-MC-9.5, 9.6 — from 65
