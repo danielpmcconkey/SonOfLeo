@@ -136,16 +136,16 @@ Run on 2026-12-19 at `e612964`, on the build container, with the two test connec
 | Run | Result |
 |---|---|
 | `dotnet build SonOfLeo.slnx -m:2` (Debug) | Build succeeded. **0 warnings, 0 errors.** |
-| `Tests.Isolated` | **Total 1,720: passed 1,719, failed 0, skipped 1.** |
+| `Tests.Isolated` | **Total 1,720: passed 1,720, failed 0, skipped 0.** |
 | `Tests.Integrated` | **Total 1,906: passed 1,906, failed 0, skipped 0.** |
 | `bash Checks/run-all.sh` | **`15 passed, 0 failed, 1 skipped`** |
 
-**The one skipped test.** `Tests/Tests.Isolated/MonteCarlo/SocialSecurity.fs`:
+**The last placeholder, written.** `Tests/Tests.Isolated/MonteCarlo/SocialSecurity.fs`:
 ``REQ-MC-3.19 a configured level of the wage base gives each pre-retirement year's earnings as that year's wage base,
-the same as no configured level`` (REQ-MC-3.19: how the primary Person's future Social Security earnings are set). It
-is marked "carried to slice 3" and holds only a placeholder. Slice 3 never wrote it; no other test reads an explicit
-`"WageBase"` level and an absent one alike. The behaviour behind it is covered in part: the wage-base level itself is
-tested (`REQ-MC-3.19 with no configured level ...`). This is a gap (see §8).
+the same as no configured level`` was carried from slice 3 as a skipped placeholder. It is now written: the exemplar
+is read with its explicit `"WageBase"` level and with the level removed, and each gives 2026 and 2027 earnings of
+184,500 and 192,300 (the published wage bases). It passes, and each of its two assertions was seen to fail
+(`names/s3-seen-to-fail.md`). The Isolated count above is from re-running the suite after writing it.
 
 **Checks, one by one:**
 
@@ -183,7 +183,7 @@ test name are exactly the seven in the Waived and Unenforceable tables: REQ-MC-2
   tests.
 - One test was corrected because it passed when perturbed: slice 10's `REQ-MC-6.2 REQ-MC-7.10 rescaling leaves ...
   unchanged` compared NaN with NaN. It now compares recorded years and was seen to fail.
-- **The only test never seen to fail is the skipped REQ-MC-3.19 placeholder above.** It has no assertion.
+- **Every test has been seen to fail**, the REQ-MC-3.19 wage-base test included (written last, above).
 
 ---
 
@@ -518,8 +518,6 @@ Settled, so not asked: slice 9 C-8 (the middle band's unused plan is reinvested;
 - **7 plans converge to slightly different bits** after the round-3 relaxation (within $1 of the old result). Every
   benchmark Life is unchanged. Accepted (CR-7).
 - **Unsettled plans** remain at about 1 in a million. They are counted, stored and shown in the report.
-- **One placeholder test never written**: the skipped REQ-MC-3.19 wage-base test (§2). It is the only test not seen
-  to fail.
 - **Runs left in the results test database** (`sonofleo_montecarlo_test`): the five end-to-end Runs (`5dc66c48`,
   `8a8d074e`, `5b4f7c1a` and its re-runs `5c206220`, `1952c41f`) and one older Run, `530d1ff6`, stored at
   09:22 on 2026-12-19 under code `ca5b713-dirty` (the round-3 sample Run in `speed-pass.md` §8, before the
@@ -552,8 +550,7 @@ Settled, so not asked: slice 9 C-8 (the middle band's unused plan is reinvested;
 
 The retirement simulator's version 1 is built on `montecarlo-build`: a pure core, a separate results store and
 database, a command line, and an HTML report. It reads SonOfLeo only through six existing read routes and changes no
-existing behaviour. The build has 0 warnings; 1,719 isolated and 1,906 integrated tests pass, with one leftover
-placeholder skipped; the checks pass (15 passed, 1 skipped off `main`); every active requirement is cited by a test.
+existing behaviour. The build has 0 warnings; 1,720 isolated and 1,906 integrated tests pass, none skipped; the checks pass (15 passed, 1 skipped off `main`); every active requirement is cited by a test.
 A reduced Run completed end to end, gave the same results on 1, 2 and 4 threads, and showed a real Life costs about
 23 ms per 40 years. At that cost a full Run at the spec's intended grid takes roughly 100–330 hours on the desktop.
 That is the main question for Dan, with eleven smaller ones above.

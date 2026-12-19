@@ -16,6 +16,8 @@ module SS = Business.FinancialServices.MonteCarlo.SocialSecurity
 module Earnings = Business.FinancialServices.MonteCarlo.EarningsRecord
 module Projection = Business.FinancialServices.MonteCarlo.RulesProjection
 module IndexPath = Business.FinancialServices.MonteCarlo.RulesProjection.IndexPath
+module Ctx = Business.FinancialServices.MonteCarlo.InitialState
+module WL = Tests.Isolated.MonteCarlo.WorkingLife
 
 // Social Security on the embedded rules data, invented birthdates, earnings records and claiming
 // ages. Every expected figure is the arithmetic of Specs/Data/MonteCarloRules.md §8 done by hand in
@@ -177,9 +179,21 @@ let ``REQ-MC-3.19 a configured level whose wage-indexed amount exceeds the year'
     }
     |> check
 
-[<Fact(Skip = "carried to slice 3: reading an explicit wage-base level and an absent one alike is the configuration reader's")>]
+[<Fact>]
 let ``REQ-MC-3.19 a configured level of the wage base gives each pre-retirement year's earnings as that year's wage base, the same as no configured level`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The exemplar configuration (as of 15 December 2026) read twice through the configuration
+    // reader: once as written, with `futureEarnings: { "level": "WageBase" }`, and once with the
+    // `futureEarnings` item removed. Each household's working-life earnings for 2026 and 2027 are
+    // the wage bases published for those years (rules data §8.3): 184,500 and 192,300.
+    let earningsOf (json: string) =
+        let h = HouseholdConfiguration.read json |> WL.orFailApp
+        let ctx = Ctx.prepare h WL.rules.Value WL.settings.Value |> WL.orFail
+        let tables = WL.tablesFor h (WL.futureOf WL.flat 36)
+        [ 2026; 2027 ] |> List.map (fun y -> y, Business.FinancialServices.MonteCarlo.WorkingLife.earningsForYear ctx tables y |> WL.orFail |> cents)
+    let explicitLevel = earningsOf HouseholdConfiguration.exemplarJson
+    let noLevel = earningsOf (HouseholdConfiguration.edited [ HouseholdConfiguration.remove "socialSecurity.primary.futureEarnings" ])
+    Assert.Equal<(int * string) list>([ 2026, "184500.00"; 2027, "192300.00" ], explicitLevel)
+    Assert.Equal<(int * string) list>([ 2026, "184500.00"; 2027, "192300.00" ], noLevel)
 
 [<Fact>]
 let ``REQ-MC-3.19 the primary Person's configured earnings for years before the as-of year enter the record unchanged`` () =

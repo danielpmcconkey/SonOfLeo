@@ -516,3 +516,6 @@ Batch B:
 - `REQ-MC-2.6 a line's reported cost basis and reported lots are the snapshot's`: a lot's reported cost basis dropped. Failed.
 - `REQ-MC-3.18 rent is fixed nominal: an entry's amount is received unchanged however much inflation the Life has` (strengthened, CR-8): the tables' rent grows 0.1% a month. Failed.
 - `REQ-MC-3.1 the exemplar household configuration is accepted, and every item the Run uses is the exemplar's value for it` (transcription changed, CR-6): the exemplar's 2025 earnings 165,000 → 165,001. Failed.
+
+Carried (s5-carried.md), written at the end of the build:
+- `REQ-MC-3.19 a configured level of the wage base gives each pre-retirement year's earnings as that year's wage base, the same as no configured level`: the exemplar read as written (explicit `WageBase`) and with `futureEarnings` removed, each household's `WorkingLife.earningsForYear` for 2026 and 2027. Assertion 1 (explicit level) expected 2027 as 192,300.01: failed, `Assert.Equal() Failure: Collections differ`. Assertion 2 (no level) the same perturbation: failed, `Assert.Equal() Failure: Collections differ`. Restored; passes.
