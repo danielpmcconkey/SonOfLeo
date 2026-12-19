@@ -74,6 +74,7 @@ type MonteCarloError =
     | MarketHistoryRowMalformed of int * string
     | PlanDidNotConverge of string * int * int
     | ProjectionRecordMissingCandidate of string * string
+    | RescaleLockedAmountWithoutLockedAccount of string * float
     | ReplayStartMonthOutsideHistory of string * string * string
     | RulesProjectionParameterMissing of string * string * string
     | RulesProjectionRuleUnknown of string * string
@@ -170,6 +171,8 @@ type MonteCarloError =
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
             | PlanDidNotConverge(life, year, limit) -> $"The annual plan for {year} of the {life} did not converge within {limit} iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
+            | RescaleLockedAmountWithoutLockedAccount(retirementDate, amount) ->
+                $"A Retirement Life at {retirementDate} was given a locked amount of {amount}, but the household has no account locked then to hold it."
             | ReplayStartMonthOutsideHistory(start, first, last) -> $"The replay start month {start} is outside the market history, which runs from {first} to {last}."
             | RulesProjectionParameterMissing(row, rule, parameter) -> $"Rules row {row}: projection {rule} needs {parameter}."
             | RulesProjectionRuleUnknown(row, rule) -> $"Rules row {row}: unknown projection rule \"{rule}\"."

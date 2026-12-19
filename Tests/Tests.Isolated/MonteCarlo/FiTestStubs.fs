@@ -50,7 +50,7 @@ let fine: RetirementOutcome =
       lowestFundedRatioMonth = m 2040 1
       stressFree = true
       yearEnds = []
-      replayWindow = Some { windowEnd = m 2040 1; fundedRatioAtWindowEnd = 3.0 } }
+      replayWindow = Some { windowEnd = m 2040 1; fundedRatioAtEndOfLivedWindow = 3.0 } }
 
 /// Bankrupt in the given month with the given Years Short; never Stress-free.
 let bankruptAt (month: Month.Month) (yearsShort: float) : RetirementOutcome =

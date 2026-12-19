@@ -190,7 +190,7 @@ let private judged (horizonLastMonth: Month.Month) (replay: RetirementOutcome) =
     (mainGroup "A" result |> baselineAt 0).availableSearch
 
 let private atWindowEnd (fundedRatio: float) =
-    { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = fundedRatio } }
+    { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = fundedRatio } }
 
 // Passing, every grid amount passes and the Requirement is zero; failing, every grid amount fails on the replay.
 let private verdict (search: SearchOutcome) =
@@ -215,12 +215,12 @@ let ``REQ-MC-12.7 a replay whose Funded Ratio falls below K inside the window bu
 
 [<Fact>]
 let ``REQ-MC-12.7 a replay bankrupt in the window's last month fails`` () =
-    let bankruptLast = { bankruptAt (m 2060 6) 10.0 with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 1.5 } }
+    let bankruptLast = { bankruptAt (m 2060 6) 10.0 with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = 1.5 } }
     Assert.Equal((Unreachable, [ true; true ]), judged (m 2070 6) bankruptLast |> verdict)
 
 [<Fact>]
 let ``REQ-MC-12.7 a replay bankrupt in the month after the window ends passes when its Funded Ratio at the window's end is at least K`` () =
-    let bankruptAfter = { bankruptAt (m 2060 7) 10.0 with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 1.0 } }
+    let bankruptAfter = { bankruptAt (m 2060 7) 10.0 with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = 1.0 } }
     Assert.Equal((reachable 0.0, [ false; false ]), judged (m 2070 6) bankruptAfter |> verdict)
 
 [<Fact>]
@@ -236,7 +236,7 @@ let ``REQ-MC-12.7 the window is the configured minimum window counted from the c
 let ``REQ-MC-12.7 when the Horizon comes before the window's end the window ends at the Horizon and the replay is judged there`` () =
     // The Horizon's last month 2040-06, before 2060-06: the replay's window ends there, and it passes on its Funded
     // Ratio of 1.0 (= K) there.
-    let replay = { fine with replayWindow = Some { windowEnd = m 2040 6; fundedRatioAtWindowEnd = 1.0 } }
+    let replay = { fine with replayWindow = Some { windowEnd = m 2040 6; fundedRatioAtEndOfLivedWindow = 1.0 } }
     let search = judged (m 2040 6) replay
     Assert.Equal((reachable 0.0, [ false; false ]), search |> verdict)
     Assert.Equal<(Month.Month * bool) list>([ m 2040 6, true ], search.measurement.Value.replaysAtRequirement |> List.map (fun r -> r.windowEnd, r.passed))
@@ -303,11 +303,11 @@ let ``REQ-MC-12.7 the same replay judged under two Assumption Sets with differen
               stopAtWindowEnd = true
               historyEnds = Some historyEnds
               life = "independent" }
-        (Life.runRetirement i snapshot Unrescaled |> WL.orFail).replayWindow.Value.fundedRatioAtWindowEnd
+        (Life.runRetirement i snapshot Unrescaled |> WL.orFail).replayWindow.Value.fundedRatioAtEndOfLivedWindow
     for set, own, other in [ "Vanguard", 0.02, 0.024; "J.P. Morgan", 0.024, 0.02 ] do
         let byRunner =
             (runner.RunRetirement(replayRequest (RL.scopeFor ctx set -0.3) start candidate true) |> WL.orFail).replayWindow.Value
         check.True(sprintf "%s's window ends May 2032" set, (byRunner.windowEnd = m 2032 5))
-        check.True(sprintf "%s's Funded Ratio is finite" set, (System.Double.IsFinite byRunner.fundedRatioAtWindowEnd))
-        check.Near(livedAt set own, byRunner.fundedRatioAtWindowEnd)
-        check.True(sprintf "%s's is not the Funded Ratio at the other set's expected inflation" set, (abs (livedAt set other - byRunner.fundedRatioAtWindowEnd) > 1e-6))
+        check.True(sprintf "%s's Funded Ratio is finite" set, (System.Double.IsFinite byRunner.fundedRatioAtEndOfLivedWindow))
+        check.Near(livedAt set own, byRunner.fundedRatioAtEndOfLivedWindow)
+        check.True(sprintf "%s's is not the Funded Ratio at the other set's expected inflation" set, (abs (livedAt set other - byRunner.fundedRatioAtEndOfLivedWindow) > 1e-6))

@@ -146,7 +146,7 @@ let liveWith (i: Life.RetirementInputs) (c: LifeCase) (pair: TestedPair) : Retir
 /// not) by Life.start.
 let started (c: LifeCase) (pair: TestedPair) : LS.LifeState * Rescale.Rescaling option =
     let s = LS.ofSnapshot c.fx.ctx.layout c.snapshot
-    let rescaling = Life.start (inputs c) pair s
+    let rescaling = Life.start (inputs c) pair s |> orFail
     s, rescaling
 
 let pairOf (available: float) (locked: float) = Pair(today available, today locked)
@@ -332,6 +332,44 @@ let ``REQ-MC-6.2 where the Projection Life has no locked funds at the Retirement
     check.Near(0.0, balIn c s F.acctRolloverIra)
 
 [<Fact>]
+let ``REQ-MC-6.2 REQ-MC-6.5 where the Projection Life has no locked funds and the primary Person's employer plan is available by the rule of 55, the locked amount enters a locked account, so the Life holds the tested pair`` () =
+    let check = Check()
+    // As above, but the rule of 55 on: the primary Person (born 15 January 1970) turned 55 in 2025, so his empty 401k is
+    // available at the Retirement Date. The pair (100,000; 60,000) at 1.02: the 61,200 locked enters the first account
+    // locked then, the Rollover IRA, at its target mix (70% stocks, 30% bonds); the 401k stays empty; available funds
+    // 102,000 and locked funds 61,200, the pair tested.
+    let c =
+        lifeCase (lifeHousehold ()) (inflatedFuture 0.02) (m 2027 1) (fun fx ->
+            F.putCash fx 10000.0
+            F.put fx F.acctBrokerage Stocks 40000.0)
+    let classes = Rescale.classifyAccounts c.fx.ctx c.retirementDate
+    check.True("the 401k is available by the rule of 55", (classes[F.idx c.fx F.acct401k] = Availability.Available))
+    let s, _ = started c (pairOf 100000.0 60000.0)
+    check.Near(0.0, balIn c s F.acct401k)
+    check.Near(42840.0, classOf c s F.acctRolloverIra Stocks)
+    check.Near(18360.0, classOf c s F.acctRolloverIra Bonds)
+    let split = Rescale.split c.fx.ctx c.retirementDate s
+    check.Near(102000.0, float split.available)
+    check.Near(61200.0, float split.locked)
+
+[<Fact>]
+let ``REQ-MC-6.2 a positive locked amount for a household with no account locked at the Retirement Date fails the Life, naming the Retirement Date and the amount`` () =
+    let check = Check()
+    // Both Persons past 59½ (born 10 January 1961 and 20 December 1961): every account is available, none locked. The
+    // FI test cannot test a positive locked amount for such a household; given one, the Life fails rather than put
+    // the money where it would be available.
+    let x = F.setup (LocalDate(1961, 1, 10)) |> F.withSpouse (LocalDate(1961, 12, 20)) |> horizon 70 (m 2030 6)
+    let c = lifeCase x (zeroFuture ()) (m 2027 1) (fun fx -> F.putCash fx 10000.0)
+    let s = LS.ofSnapshot c.fx.ctx.layout c.snapshot
+    match Life.start (inputs c) (pairOf 10000.0 5000.0) s with
+    | Error(MonteCarloError.RescaleLockedAmountWithoutLockedAccount(month, amount)) ->
+        check.True("names January 2027", (month = Month.toString (m 2027 1)))
+        check.Near(5000.0, amount)
+    | other -> Assert.Fail(sprintf "expected the locked amount refused, got %A" other)
+    // A locked amount of zero is accepted.
+    check.True("a zero locked amount starts", (Result.isOk (Life.start (inputs c) (pairOf 10000.0 0.0) (LS.ofSnapshot c.fx.ctx.layout c.snapshot))))
+
+[<Fact>]
 let ``REQ-MC-6.2 a tested pair of zero available and zero locked leaves every holding of countable wealth at zero`` () =
     let check = Check()
     let c = standard ()
@@ -474,7 +512,7 @@ let ``REQ-MC-6.2 REQ-MC-7.10 rescaling leaves the Projection Life's outstanding 
             F.put fx F.acctRolloverIra Stocks 10000.0)
     let s = LS.ofSnapshot c.fx.ctx.layout c.snapshot
     let before = LS.ofSnapshot c.fx.ctx.layout c.snapshot
-    let r = Rescale.forRetirement c.fx.ctx c.retirementDate 1.0<usd/usdToday> (today 50000.0) (today 70000.0) s
+    let r = Rescale.forRetirement c.fx.ctx c.retirementDate 1.0<usd/usdToday> (today 50000.0) (today 70000.0) s |> orFail
     // The rescaling did happen: factors 5 and 7.
     check.Near(5.0, r.availableFactor |> Option.defaultValue nan)
     check.Near(70000.0, balIn c s F.acctRolloverIra)

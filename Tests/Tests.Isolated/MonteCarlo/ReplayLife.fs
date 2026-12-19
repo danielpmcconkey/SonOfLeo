@@ -162,7 +162,7 @@ let ``REQ-MC-12.7 a replay Life started from a Projection Life's state rescaled 
             F.put fx F.acctBrokerage Stocks 40000.0
             F.put fx F.acctRolloverIra Stocks 100000.0)
     let s = LS.ofSnapshot c.fx.ctx.layout c.snapshot
-    let rescaling = Life.start i (pairOf 80000.0 30000.0) s
+    let rescaling = Life.start i (pairOf 80000.0 30000.0) s |> orFail
     check.Near(81600.0, cashIn s + balIn c s F.acctBrokerage)
     check.Near(30600.0, balIn c s F.acctRolloverIra)
     check.Near(81600.0, float rescaling.Value.target.available)

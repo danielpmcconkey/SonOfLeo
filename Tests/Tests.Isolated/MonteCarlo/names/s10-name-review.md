@@ -95,3 +95,22 @@ Parallelism: REQ-MC-7.1 step (2) had a salary name but none for bonus and vestin
 - Ruling 5 (splice guard) — no requirement, no name.
 
 Slice 10 now owns 97 new names plus 19 carried (116).
+
+## After the review (fixer, 2026-12-19)
+
+- **Withdrawn:** `REQ-MC-9.1 a Retirement Life given a policy other than the baseline makes that policy's withdrawals in
+  each month, not the baseline's` (RetirementLife.fs). Version 1 implements the baseline policy only (REQ-MC-9.1), so
+  nothing can give a Life another policy; the reachable part (a Life records the policy and parameters it ran under)
+  keeps its own 9.1 name. A version that adds a policy names this again. (Build lead's ruling CR-1, s10-step9-concerns.md
+  C-2.)
+- **Renamed:** `REQ-MC-11.1 rent reduces the Funded Ratio's present value from its level in the month, a price-indexed
+  rent growing at expected inflation` → `REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present value as a
+  fixed nominal flow, discounted at the nominal rate` (FundedRatio.fs): REQ-MC-3.18 makes rent fixed nominal (ruling
+  CR-1, C-1).
+- **Added** (review findings, the lead's rulings): FundedRatio.fs — a Person entitled after the month and before the
+  Horizon (levels and a Life's ratio, CR-4); the scheduled-benefits sensitivity's ratio (REQ-MC-12.12, CR-2); a
+  not-yet-fixed primary insurance amount (its level, and its independence of the Future after the month, CR-3).
+  RetirementLife.fs — a spouse indexed after the Horizon through the runner (CR-5); the runner's kept, dropped,
+  recomputed and parallel Projection Lives (REQ-MC-6.4, CR-8); the arrangement's sale and the true-up's sale (CR-9);
+  the bankrupt month's ratio and the replay's lived window (CR-10). Rescale.fs — the rule-of-55 locked amount and the
+  guard (AR-1).

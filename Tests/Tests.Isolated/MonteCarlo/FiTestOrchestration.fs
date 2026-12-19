@@ -553,7 +553,7 @@ let private variedOutcome (r: LifeRequest) : RetirementOutcome =
     let set = if r.scope.assumptionSet = "B" then 17 else 0
     let h = (r.n * 7919 + int amount * 31 + correlation * 101 + source * 13 + set) % 97
     if isReplay r then
-        if h < 3 then { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 0.9 } } else fine
+        if h < 3 then { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = 0.9 } } else fine
     elif h < (if amount < 300.0 then 12 else 4) then bankruptAt (m 2050 1) (float (h % 7) + 0.5)
     elif h < 20 then stressed
     else fine

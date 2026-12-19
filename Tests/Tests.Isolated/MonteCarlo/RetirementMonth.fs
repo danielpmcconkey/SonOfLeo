@@ -426,7 +426,7 @@ let ``REQ-MC-3.14 a Lump Sum still to come adds the present value of its inflate
         let fx = buildOn (basic () |> configure (withLumpSums sums)) (zeroFuture ())
         let r = (configuration fx.ctx.household).test.realDiscountRate
         let rates = FundedRatio.rates 0.03 r fx.ctx.settings.medicalTrend fx.ctx.settings.realWageDifferential
-        let a = FundedRatio.annuities rates (FundedRatio.scheduleFor fx.ctx (m 2027 1))
+        let a = FundedRatio.annuities rates (FundedRatio.scheduleFor fx.ctx (m 2027 1) RM.Payable)
         let levels: FundedRatio.Levels =
             { prices = 1.0<usd/usdToday>
               healthcare = 0.0<usd>

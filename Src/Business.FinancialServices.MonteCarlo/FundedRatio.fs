@@ -53,8 +53,9 @@ let rates (expectedInflation: float) (realDiscountRate: float) (medicalTrend: fl
       annualWages = annualWages }
 
 /// The Life's flows by month from `first` to `last` (the Horizon's last month): the price-indexed Floor Lines and every
-/// Lump Sum in today's dollars; the fixed nominal Floor Lines and Loan payments less rent; and the payable fraction of
-/// Social Security.
+/// Lump Sum in today's dollars; the fixed nominal Floor Lines and Loan payments less rent; and the fraction of each
+/// scheduled Social Security benefit the Life is paid: the payable fraction, or 1 in the scheduled-benefits
+/// sensitivity, whose Lives are judged on the benefits they are paid.
 type Schedule =
     { first: Month.Month
       last: Month.Month
@@ -62,7 +63,7 @@ type Schedule =
       fixedNominal: float<usd>[]
       payableFraction: float[] }
 
-let scheduleFor (ctx: Context) (retirementDate: Month.Month) : Schedule =
+let scheduleFor (ctx: Context) (retirementDate: Month.Month) (paid: SocialSecurityPaid) : Schedule =
     let t = ctx.runTables
     let first = retirementDate
     let last = t.lastMonth
@@ -81,7 +82,11 @@ let scheduleFor (ctx: Context) (retirementDate: Month.Month) : Schedule =
             let month = monthAt k
             let f = floorFor t retirementDate month
             f.fixedNominal + f.fixedNominalRental - rentFor t retirementDate month)
-      payableFraction = Array.init count (fun k -> RulesProjection.payableFraction ctx.rules (Month.year (monthAt k))) }
+      payableFraction =
+        Array.init count (fun k ->
+            match paid with
+            | Payable -> RulesProjection.payableFraction ctx.rules (Month.year (monthAt k))
+            | Scheduled -> 1.0) }
 
 /// What the present value of the flows after each month is, per unit of each flow's level in that month, by backward
 /// recursion over the schedule: each a sum over the months after the month, discounted to its end.
@@ -200,49 +205,83 @@ let healthcareLevel (h: PersonHealthcare) : float<usd> =
         |> Option.defaultValue 0.0<usd>
     h.marketplace + medicare + h.outOfPocket
 
-// The Life's wage index at January 1 of a year, continued past its tables at the expected wage rate.
-let private wageIndex (tables: FutureTables) (rates: Rates) (year: int) : float =
-    let valid =
-        tables.wageIndexAtJanuary
-        |> Array.tryFindIndexBack (fun w -> not (Double.IsNaN w))
-        |> Option.defaultValue -1
-    let y = year - tables.firstYear
-    if y >= 0 && y <= valid then
-        tables.wageIndexAtJanuary[y]
-    elif valid < 0 then
-        DeterministicMath.intPow (1.0 + rates.annualWages) (max 0 y)
-    elif y > valid then
-        tables.wageIndexAtJanuary[valid] * DeterministicMath.intPow (1.0 + rates.annualWages) (y - valid)
-    else
-        tables.wageIndexAtJanuary[0] / DeterministicMath.intPow (1.0 + rates.annualWages) -y
+// The first month from whose end a Person's primary insurance amount is fixed: the December before their indexing year,
+// by whose end the Life has lived all the inflation the indexing year's wage index (and so the eligibility year's bend
+// points) is projected on.
+let private piaFixedFrom rules (e: SocialSecurity.Entitlement) : Result<Month.Month, MonteCarloError> =
+    SocialSecurity.indexingYear rules e.birthdate |> Result.map (fun indexing -> Month.create (indexing - 1) 12)
 
-/// Each Person's benefit at the month's level: the scheduled benefit with the cost-of-living increases effective by the
-/// month. A benefit whose primary insurance amounts are not yet fixed by the month's year (an eligibility year after
-/// it) is brought back to the month's wage level by the Life's wage index.
+/// The first month from which the levels of every Person paid before the Horizon change only with the year and its
+/// cost-of-living increases (December): before it a primary insurance amount is not yet fixed and is projected anew
+/// each month.
+let levelsFixedFrom (r: Retirement) : Result<Month.Month, MonteCarloError> =
+    let rules = r.settings.ctx.rules
+    let last = r.settings.ctx.runTables.lastMonth
+    [ r.primaryEntitlement; r.spouseEntitlement ]
+    |> List.filter (fun e -> e.firstBenefitMonth <= last)
+    |> List.fold
+        (fun acc e ->
+            match acc, piaFixedFrom rules e with
+            | Error x, _
+            | _, Error x -> Error x
+            | Ok a, Ok b -> Ok(if b > a then b else a))
+        (Ok r.future.firstMonth)
+
+/// Each Person's benefit at the month's level, from what the Life knows at the month's end and nothing after: the
+/// scheduled benefit with the cost-of-living increases effective by the month. A primary insurance amount not yet
+/// fixed (the month before the December ahead of the Person's indexing year) is computed on the Life's own inflation
+/// through the month and the Assumption Set's expected inflation after it, the wage index of each later year so
+/// projected at expected inflation plus the real-wage differential; it is the amount of January of the eligibility
+/// year and is brought back to the month at that same expected wage rate, from which the present value grows it. A
+/// Person paid nothing before the Horizon is left out.
 let socialSecurityLevels (r: Retirement) (rates: Rates) (month: Month.Month) : Result<SocialSecurityLevel list, MonteCarloError> =
     let ctx = r.settings.ctx
-    let tables = r.settings.tables
+    let rules = ctx.rules
     let year = Month.year month
-    let toMonthLevel (eligibilityYear: int) =
-        if year < eligibilityYear then
-            wageIndex tables rates year / wageIndex tables rates eligibilityYear
-        else
-            1.0
+    let last = ctx.runTables.lastMonth
+    // The rules values on the Life's inflation through the month and the expected inflation after it.
+    let known =
+        lazy
+            (let through = Month.monthsFrom r.future.firstMonth month
+             let inflation = Array.init r.future.months (fun i -> if i <= through then r.future.inflation[i] else rates.prices)
+             let path =
+                 RulesProjection.IndexPath.create
+                     r.future.firstMonth
+                     (configuration ctx.household).economy.inflationAtAsOf
+                     inflation
+             RulesProjection.valueOf ctx.settings rules path)
+    let earningsOf (e: SocialSecurity.Entitlement) =
+        if obj.ReferenceEquals(e, r.primaryEntitlement) then r.primaryEarnings else r.spouseEarnings
+    let piaOf (e: SocialSecurity.Entitlement) (_: Month.Month) : Result<float<usd>, MonteCarloError> =
+        result {
+            let! fixedFrom = piaFixedFrom rules e
+            if year >= e.eligibilityYear then
+                return! SocialSecurity.piaInMonth rules r.settings.valueOf e.eligibilityYear e.piaAtEligibility month
+            elif month >= fixedFrom then
+                return e.piaAtEligibility / DeterministicMath.intPow (1.0 + rates.wages) (Month.monthsFrom month (Month.january e.eligibilityYear))
+            else
+                let! pia = SocialSecurity.primaryInsuranceAmount rules known.Value e.birthdate (earningsOf e)
+                return pia / DeterministicMath.intPow (1.0 + rates.wages) (Month.monthsFrom month (Month.january e.eligibilityYear))
+        }
     let level (person: SocialSecurity.Entitlement) (worker: SocialSecurity.Entitlement) =
         let start = SocialSecurity.spousalStart person worker
         let at (benefitMonth: Month.Month) =
-            SocialSecurity.scheduledBenefitAtLevel ctx.rules r.settings.valueOf person worker month benefitMonth
+            SocialSecurity.scheduledBenefitWith rules piaOf person worker month benefitMonth
         result {
             let! own = at person.firstBenefitMonth
-            let! combined = at start
+            // A spousal start after the Horizon adds nothing; the worker's amount is not needed.
+            let! combined = if start <= last then at start else Ok own
             return
-                { ownBenefit = own * toMonthLevel person.eligibilityYear
-                  combinedBenefit = combined * toMonthLevel (max person.eligibilityYear worker.eligibilityYear)
+                { ownBenefit = own
+                  combinedBenefit = combined
                   firstBenefitMonth = person.firstBenefitMonth
                   spousalStart = start }
         }
-    result {
-        let! primary = level r.primaryEntitlement r.spouseEntitlement
-        let! spouse = level r.spouseEntitlement r.primaryEntitlement
-        return [ primary; spouse ]
-    }
+    [ r.primaryEntitlement, r.spouseEntitlement; r.spouseEntitlement, r.primaryEntitlement ]
+    |> List.filter (fun (person, _) -> person.firstBenefitMonth <= last)
+    |> List.fold
+        (fun acc (person, worker) ->
+            match acc with
+            | Error e -> Error e
+            | Ok levels -> level person worker |> Result.map (fun l -> levels @ [ l ]))
+        (Ok [])

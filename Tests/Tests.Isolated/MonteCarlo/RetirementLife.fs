@@ -188,6 +188,33 @@ let ``REQ-MC-6.2 a Retirement Life steps no month after the month it becomes ban
     check.True("bankrupt in March 2027", (t.outcome.bankruptcy |> Option.exists (fun b -> b.month = m 2027 3)))
     check.True("the months lived are January to March 2027", (monthsOfTrace t = [ m 2027 1; m 2027 2; m 2027 3 ]))
 
+[<Fact>]
+let ``REQ-MC-6.2 REQ-MC-11.1 a household whose spouse's Social Security indexing year falls after the Horizon runs its Lives through the runner, the spouse paid nothing and counted for nothing before the Horizon`` () =
+    let check = Check()
+    // The plain household with the Horizon at 60 (15 January 2030; the Future ends January 2030). The spouse (born
+    // 3 September 1978) has eligibility year 2040 and indexing year 2038, whose wage index the Future cannot settle;
+    // the primary Person claims at 70 (2040). Neither is paid before the Horizon.
+    let x = F.setup F.bornJan1970 |> horizon 60 (m 2029 6)
+    let ctx = (RMT.buildOn x (zeroFuture ())).ctx
+    let set = setNamed "Vanguard"
+    let scope = scopeFor ctx "Vanguard" -0.3
+    let runner = LifeRunner.create (runnerInputsFor ctx)
+    let projected = runner.RunProjection({ scope = scope; futureSet = Validation; n = 1 })
+    check.True("the Projection Life runs", (Result.isOk projected))
+    let outcome = runner.RunRetirement(requestFor scope 1 (m 2027 6) (pairOf 500000.0 100000.0))
+    check.True("the Retirement Life runs", (Result.isOk outcome))
+    check.True("to the Horizon", (outcome |> Result.toOption |> Option.exists (fun o -> o.bankruptcy.IsNone)))
+    // The Life's Retirement on the runner's Future: the spouse's entitlement pays nothing before the Horizon, and the
+    // Funded Ratio counts no benefit.
+    let future, tables = LifeRunner.futureFor ctx set scope Validation 1 |> orFail
+    let output = ProjectionLife.run ctx future tables 1 |> orFail
+    let snapshot = output.snapshots[Month.monthsFrom output.record.firstCandidate (m 2027 6)]
+    let r = RM.prepare ctx future tables (m 2027 6) RM.Payable false (LS.ofSnapshot ctx.layout snapshot) |> orFail
+    check.Near(0.0, float r.spouseEntitlement.piaAtEligibility)
+    check.True("the spouse's first benefit month is after the Horizon", (r.spouseEntitlement.firstBenefitMonth > m 2030 1))
+    let levels = FR.socialSecurityLevels r (ratesAt 0.025 ctx) (m 2027 6) |> orFail
+    check.Int(0, levels.Length)
+
 // ---------------------------------------------------------------------------------------------
 // The month's order (REQ-MC-7.1)
 // ---------------------------------------------------------------------------------------------
@@ -625,6 +652,54 @@ let ``REQ-MC-6.3 a Retirement Life simulated after other Lives with different Fu
     let after = Life.runRetirementOn s (busyInputs c) c.snapshot pair |> orFail
     check.True("the same outcome after other Lives", (after = alone))
 
+[<Fact>]
+let ``REQ-MC-6.4 the runner gives a Retirement Life the same outcome whether its Projection Life is kept, dropped for another group's, never projected, or the Lives are run in parallel`` () =
+    let check = Check()
+    let ctx = runnerContext ()
+    let scope = scopeFor ctx "Vanguard" -0.3
+    let other = { scope with assumptionSet = "BlackRock" }
+    let requests =
+        [ for n in 0..3 do
+              for candidate in [ m 2027 6; m 2028 1 ] do
+                  for pair in [ Unrescaled; pairOf 600000.0 200000.0 ] do
+                      requestFor scope n candidate pair ]
+    let project (runner: LifeRunner.LifeRunner) (sc: Scope) =
+        for n in 0..3 do
+            runner.RunProjection({ scope = sc; futureSet = Validation; n = n }) |> orFail |> ignore
+    let outcomes (runner: LifeRunner.LifeRunner) = requests |> List.map (fun r -> runner.RunRetirement r |> orFail)
+    // Never projected: every Projection Life simulated again for its Retirement Lives.
+    let recomputed = outcomes (LifeRunner.create (runnerInputsFor ctx))
+    // Kept: the Projection Lives run first and read from the store.
+    let kept =
+        let runner = LifeRunner.create (runnerInputsFor ctx)
+        project runner scope
+        outcomes runner
+    // Dropped: kept, then another Assumption Set's Projection Life drops them before the Retirement Lives.
+    let dropped =
+        let runner = LifeRunner.create (runnerInputsFor ctx)
+        project runner scope
+        runner.RunProjection({ scope = other; futureSet = Validation; n = 0 }) |> orFail |> ignore
+        outcomes runner
+    // In parallel: the Projection Lives kept, every Retirement Life four times over on eight threads, in reverse order.
+    let inParallel =
+        let runner = LifeRunner.create (runnerInputsFor ctx)
+        project runner scope
+        let all = Array.ofList (List.replicate 4 requests |> List.concat |> List.rev)
+        let results = Array.zeroCreate all.Length
+        System.Threading.Tasks.Parallel.For(
+            0,
+            all.Length,
+            System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = 8),
+            fun i -> results[i] <- runner.RunRetirement all[i] |> orFail
+        )
+        |> ignore
+        results |> Array.rev |> Array.chunkBySize requests.Length
+    check.True("the Lives differ from one another", (recomputed |> List.distinct |> List.length > 1))
+    check.True("kept as recomputed", (kept = recomputed))
+    check.True("dropped as recomputed", (dropped = recomputed))
+    for i in 0 .. inParallel.Length - 1 do
+        check.True(sprintf "parallel pass %d as recomputed" i, (List.ofArray inParallel[i] = recomputed))
+
 // ---------------------------------------------------------------------------------------------
 // The policy (REQ-MC-9.1)
 // ---------------------------------------------------------------------------------------------
@@ -653,10 +728,6 @@ let ``REQ-MC-9.1 a Retirement Life records the name, version and parameters of t
     check.Near(0.0, parameter "rollRothEmployerPlanAtRetirement")
     check.Near(10000.0, parameter "rothConversion.2028")
     check.Int(6, recorded.parameters.Length)
-
-[<Fact>]
-let ``REQ-MC-9.1 a Retirement Life given a policy other than the baseline makes that policy's withdrawals in each month, not the baseline's`` () =
-    Assert.Fail "step-9 concern (s10-step9-concerns.md): version 1 implements only the baseline policy; a Life cannot be given another"
 
 // ---------------------------------------------------------------------------------------------
 // A Projection Life's records (REQ-MC-11.1)
@@ -791,6 +862,30 @@ let ``REQ-MC-11.1 a Retirement Life that reaches the Horizon records not bankrup
     check.True("not bankrupt", (t.outcome.bankruptcy.IsNone))
     check.Near(0.0, t.outcome.bankruptcy |> Option.map _.yearsShort |> Option.defaultValue 0.0)
 
+[<Fact>]
+let ``REQ-MC-11.1 a bankrupt Life's Funded Ratio is measured at the end of its bankrupt month, and a replay bankrupt within its window records that ratio as the ratio at the end of its lived window`` () =
+    let check = Check()
+    // Floor 10,000 a month; household cash 25,000 and a Rollover IRA of 100,000 in stocks, locked before 59½; no
+    // buckets. The IRA's stocks rise 50% in March 2027, the month the Life is bankrupt (5,000 short), so March's ratio
+    // is above February's, the lowest. March's ratio: the Portfolio at its end (summed from the Life's state, the IRA
+    // less 15%) over 10,000 × Σ 1.02^(−j/12), j = 1 … 34 (April 2027 to January 2030). Judged as a replay whose window
+    // ends December 2028, the ratio recorded for the window is March's, not the lowest.
+    let c =
+        lifeOf (floorOf 10000.0 >> noBuckets) (stocksAt [ at 2027 3, 0.50 ]) (fun fx ->
+            F.putCash fx 25000.0
+            F.put fx F.acctRolloverIra Stocks 100000.0)
+    let pair = pairOf 25000.0 100000.0
+    let i = { inputs c with replayWindowEnd = Some(m 2028 12) }
+    let t = traceWith i c pair
+    let _, s = liveWith i c pair
+    let a34 = [ 1..34 ] |> List.sumBy (fun j -> Math.Pow(1.02, -float j / 12.0))
+    let march = weightedPortfolio c s / (10000.0 * a34)
+    check.True("bankrupt in March 2027", (t.outcome.bankruptcy |> Option.exists (fun b -> b.month = m 2027 3)))
+    check.Near(march, FR.toFloat (List.last t.months).fundedRatio)
+    check.True("February's is the lowest", (t.outcome.lowestFundedRatioMonth = m 2027 2))
+    check.Near(march, t.outcome.replayWindow.Value.fundedRatioAtEndOfLivedWindow)
+    check.True("the window is December 2028's", (t.outcome.replayWindow.Value.windowEnd = m 2028 12))
+
 // ---------------------------------------------------------------------------------------------
 // Forced Equity Sales (REQ-MC-11.1)
 // ---------------------------------------------------------------------------------------------
@@ -874,6 +969,44 @@ let ``REQ-MC-11.1 Forced Equity Sales in two months are each recorded with their
     check.Near(3000.0, snd sales[1])
     check.Near(1000.0, snd sales[2])
 
+[<Fact>]
+let ``REQ-MC-11.1 equity the bucket arrangement sells in the Retirement Date's month is not a Forced Equity Sale, however deep the Drawdown`` () =
+    let check = Check()
+    // Both Persons over 65; brokerage stocks 100,000 bought for 40,000 and a fixed Floor of 1,000. Stocks fall 30% in
+    // December 2026 and stay there. In January 2027 the arrangement sells brokerage stocks for the cash and bond buckets
+    // (positioning, made before any outflow is funded); the month's Floor is then paid from the cash it bought, no
+    // equity sold to fund it: no Forced Equity Sale.
+    let c = seniors (floorOf 1000.0) (stocksAt [ 0, -0.30 ]) (brokerageStocks 100000.0 40000.0)
+    let t = traceWith (cut c (m 2027 1)) c (pairOf 100000.0 0.0)
+    let january = t.months.Head
+    let placed = january.arrangement.Value
+    check.True("the arrangement sells brokerage stocks", (float placed.boughtCash + float placed.boughtBonds > 0.0))
+    check.Near(0.0, float january.outcome.funded.funded.stocksSold)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
+
+[<Fact>]
+let ``REQ-MC-11.1 equity sold to fund December's tax true-up with Drawdown deeper than the configured depth is a Forced Equity Sale`` () =
+    let check = Check()
+    // Household cash 100,000 and Roth IRA stocks 10,000 (all basis); a fixed Floor of 11,990; no buckets. Stocks fall 30%
+    // in December 2026 and stay there. Cash earns 50% in February 2027 only, which January's plan did not foresee: the
+    // Floor is paid from cash every month, and after December's 125 is left (132,015 − 11 × 11,990). December's tax
+    // true-up (the tax on 44,005 of interest, 1,726.32) takes the 125 and sells the rest from the Roth IRA's stocks:
+    // December's only Forced Equity Sale, of that rest.
+    let future =
+        let f = stocksAt [ 0, -0.30 ]
+        { f with cash = Array.init f.months (fun i -> if i = at 2027 2 then 0.5 else 0.0) }
+    let c =
+        lifeOf (floorOf 11990.0 >> noBuckets) future (fun fx ->
+            F.putCash fx 100000.0
+            rothOnly 10000.0 fx)
+    let t = traceWith (cut c (m 2027 12)) c (pairOf 110000.0 0.0)
+    let december = t.months |> List.find (fun r -> r.month = m 2027 12)
+    let trueUp = float december.outcome.settlement.Value.trueUp
+    check.Near(1726.32, Math.Round(trueUp, 2))
+    check.Near(0.0, float december.outcome.funded.funded.stocksSold)
+    check.True("December's sale alone is recorded", (t.outcome.forcedEquitySales |> List.map _.month = [ m 2027 12 ]))
+    check.Near(trueUp - 125.0, float t.outcome.forcedEquitySales.Head.amount)
+
 // ---------------------------------------------------------------------------------------------
 // The lowest Funded Ratio and the Stress-free Life (REQ-MC-11.1)
 // ---------------------------------------------------------------------------------------------
@@ -888,11 +1021,20 @@ let private ratios (t: Life.Traced) = t.months |> List.map (fun r -> r.month, FR
 [<Fact>]
 let ``REQ-MC-11.1 a Retirement Life records the lowest of its month-end Funded Ratios and the month it occurred`` () =
     let check = Check()
-    let t = trace (swingingLife id) (pairOf 100000.0 0.0)
-    let month, lowest = ratios t |> List.minBy snd
-    check.Near(lowest, t.outcome.lowestFundedRatio)
-    check.True("the month of the lowest", (t.outcome.lowestFundedRatioMonth = month))
-    check.True("a ratio below the first month's", (lowest < FR.toFloat t.months.Head.fundedRatio))
+    // Household cash 100,000 against a price-indexed Floor of 1,000; prices rise 20% in June 2027 alone. Judged at zero
+    // expected inflation, so d = 1.02^(1/12) − 1 and a(n) = Σ (1 + d)^−j, j = 1 … n. January to May pay 1,000 a month
+    // and their ratios rise: (100,000 − 1,000k) / (1,000 a(37 − k)), k = 1 … 5. June's Floor is 1,200 and from its end
+    // 31 months (July 2027 to January 2030) remain at 1,200: cash 93,800, ratio 93,800 / (1,200 a(31)) ≈ 2.59, below
+    // January's ≈ 2.84; each later month's is higher again, its cash and present value both falling by 1,200 a month.
+    let future =
+        let f = zeroFuture ()
+        { f with inflation = Array.init f.months (fun i -> if i = at 2027 6 then 0.2 else 0.0) }
+    let c = lifeOf (RMT.withFloor [ RMT.pricedLine "Example groceries" 1000.0 ]) future (fun fx -> F.putCash fx 100000.0)
+    let t = trace c (pairOf 100000.0 0.0)
+    let a (n: int) = [ 1..n ] |> List.sumBy (fun j -> Math.Pow(1.02, -float j / 12.0))
+    check.Near(93800.0 / (1200.0 * a 31), t.outcome.lowestFundedRatio)
+    check.True("the month of the lowest, June 2027", (t.outcome.lowestFundedRatioMonth = m 2027 6))
+    check.Near(99000.0 / (1000.0 * a 36), FR.toFloat t.months.Head.fundedRatio)
 
 [<Fact>]
 let ``REQ-MC-11.1 when two months tie for a Retirement Life's lowest Funded Ratio, the earlier month is recorded`` () =

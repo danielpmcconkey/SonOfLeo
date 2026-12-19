@@ -14,8 +14,9 @@ open Business.FinancialServices.MonteCarlo.MonthSequence
 
 /// What a Retirement Life is run with besides its starting state and tested pair. path is the expected path of the
 /// Assumption Set under test (every plan projects on it) and fundedRatioRates that set's rates for the Funded Ratio.
-/// replayWindowEnd, for a historical replay, is the window's last month: the Funded Ratio at its end is recorded,
-/// and with stopAtWindowEnd the Life stops there. historyEnds, for a replay whose history ends before the Horizon, is
+/// replayWindowEnd, for a historical replay, is the window's last month: the Funded Ratio at the end of the window the
+/// Life lived is recorded (at the window's last month, or at the bankrupt month of a replay bankrupt within it), and
+/// with stopAtWindowEnd the Life stops there. historyEnds, for a replay whose history ends before the Horizon, is
 /// its last month of history: the Life lives no further (its Future runs on only for the rules values and plans of
 /// that year). life names the Life in a failing plan's error.
 type RetirementInputs =
@@ -82,13 +83,13 @@ type Traced =
 
 /// The Life's start at the Retirement Date, in place: the tested pair rescaled into the state (not for an Unrescaled
 /// Life), and every grant still outstanding forfeited, since the primary Person does not work from the Retirement Date.
-let start (inputs: RetirementInputs) (pair: TestedPair) (s: LifeState) : Rescale.Rescaling option =
+let start (inputs: RetirementInputs) (pair: TestedPair) (s: LifeState) : Result<Rescale.Rescaling option, MonteCarloError> =
     let rescaling =
         match pair with
-        | Unrescaled -> None
+        | Unrescaled -> Ok None
         | Pair(available, locked) ->
             let inflation = WorkingLife.inflationAt inputs.tables inputs.retirementDate
-            Some(Rescale.forRetirement inputs.ctx inputs.retirementDate inflation available locked s)
+            Rescale.forRetirement inputs.ctx inputs.retirementDate inflation available locked s |> Result.map Some
     for g in 0 .. s.layout.grantCount - 1 do
         setGrantValue g 0.0<usd> s
     rescaling
@@ -130,7 +131,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
     let m0 = inputs.retirementDate
     let last = lastMonth inputs
     let horizon = ctx.runTables.lastMonth
-    let annuities = FundedRatio.annuities inputs.fundedRatioRates (FundedRatio.scheduleFor ctx m0)
+    let annuities = FundedRatio.annuities inputs.fundedRatioRates (FundedRatio.scheduleFor ctx m0 inputs.socialSecurityPaid)
     let t0 = TaxSettlement.start ctx m0 s
     let fundedRatioAt (r: Retirement) (month: Month.Month) (o: MonthOutcome) (levels: FundedRatio.SocialSecurityLevel list) =
         let health =
@@ -152,11 +153,15 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
         let lowestMonth = ref m0
         let belowMinimum = ref false
         let windowRatio: float option ref = ref None
+        let lastRatio = ref FundedRatio.FullyFunded
         let bankruptcy: Bankruptcy option ref = ref None
-        // Social Security's levels change only with the month's year and its cost-of-living increases (December).
-        let levels: ((int * bool) * FundedRatio.SocialSecurityLevel list) option ref = ref None
+        // Social Security's levels change only with the month's year and its cost-of-living increases (December),
+        // once every primary insurance amount is fixed; before then, every month.
+        let! levelsFixedFrom = FundedRatio.levelsFixedFrom r
+        let levels: ((int * bool * int) * FundedRatio.SocialSecurityLevel list) option ref = ref None
         let levelsFor (month: Month.Month) =
-            let key = Month.year month, Month.monthOfYear month = 12
+            let key =
+                Month.year month, Month.monthOfYear month = 12, (if month < levelsFixedFrom then Month.monthsFrom m0 month else -1)
             match levels.Value with
             | Some(k, l) when k = key -> Ok l
             | _ ->
@@ -225,6 +230,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                         lowestMonth.Value <- month
                     if FundedRatio.toFloat ratio < c.test.fundedRatioMinimum then
                         belowMinimum.Value <- true
+                    lastRatio.Value <- ratio
                     if Some month = inputs.replayWindowEnd then
                         windowRatio.Value <- Some(FundedRatio.toFloat ratio)
                     match outcome.settlement with
@@ -288,10 +294,10 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                 inputs.replayWindowEnd
                 |> Option.bind (fun windowEnd ->
                     windowRatio.Value
-                    |> Option.orElse (if bankruptcy.IsSome then Some(FundedRatio.toFloat lowest) else None)
+                    |> Option.orElse (if bankruptcy.IsSome then Some(FundedRatio.toFloat lastRatio.Value) else None)
                     |> Option.map (fun ratio ->
                         { windowEnd = windowEnd
-                          fundedRatioAtWindowEnd = ratio })) }
+                          fundedRatioAtEndOfLivedWindow = ratio })) }
         return outcome, List.ofSeq records
     }
 
@@ -299,10 +305,9 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
 /// Retirement Date): one state may serve Life after Life, since every field is overwritten.
 let runRetirementOn (s: LifeState) (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
     resetFrom snapshot s
-    start inputs pair s |> ignore
-    live inputs false s |> Result.map fst
+    start inputs pair s |> Result.bind (fun _ -> live inputs false s |> Result.map fst)
 
-/// A Retirement Life (REQ-MC-6.2, 7.1, 11.1) from the Projection Life's state at the Retirement Date: rescaled to the
+/// A Retirement Life from the Projection Life's state at the Retirement Date: rescaled to the
 /// tested pair (or not, for Unrescaled), lived from the Retirement Date to the Horizon or until bankrupt, its outcome
 /// recorded with the policy it ran under.
 let runRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
@@ -312,9 +317,11 @@ let runRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPa
 /// made, the month's Funded Ratio and any Forced Equity Sale.
 let traceRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<Traced, MonteCarloError> =
     let s = LifeState.ofSnapshot inputs.ctx.layout snapshot
-    let rescaling = start inputs pair s
-    live inputs true s
-    |> Result.map (fun (outcome, months) ->
-        { outcome = outcome
-          rescaling = rescaling
-          months = months })
+    result {
+        let! rescaling = start inputs pair s
+        let! outcome, months = live inputs true s
+        return
+            { outcome = outcome
+              rescaling = rescaling
+              months = months }
+    }

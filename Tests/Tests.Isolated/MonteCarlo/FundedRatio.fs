@@ -136,7 +136,7 @@ let ``REQ-MC-11.1 the Funded Ratio counts no flow for a month beginning on or af
     // The Horizon birthday is 15 January 2030: January 2030 begins before it, February 2030 after. A fixed Floor Line
     // of 1,000 a month from the Retirement Date (January 2027). Zero rates.
     let c = cashLife (RMT.withFloor [ RMT.fixedLine "Example groceries" 1000.0 ]) (zeroFuture ()) 100000.0
-    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1)
+    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
     check.True("the schedule ends with January 2030", (schedule.last = m 2030 1))
     check.Int(37, schedule.fixedNominal.Length)
     let a = FR.annuities (FR.rates 0.0 0.0 0.0 0.0) schedule
@@ -177,7 +177,7 @@ let ``REQ-MC-11.1 a fixed nominal Floor Line enters the Funded Ratio at the same
         let f = zeroFuture ()
         { f with inflation = Array.create f.months 0.01 }
     let c = cashLife (RMT.withFloor [ RMT.fixedLine "Example mortgage" 1000.0 ]) future 100000.0
-    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1)
+    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
     for k in 0 .. schedule.fixedNominal.Length - 1 do
         check.Near(1000.0, float schedule.fixedNominal[k])
     let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
@@ -243,8 +243,39 @@ let ``REQ-MC-11.1 healthcare in the Funded Ratio grows at expected inflation plu
     check.Near(cash / pv, ratioOf ratio)
 
 [<Fact>]
-let ``REQ-MC-11.1 rent reduces the Funded Ratio's present value from its level in the month, a price-indexed rent growing at expected inflation`` () =
-    Assert.Fail "step-9 concern (s10-step9-concerns.md): rent is fixed nominal by REQ-MC-3.18; a price-indexed rent cannot be configured"
+let ``REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present value as a fixed nominal flow, discounted at the nominal rate`` () =
+    let check = Check()
+    // Rent of 600 a month (fixed nominal, from January 2026) against a fixed Floor of 1,000; prices rising 1% a month
+    // in the Future and 3% a year expected: rent stays 600 in every month and the net flow is 400. At January 2027's
+    // end, judged at expected inflation 3% (real 2%), d = (1.02 × 1.03)^(1/12) − 1:
+    // PV = (1,000 − 600) × Σ (1 + d)^−j over the 36 months after January, rent's own part 600 × Σ (1 + d)^−j.
+    let future =
+        let f = zeroFuture ()
+        { f with inflation = Array.create f.months 0.01 }
+    let rented (rent: float) (c: Configuration) =
+        { c with
+            floor = [ RMT.fixedLine "Example groceries" 1000.0 ]
+            rental =
+                Some
+                    { property = "Example Rental Duplex"
+                      rent = [ { from = m 2026 1; monthly = usd rent } ]
+                      depreciationAssets = [] } }
+    let c = cashLife (rented 600.0) future 100000.0
+    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
+    for k in 0 .. schedule.fixedNominal.Length - 1 do
+        check.Near(400.0, float schedule.fixedNominal[k])
+    let d = Math.Pow(1.02 * 1.03, 1.0 / 12.0) - 1.0
+    let annuity = geometric (1.0 / (1.0 + d)) monthsAfterJanuary2027
+    let a = FR.annuities (ratesAt 0.03 c.fx.ctx) schedule
+    check.Near(400.0 * annuity, float (FR.presentValue a (m 2027 1) (levelsOf 1.0 0.0 [])))
+    // The Life's own ratio at January's end: its Portfolio (household cash, from its state) over that present value.
+    let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
+    let ratio, cash = ratioAt i c (pairOf 100000.0 0.0) (m 2027 1)
+    check.Near(cash / (400.0 * annuity), ratioOf ratio)
+    // Without the rent the present value is 600 × Σ (1 + d)^−j higher.
+    let unrented = cashLife (rented 0.0) future 100000.0
+    let b = FR.annuities (ratesAt 0.03 c.fx.ctx) (FR.scheduleFor unrented.fx.ctx (m 2027 1) RM.Payable)
+    check.Near(1000.0 * annuity, float (FR.presentValue b (m 2027 1) (levelsOf 1.0 0.0 [])))
 
 [<Fact>]
 let ``REQ-MC-11.1 an entitled Person's Social Security reduces the Funded Ratio's present value at the month's payable benefit, not the scheduled one, growing at expected inflation`` () =
@@ -314,7 +345,8 @@ let ``REQ-MC-11.1 the Funded Ratio's growth and discount use the expected inflat
 [<Fact>]
 let ``REQ-MC-11.1 when rent and Social Security equal or exceed the remaining flows, the present value is zero or less and the Life is fully funded, passing any minimum K`` () =
     let check = Check()
-    // Rent of 1,000 a month against a fixed Floor of 1,000 (present value 0) and of 800 (negative), with no assets.
+    // Fixed nominal flows net of rent: a Floor of 1,000 less rent of 1,000 (0 in every month: present value 0), and a
+    // Floor of 800 less rent of 1,000 (−200 in every month: negative), with no assets.
     let equal = FR.annuities (FR.rates 0.0 0.02 0.0 0.0) (scheduleOf [ 0.0; 0.0; 0.0 ] [ 0.0; 0.0; 0.0 ] (noSocialSecurity 3))
     let below = FR.annuities (FR.rates 0.0 0.02 0.0 0.0) (scheduleOf [ 0.0; 0.0; 0.0 ] [ -200.0; -200.0; -200.0 ] (noSocialSecurity 3))
     check.True("a present value of zero is fully funded", (FR.compute equal (m 2027 1) (levelsOf 1.0 0.0 []) 0.0<usd> = FR.FullyFunded))
@@ -349,3 +381,168 @@ let ``REQ-MC-11.1 the Funded Ratio at the end of the Life's last month, with no 
     let before = traced.months[traced.months.Length - 2]
     check.True("December 2029's ratio is finite", (FR.toFloat before.fundedRatio < Double.PositiveInfinity))
 
+
+// ---------------------------------------------------------------------------------------------
+// Social Security in a Life's Funded Ratio
+// ---------------------------------------------------------------------------------------------
+
+/// The primary Person's Social Security: the claiming age (whole years) and the configured record (years before the
+/// as-of year); the spouse keeps the exemplar's.
+let private primaryClaims (age: int) (record: (int * float) list) (c: Configuration) =
+    let ss = c.socialSecurity
+    { c with
+        socialSecurity =
+            { ss with
+                primary =
+                    { ss.primary with
+                        claimingAge = { years = age; months = 0 }
+                        earningsRecord = record |> List.map (fun (y, a) -> y, usd a) |> Map.ofList } } }
+
+/// The Retirement the Life prepares at its start.
+let private retirementOf (c: LifeCase) (paid: RM.SocialSecurityPaid) =
+    RM.prepare c.fx.ctx c.future c.fx.tables c.retirementDate paid false (LS.ofSnapshot c.fx.ctx.layout c.snapshot) |> orFail
+
+// The primary Person born 10 June 1964 (62 in 2026, the eligibility year; indexing year 2024; full retirement age 67,
+// attained 9 June 2031), claiming at 63: attained 9 June 2027, so first paid in July 2027, 47 months before June 2031.
+// Earnings: 150,000 in 2025 (configured) and in 2026 (the working year), nothing in 2027; both after the indexing
+// year, so at face value: AIME = ⌊300,000 / 420⌋ = 714, below 2026's first bend point (1,286): PIA = 0.9 × 714 =
+// 642.60. 2026's cost-of-living increase (3.6%, from December 2026): 642.60 × 1.036 = 665.73, 665.70 rounded down to
+// $0.10. Reduction: 36 × 5/9% + 11 × 5/12% = 24.5833%; the benefit ⌊665.70 × 0.7541667⌋ = 502 at January 2027's level.
+// The spouse (born 3 September 1978, indexing year 2038) is paid nothing before the Horizon. A fixed Floor of 3,000;
+// household cash 100,000; the Future flat; judged at expected inflation 3% with the rules data's real-wage
+// differential 1.14%.
+let private born1964 = LocalDate(1964, 6, 10)
+
+let private claimantLife (horizonAge: int) =
+    lifeCase
+        (F.setup born1964
+         |> horizon horizonAge (m 2029 6)
+         |> RMT.configure (primaryClaims 63 [ 2025, 150000.0 ] >> RMT.withFloor [ RMT.fixedLine "Example groceries" 3000.0 ]))
+        (zeroFuture ())
+        (m 2027 1)
+        (fun fx ->
+            F.putCash fx 100000.0
+            LS.setEarnings 2026 (usd 150000.0) fx.s)
+
+/// The present value at January 2027's end of the Floor less the benefit of 502 from July 2027 (month 6), over the
+/// months 1 … last after January: the benefit grows at the wage rate to July 2027 and at prices after, each month's
+/// paid at `paid` of its year.
+let private claimantPv (last: int) (paid: int -> float) =
+    let d = Math.Pow(1.02 * 1.03, 1.0 / 12.0) - 1.0
+    let g = Math.Pow(1.03, 1.0 / 12.0)
+    let w = Math.Pow(1.03 * 1.0114, 1.0 / 12.0)
+    let floor = 3000.0 * geometric (1.0 / (1.0 + d)) last
+    let benefit =
+        [ 6..last ]
+        |> List.sumBy (fun j ->
+            let year = Month.year (m 2027 1 |> Month.addMonths j)
+            502.0 * Math.Pow(w, 6.0) * Math.Pow(g, float (j - 6)) * paid year / Math.Pow(1.0 + d, float j))
+    floor - benefit
+
+[<Fact>]
+let ``REQ-MC-11.1 a Person entitled after the month and before the Horizon enters the Funded Ratio at the benefit their primary insurance amount gives at the month's level`` () =
+    let check = Check()
+    let c = claimantLife 66
+    check.Near(0.0114, c.fx.ctx.settings.realWageDifferential)
+    let r = retirementOf c RM.Payable
+    let levels = FR.socialSecurityLevels r (ratesAt 0.03 c.fx.ctx) (m 2027 1) |> orFail
+    // The spouse is left out; the primary Person's own benefit, with no spousal part before the Horizon.
+    check.Int(1, levels.Length)
+    check.Near(502.0, float levels.Head.ownBenefit)
+    check.True("first paid July 2027", (levels.Head.firstBenefitMonth = m 2027 7))
+
+[<Fact>]
+let ``REQ-MC-11.1 a Life's Funded Ratio counts a Person's benefit that starts after the month and before the Horizon, growing at the wage rate to its first month and at expected inflation after`` () =
+    let check = Check()
+    // The Horizon at 66: 10 June 2030, the last month June 2030, 41 months after January 2027. Cash at January's end:
+    // 100,000 less January's Floor.
+    let c = claimantLife 66
+    let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
+    let ratio, cash = ratioAt i c (pairOf 100000.0 0.0) (m 2027 1)
+    check.Near(97000.0, cash)
+    check.Near(97000.0 / claimantPv 41 (fun _ -> 1.0), ratioOf ratio)
+
+[<Fact>]
+let ``REQ-MC-12.12 in the scheduled-benefits sensitivity a Life's Funded Ratio counts each Person's scheduled Social Security, not the payable fraction of it`` () =
+    let check = Check()
+    // The Horizon at 71: 10 June 2035, the last month June 2035, 101 months after January 2027. The rules data's
+    // payable fraction is 1 to 2033, 0.83 in 2034 and 0.834 in 2035; the scheduled benefit is paid whole.
+    let c = claimantLife 71
+    let schedule (paid: RM.SocialSecurityPaid) = FR.scheduleFor c.fx.ctx (m 2027 1) paid
+    let at (s: FR.Schedule) (month: Month.Month) = s.payableFraction[Month.monthsFrom s.first month]
+    check.Near(0.83, at (schedule RM.Payable) (m 2034 6))
+    check.Near(1.0, at (schedule RM.Scheduled) (m 2034 6))
+    check.Near(1.0, at (schedule RM.Scheduled) (m 2035 6))
+    let payable year = if year = 2034 then 0.83 elif year = 2035 then 0.834 else 1.0
+    let ratioUnder (paid: RM.SocialSecurityPaid) =
+        let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx; socialSecurityPaid = paid }
+        ratioAt i c (pairOf 100000.0 0.0) (m 2027 1)
+    let scheduled, cashS = ratioUnder RM.Scheduled
+    let payableRatio, cashP = ratioUnder RM.Payable
+    check.Near(97000.0, cashS)
+    check.Near(97000.0, cashP)
+    check.Near(97000.0 / claimantPv 101 (fun _ -> 1.0), ratioOf scheduled)
+    check.Near(97000.0 / claimantPv 101 payable, ratioOf payableRatio)
+
+// The primary Person born 15 January 1970 (eligibility year 2032, indexing year 2030), claiming at 62: attained 14
+// January 2032, first paid February 2032, 59 months before full retirement age (January 2037): reduction 36 × 5/9% +
+// 23 × 5/12% = 29.5833%. Earnings: 210,000 in 2025 (configured), nothing in 2026 or 2027. The Horizon at 66 (15
+// January 2036). In January 2027 the primary insurance amount is not fixed: 2030's wage index is still to come.
+let private unfixedLife (future: Future) =
+    lifeCase
+        (F.setup F.bornJan1970 |> horizon 66 (m 2029 6) |> RMT.configure (primaryClaims 62 [ 2025, 210000.0 ]))
+        future
+        (m 2027 1)
+        (fun fx ->
+            F.putCash fx 100000.0
+            LS.setEarnings 2026 0.0<usd> fx.s)
+
+/// A month's level by hand, at expected inflation 3% and the as-of inflation 2.7%: 2030's wage index is 2025's
+/// (72,800.33) grown by the as-of inflation from January 2025 to the Future's start (December 2026, 23 months:
+/// 1.027 × 1.027^(11/12)), by the Life's own inflation from December 2026 through the month (none), by expected
+/// inflation in the `expected` months after it to December 2029, and by 1.0114^5, to the cent. 2025's 210,000 is indexed
+/// by it to the cent; AIME the total over 420, rounded down to the dollar; the PIA 90% of it (below 2032's first bend
+/// point, 180 × that index / 9,779.44), rounded down to $0.10: January 2032's amount. Brought back the `back` months
+/// from January 2032 to the month at w = (1.03 × 1.0114)^(1/12), times the reduction factor, rounded down to the dollar.
+/// January 2027: 35 months expected, 60 back; June 2027: 30 and 55.
+let private unfixedLevelAt (expected: int) (back: int) =
+    let p = Math.Pow(1.03, 1.0 / 12.0)
+    let growth = 1.027 * Math.Pow(1.027, 11.0 / 12.0) * Math.Pow(p, float expected)
+    let awi2030 = Math.Round(72800.33 * growth * Math.Pow(1.0114, 5.0), 2)
+    let indexed = Math.Round(210000.0 * awi2030 / 72800.33, 2)
+    let aime = Math.Floor(indexed / 420.0)
+    Assert.True(aime < Math.Round(180.0 * awi2030 / 9779.44), "below the first bend point")
+    let pia = Math.Floor(0.9 * aime * 10.0 + 1e-6) / 10.0
+    let w = Math.Pow(1.03 * 1.0114, 1.0 / 12.0)
+    Math.Floor(pia / Math.Pow(w, float back) * (1.0 - (36.0 * 5.0 / 9.0 + 23.0 * 5.0 / 12.0) / 100.0))
+
+[<Fact>]
+let ``REQ-MC-11.1 a primary insurance amount not yet fixed in the month enters the Funded Ratio projected on the Life's inflation through the month and expected inflation plus the real-wage differential after it, brought back to the month at that wage rate`` () =
+    let check = Check()
+    let c = unfixedLife (zeroFuture ())
+    check.Near(0.027, (configuration c.fx.ctx.household).economy.inflationAtAsOf)
+    let r = retirementOf c RM.Payable
+    let levels = FR.socialSecurityLevels r (ratesAt 0.03 c.fx.ctx) (m 2027 1) |> orFail
+    check.Int(1, levels.Length)
+    check.True("first paid February 2032", (levels.Head.firstBenefitMonth = m 2032 2))
+    check.Near(unfixedLevelAt 35 60, float levels.Head.ownBenefit)
+    // In June 2027 the amount is projected from June's end and brought back to June.
+    let june = FR.socialSecurityLevels r (ratesAt 0.03 c.fx.ctx) (m 2027 6) |> orFail
+    check.Near(unfixedLevelAt 30 55, float june.Head.ownBenefit)
+
+[<Fact>]
+let ``REQ-MC-11.1 a not-yet-fixed primary insurance amount's level in the Funded Ratio does not depend on the Future's inflation after the month`` () =
+    let check = Check()
+    // The same Life on a Future whose inflation is 1% every month from February 2027 (and so whose own 2030 wage index,
+    // and the primary insurance amount it pays, are higher): January 2027's level is unchanged.
+    let later =
+        let f = zeroFuture ()
+        { f with inflation = Array.init f.months (fun i -> if i >= at 2027 2 then 0.01 else 0.0) }
+    let flat = unfixedLife (zeroFuture ())
+    let inflated = unfixedLife later
+    let paidPia (c: LifeCase) = float (retirementOf c RM.Payable).primaryEntitlement.piaAtEligibility
+    check.True("the Life's own primary insurance amount differs", (paidPia inflated > paidPia flat))
+    let levelOn (c: LifeCase) =
+        (FR.socialSecurityLevels (retirementOf c RM.Payable) (ratesAt 0.03 c.fx.ctx) (m 2027 1) |> orFail).Head.ownBenefit
+    check.Near(float (levelOn flat), float (levelOn inflated))
+    check.Near(unfixedLevelAt 35 60, float (levelOn inflated))

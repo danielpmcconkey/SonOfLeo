@@ -132,3 +132,43 @@ The table gives k and xUnit's first lines for round 1 and round k.
 | RetirementMonth.fs | `REQ-MC-3.14 a Lump Sum still to come adds the present value of its inflated amount in its month to the Funded Ratio's present value, and a Lump Sum already paid adds nothing` | 4 | Assert.Equal() Failure: Values are not within 6 decimal places / Expected: 9951.6157750000002 (rounded from 99… | Assert.Equal() Failure: Values are not within 6 decimal places / Expected: 1 (rounded from 1) / Actual:   0 (r… |
 | TaxSettlement.fs | `REQ-MC-7.9 an amount still carried when the Life reaches the Horizon is never charged and does not make the Life bankrupt` | 5 | the Life's last month is the Horizon's, December 2029 | the Life is not bankrupt |
 | AnnualPlan.fs | `REQ-MC-9.2 a plan is made in each January after the Retirement Date and in the Retirement Date's month, and in no other month` | 6 | Assert.Equal() Failure: Values differ / Expected: 21 / Actual:   20 | growth before the plan |
+
+## Fixer (2026-12-19)
+
+Every test the fixer added or changed was perturbed with the harness's `MC_PERTURB=n` (n = 1 … 45, one build, no
+source edited between rounds; FundedRatio.fs, RetirementLife.fs and Rescale.fs run in each round). In each test below
+the rounds that failed are exactly 1 … k, k its number of assertions, and round k + 1 passed. The June check added to
+the not-yet-fixed level test afterwards was rerun alone: rounds 1 … 5 failed, 6 passed.
+
+| File | Test | k |
+|---|---|---|
+| FundedRatio.fs | `REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present value as a fixed nominal flow, discounted at the nominal rate` | 40 |
+| FundedRatio.fs | `REQ-MC-11.1 a Person entitled after the month and before the Horizon enters the Funded Ratio at the benefit their primary insurance amount gives at the month's level` | 4 |
+| FundedRatio.fs | `REQ-MC-11.1 a Life's Funded Ratio counts a Person's benefit that starts after the month and before the Horizon, growing at the wage rate to its first month and at expected inflation after` | 2 |
+| FundedRatio.fs | `REQ-MC-12.12 in the scheduled-benefits sensitivity a Life's Funded Ratio counts each Person's scheduled Social Security, not the payable fraction of it` | 7 |
+| FundedRatio.fs | `REQ-MC-11.1 a primary insurance amount not yet fixed in the month enters the Funded Ratio projected on the Life's inflation through the month and expected inflation plus the real-wage differential after it, brought back to the month at that wage rate` | 5 |
+| FundedRatio.fs | `REQ-MC-11.1 a not-yet-fixed primary insurance amount's level in the Funded Ratio does not depend on the Future's inflation after the month` | 3 |
+| RetirementLife.fs | `REQ-MC-6.2 REQ-MC-11.1 a household whose spouse's Social Security indexing year falls after the Horizon runs its Lives through the runner, the spouse paid nothing and counted for nothing before the Horizon` | 6 |
+| RetirementLife.fs | `REQ-MC-6.4 the runner gives a Retirement Life the same outcome whether its Projection Life is kept, dropped for another group's, never projected, or the Lives are run in parallel` | 7 |
+| RetirementLife.fs | `REQ-MC-11.1 a Retirement Life records the lowest of its month-end Funded Ratios and the month it occurred` (expected values now by hand) | 3 |
+| RetirementLife.fs | `REQ-MC-11.1 equity the bucket arrangement sells in the Retirement Date's month is not a Forced Equity Sale, however deep the Drawdown` | 3 |
+| RetirementLife.fs | `REQ-MC-11.1 equity sold to fund December's tax true-up with Drawdown deeper than the configured depth is a Forced Equity Sale` | 4 |
+| RetirementLife.fs | `REQ-MC-11.1 a bankrupt Life's Funded Ratio is measured at the end of its bankrupt month, and a replay bankrupt within its window records that ratio as the ratio at the end of its lived window` | 5 |
+| Rescale.fs | `REQ-MC-6.2 REQ-MC-6.5 where the Projection Life has no locked funds and the primary Person's employer plan is available by the rule of 55, the locked amount enters a locked account, so the Life holds the tested pair` | 6 |
+| Rescale.fs | `REQ-MC-6.2 a positive locked amount for a household with no account locked at the Retirement Date fails the Life, naming the Retirement Date and the amount` | 3 |
+
+Each Src fix was also undone alone (one edit, build, run, restore) and its tests failed:
+
+| Fix undone | Tests that failed |
+|---|---|
+| CR-3: the not-yet-fixed PIA on the Life's own rules values (the Future after the month) | both not-yet-fixed tests |
+| CR-3: brought back from January of the month's year, not from the month | the not-yet-fixed level test (its June check) |
+| CR-2: the payable fraction in the scheduled-benefits sensitivity | the REQ-MC-12.12 test |
+| CR-5: the entitlement computed whatever the indexing year | the short-Horizon runner test |
+| CR-10: the lowest ratio recorded for a replay bankrupt in its window | the bankrupt-month test |
+| AR-1: the locked amount into the primary Person's plan whatever its availability | the rule-of-55 test and the guard test |
+| CR-8 (the cache read by another Life's key) | the runner REQ-MC-6.4 test |
+
+The rename of `ReplayWindowEnd.fundedRatioAtWindowEnd` to `fundedRatioAtEndOfLivedWindow` in Replays.fs, Search.fs,
+FiTestStubs.fs and FiTestOrchestration.fs changes no assertion. The fully-funded test's comment (CR-14) was reworded
+only.

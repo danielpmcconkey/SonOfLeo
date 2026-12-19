@@ -1,6 +1,7 @@
 module Business.FinancialServices.MonteCarlo.Rescale
 
 open Business.FinancialServices.MonteCarlo
+open Business.FinancialServices.MonteCarlo.MonteCarloError
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.HouseholdConfig
 open Business.FinancialServices.MonteCarlo.Availability
@@ -52,15 +53,17 @@ let private scaleAccount (account: int) (factor: float) (s: LifeState) =
     setContributionBasis account (contributionBasis account s * factor) s
     setPriorDecember31Balance account (priorDecember31Balance account s * factor) s
 
-/// A Retirement Life's start (REQ-MC-6.2): the tested pair, in today's dollars, converted by the Life's cumulative
-/// inflation to the Retirement Date; every available holding (household cash included) multiplied by one factor so
-/// that available funds equal the available amount, every locked holding by another so that locked funds equal the
-/// locked amount, cost basis, contribution basis and each account's prior December 31 balance with them. A Roth account
-/// judged on its basis has its basis scaled by the available factor and the rest by the locked factor; every holding
-/// then moves by the account's new-to-old ratio, and its basis is the scaled basis, never above the new balance. The
-/// HSA is not rescaled. Where a side's funds are zero (or less), its holdings are emptied and the amount enters as new
-/// money at the account's target mix: available money in the brokerage (household cash without one), locked money in
-/// the primary Person's employer plan.
+/// A Retirement Life's start: the tested pair, in today's dollars, converted by the Life's cumulative inflation to the
+/// Retirement Date; every available holding (household cash included) multiplied by one factor so that available
+/// funds equal the available amount, every locked holding by another so that locked funds equal the locked amount,
+/// cost basis, contribution basis and each account's prior December 31 balance with them. A Roth account judged on its
+/// basis has its basis scaled by the available factor and the rest by the locked factor; every holding then moves by
+/// the account's new-to-old ratio, and its basis is the scaled basis, never above the new balance. The HSA is not
+/// rescaled. Where a side's funds are zero (or less), its holdings are emptied and the amount enters as new money at
+/// the account's target mix, into an account of that side as the FI test classified it (the rule of 55 included), so
+/// that the Life holds the pair tested: available money in the brokerage (household cash without one), locked money in
+/// the primary Person's employer plan if it is locked at the Retirement Date, otherwise in the first locked account. A
+/// positive locked amount with no locked account to hold it is an error: the FI test cannot test such a pair.
 let forRetirement
     (ctx: Context)
     (retirementDate: Month.Month)
@@ -68,7 +71,7 @@ let forRetirement
     (available: float<usdToday>)
     (locked: float<usdToday>)
     (s: LifeState)
-    : Rescaling =
+    : Result<Rescaling, MonteCarloError> =
     let classes = classifyAccounts ctx retirementDate
     let before = split ctx retirementDate s
     let target =
@@ -78,32 +81,43 @@ let forRetirement
         if funds > 0.0<usd> then Some(float (wanted / funds)) else None
     let fa = factor before.available target.available
     let fl = factor before.locked target.locked
-    let availableBy = fa |> Option.defaultValue 0.0
-    let lockedBy = fl |> Option.defaultValue 0.0
-    setHouseholdCash (householdCash s * availableBy) s
-    for a in 0 .. classes.Length - 1 do
-        match classes[a] with
-        | Available -> scaleAccount a availableBy s
-        | Locked -> scaleAccount a lockedBy s
-        | ContributionBasisOnly ->
-            let balance = accountBalance a s
-            let basis = basisPart a s
-            let scaledBasis = contributionBasis a s * availableBy
-            let newBalance = basis * availableBy + (balance - basis) * lockedBy
-            let ratio = if balance > 0.0<usd> then float (newBalance / balance) else 0.0
-            for slot in s.layout.accountSlots[a] do
-                setSlotValue slot (slotValue slot s * ratio) s
-                setSlotBasis slot (slotBasis slot s * ratio) s
-            setContributionBasis a (max 0.0<usd> (min scaledBasis newBalance)) s
-            setPriorDecember31Balance a (priorDecember31Balance a s * ratio) s
-        | NotCountable -> ()
-    if fa.IsNone then
-        match s.layout.brokerage with
-        | Some b -> WorkingLife.deposit ctx retirementDate b target.available s
-        | None -> setHouseholdCash (householdCash s + target.available) s
-    if fl.IsNone then
-        WorkingLife.deposit ctx retirementDate ctx.planAccount target.locked s
-    { before = before
-      target = target
-      availableFactor = fa
-      lockedFactor = fl }
+    let lockedHome =
+        if ctx.planAccount >= 0 && classes[ctx.planAccount] = Locked then
+            Some ctx.planAccount
+        else
+            classes |> Array.tryFindIndex (fun c -> c = Locked)
+    match fl, lockedHome with
+    | None, None when target.locked > 0.0<usd> ->
+        Error(RescaleLockedAmountWithoutLockedAccount(Month.toString retirementDate, float target.locked))
+    | _ ->
+        let availableBy = fa |> Option.defaultValue 0.0
+        let lockedBy = fl |> Option.defaultValue 0.0
+        setHouseholdCash (householdCash s * availableBy) s
+        for a in 0 .. classes.Length - 1 do
+            match classes[a] with
+            | Available -> scaleAccount a availableBy s
+            | Locked -> scaleAccount a lockedBy s
+            | ContributionBasisOnly ->
+                let balance = accountBalance a s
+                let basis = basisPart a s
+                let scaledBasis = contributionBasis a s * availableBy
+                let newBalance = basis * availableBy + (balance - basis) * lockedBy
+                let ratio = if balance > 0.0<usd> then float (newBalance / balance) else 0.0
+                for slot in s.layout.accountSlots[a] do
+                    setSlotValue slot (slotValue slot s * ratio) s
+                    setSlotBasis slot (slotBasis slot s * ratio) s
+                setContributionBasis a (max 0.0<usd> (min scaledBasis newBalance)) s
+                setPriorDecember31Balance a (priorDecember31Balance a s * ratio) s
+            | NotCountable -> ()
+        if fa.IsNone then
+            match s.layout.brokerage with
+            | Some b -> WorkingLife.deposit ctx retirementDate b target.available s
+            | None -> setHouseholdCash (householdCash s + target.available) s
+        match fl, lockedHome with
+        | None, Some home -> WorkingLife.deposit ctx retirementDate home target.locked s
+        | _ -> ()
+        Ok
+            { before = before
+              target = target
+              availableFactor = fa
+              lockedFactor = fl }

@@ -204,3 +204,59 @@ locked side with a positive locked amount can arise only through the Projected S
 - Module `Life` in RetirementLife.fs follows build-plan's `Life.runRetirement`.
 - The Roth employer plan's rollover is counted before the rescale through `InitialState.factsOf` (the rolled plan is
   judged as a Roth IRA), as §1 requires, and is tested at `Rescale.fs:446`.
+
+## Disposition (fixer, 2026-12-19)
+
+Merged `origin/montecarlo-build` first (the plan-stability fix; its LifeExactness constant kept).
+
+- **CR-1 — fixed (ruling).** The rent name is now `REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present
+  value as a fixed nominal flow, discounted at the nominal rate`, written by hand: rent of 600 against a fixed Floor of
+  1,000 with prices rising, the schedule's net 400 in every month, the present value 400 × Σ (1 + d)^−j, the Life's
+  own ratio, and 600 × Σ (1 + d)^−j more without the rent. The 9.1 "policy other than the baseline" name is withdrawn
+  (recorded in s10-name-review.md). The suite has no `Assert.Fail` left.
+- **CR-2 — fixed.** `FundedRatio.scheduleFor` takes the Life's `SocialSecurityPaid`: the payable fraction in the test,
+  1 in every year in the scheduled-benefits sensitivity. Tested on the schedule and on a Life's ratio worked by hand
+  (2034 and 2035, where the fractions are 0.83 and 0.834).
+- **CR-3 — fixed (ruling).** A primary insurance amount not yet fixed by the month (before the December ahead of the
+  Person's indexing year) is computed from each Person's earnings record (now kept on the `Retirement`) on rules
+  values projected from the Life's inflation through the month and the Assumption Set's expected inflation after it,
+  so each later year's wage index grows at expected inflation plus the real-wage differential. It is January of the
+  eligibility year's amount, brought back to the month at the expected wage rate, from which the annuity grows it; an
+  amount fixed but not yet in its eligibility year is brought back the same way. Each PIA is taken to the month's level
+  before the own/spousal formula (`SocialSecurity.scheduledBenefitWith`, now public). The levels cache keys on the
+  month until every PIA is fixed. Tested by hand in January and June 2027, and on a Future whose later inflation
+  differs (the level does not move; the Life's own PIA does).
+- **CR-4 — fixed.** `socialSecurityLevels` is tested directly (the fixed and the not-yet-fixed cases), and a Life's
+  ratio with a benefit starting in July 2027, before the Horizon, is worked by hand (PIA 642.60, 665.70 after 2026's
+  increase, 502 after the reduction; wage growth to July, prices after).
+- **CR-5 — fixed (ruling).** `SocialSecurity.entitlementThrough`: a Person whose indexing year is after the Horizon's
+  year gets a zero PIA (their first benefit month is years after the Horizon) and the Future is not extended;
+  `RetirementMonth.prepare` uses it and the Funded Ratio leaves out any Person first paid after the Horizon (a spousal
+  start after it adds nothing). Tested through the runner with the plain household at a Horizon of 60 (C-3's case).
+- **CR-6 — fixed.** The REQ ids are gone from both doc comments.
+- **CR-7 — fixed (documented).** The shared contract's two fields say +∞ means fully funded and is mapped to the
+  results' `FullyFunded` before storing; design §3.9 says slice 14 maps it to the report's and the store's
+  `FullyFunded`.
+- **CR-8 — fixed.** A real-runner test: sixteen Retirement Lives (four Futures, two candidates, rescaled and not) give
+  identical outcomes recomputed, kept, dropped by another Assumption Set's Projection Life, and four times over on
+  eight threads in reverse order. The memory note is for slice 14.
+- **CR-9 — tested; netting as ruled.** Only funding sales (step 5 and the true-up) count, and equity the arrangement
+  buys is not netted against them. Two tests: the arrangement's brokerage sale in deep Drawdown is not a sale; a
+  true-up funded from Roth stocks in Drawdown is December's sale, of the true-up less the cash left.
+- **CR-10 — fixed (ruling).** The bankrupt month's ratio is measured and recorded; a replay bankrupt within its window
+  records the ratio at its last lived month (the bankrupt month), no longer the lowest. The field is renamed
+  `ReplayWindowEnd.fundedRatioAtEndOfLivedWindow` and documented in the contract and design §3.11 (the results-side
+  `StoredReplay` field, slice 14's, is unchanged). Tested with a Life whose bankrupt month's ratio is above its lowest.
+- **CR-11 — no change** (accepted by the review). C-9's unreachable case is unchanged.
+- **CR-12 — fixed.** The lowest-ratio test now has a Life whose lowest month (June 2027, a 20% price jump) and ratio
+  (93,800 / (1,200 a(31))) are worked by hand, with January's ratio beside it.
+- **CR-13 — no change** (the readings agree).
+- **CR-14 — fixed.** The comment now describes the schedules as they are (Floor less rent, net 0 and −200).
+- **AR-1 — fixed (ruling).** Where locked funds are zero the locked amount enters the primary Person's employer plan
+  only if it is locked at the Retirement Date, otherwise the first account locked then (the same `classifyAccounts`
+  the split and the FI test's available funds use, the rule of 55 included). A positive locked amount with no locked
+  account fails the Life with `RescaleLockedAmountWithoutLockedAccount` (`Rescale.forRetirement` and `Life.start` now
+  return a Result). Tested: the rule-of-55 household holds the tested pair (102,000; 61,200) with the 401k empty, and
+  the guard on a household past 59½. The REQ-MC-6.2 text ("the primary Person's employer plan") was not edited; design
+  §3.10 records the ruling.
+- **AR-2 — no change.**

@@ -97,6 +97,9 @@ type Retirement =
       spouseIncomeCounted: bool
       primaryEntitlement: SocialSecurity.Entitlement
       spouseEntitlement: SocialSecurity.Entitlement
+      // Each Person's earnings record as it stands at the Retirement Date, nothing earned after it.
+      primaryEarnings: Map<int, float<usd>>
+      spouseEarnings: Map<int, float<usd>>
       depreciationRecoveryMonths: int
       socialSecurityMemo: SocialSecurityMemo
       floorMemo: MonthMemo<Schedules.FloorMonth>
@@ -143,10 +146,20 @@ let prepare
     result {
         let! settings = TaxSettlement.prepare ctx future tables retirementDate
         let! record = primaryEarningsRecord ctx settings.valueOf retirementDate s
+        // A Person whose indexing year is after the Horizon's is paid nothing in the Life; the Life's Future, which
+        // ends at the Horizon, cannot settle that year's wage index.
+        let lastYear = Month.year ctx.runTables.lastMonth
         let! primaryEntitlement =
-            SocialSecurity.entitlement ctx.rules settings.valueOf (claimingAge ss.primary.claimingAge) record (primary ctx.household).birthdate
+            SocialSecurity.entitlementThrough
+                lastYear
+                ctx.rules
+                settings.valueOf
+                (claimingAge ss.primary.claimingAge)
+                record
+                (primary ctx.household).birthdate
         let! spouseEntitlement =
-            SocialSecurity.entitlement
+            SocialSecurity.entitlementThrough
+                lastYear
                 ctx.rules
                 settings.valueOf
                 (claimingAge ss.spouse.claimingAge)
@@ -161,6 +174,8 @@ let prepare
               spouseIncomeCounted = spouseIncomeCounted
               primaryEntitlement = primaryEntitlement
               spouseEntitlement = spouseEntitlement
+              primaryEarnings = record
+              spouseEarnings = ss.spouse.earningsRecord
               depreciationRecoveryMonths = Depreciation.recoveryMonths recoveryYears
               socialSecurityMemo =
                 SocialSecurityMemo(

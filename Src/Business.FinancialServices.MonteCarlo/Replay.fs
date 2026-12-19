@@ -28,7 +28,7 @@ let passes (fundedRatioMinimum: float) (windowEnd: Month.Month) (outcome: Retire
     let bankruptWithin = outcome.bankruptcy |> Option.exists (fun (b: Bankruptcy) -> b.month <= windowEnd)
     let fundedAtEnd =
         outcome.replayWindow
-        |> Option.exists (fun (w: ReplayWindowEnd) -> w.fundedRatioAtWindowEnd >= fundedRatioMinimum)
+        |> Option.exists (fun (w: ReplayWindowEnd) -> w.fundedRatioAtEndOfLivedWindow >= fundedRatioMinimum)
     not bankruptWithin && fundedAtEnd
 
 type ReplayRecord =

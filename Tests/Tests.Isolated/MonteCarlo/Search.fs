@@ -79,7 +79,7 @@ let private passRuleRun (bankruptCount: int) (stressFreeCount: int) (replayFunde
             replayStartMonths = replayStarts }
     let outcome (request: LifeRequest) =
         if isReplay request then
-            { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = replayFundedRatio } }
+            { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = replayFundedRatio } }
         elif testedAmount request < 100.0 then bankrupt
         elif request.n <= bankruptCount then bankrupt
         elif request.n <= bankruptCount + stressFreeCount then fine
@@ -117,7 +117,7 @@ let ``REQ-MC-12.2 a candidate fails when one historical replay fails, the bankru
     let outcome (request: LifeRequest) =
         match request.source with
         | Replay start when start = m 1973 1 ->
-            { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtWindowEnd = 0.99 } }
+            { fine with replayWindow = Some { windowEnd = m 2060 6; fundedRatioAtEndOfLivedWindow = 0.99 } }
         | Replay _ -> fine
         | FromFutureSet _ when testedAmount request < 100.0 -> bankrupt
         | FromFutureSet _ -> if request.n <= 100 then bankrupt elif request.n <= 850 then fine else stressed

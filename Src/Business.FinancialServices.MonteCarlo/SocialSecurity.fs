@@ -287,6 +287,43 @@ let entitlement
               ownFactor = factor }
     }
 
+/// The indexing year of a Person's earnings: the eligibility year less the rules data's offset (two years).
+let indexingYear (rules: RulesData) (birthdate: LocalDate) : Result<int, MonteCarloError> =
+    result {
+        let! eligibility = eligibilityYear rules birthdate
+        let! offset = frozenValue Rows.indexingYearOffset rules
+        return eligibility - int offset
+    }
+
+/// `entitlement` for a Life whose rules values reach no further than `lastYear` (its Horizon's year). A Person whose
+/// indexing year is after it is paid nothing before the Horizon (the first benefit month falls years after it), so
+/// the primary insurance amount, which the Life's values cannot settle, is not computed and is taken as zero.
+let entitlementThrough
+    (lastYear: int)
+    (rules: RulesData)
+    (valueOf: RulesProjection.RulesValue)
+    (claimingAge: ClaimingAge)
+    (earnings: Map<int, float<usd>>)
+    (birthdate: LocalDate)
+    : Result<Entitlement, MonteCarloError> =
+    result {
+        let! indexing = indexingYear rules birthdate
+        if indexing <= lastYear then
+            return! entitlement rules valueOf claimingAge earnings birthdate
+        else
+            let! eligibility = eligibilityYear rules birthdate
+            let! first = firstBenefitMonth rules claimingAge birthdate
+            let! fra = fullRetirementMonth rules birthdate
+            let! factor = ownFactor rules birthdate first
+            return
+                { birthdate = birthdate
+                  eligibilityYear = eligibility
+                  piaAtEligibility = 0.0<usd>
+                  firstBenefitMonth = first
+                  fullRetirementMonth = fra
+                  ownFactor = factor }
+    }
+
 /// The month a Person's spousal benefit on the worker's record begins: their own first benefit month, but no
 /// earlier than the worker's.
 let spousalStart (person: Entitlement) (worker: Entitlement) : Month.Month =
@@ -295,10 +332,10 @@ let spousalStart (person: Entitlement) (worker: Entitlement) : Month.Month =
     else
         person.firstBenefitMonth
 
-/// The Person's scheduled benefit for the month with the cost-of-living increases effective by `levelMonth` only: as
+/// The Person's scheduled benefit for the month with each PIA as `piaOf` gives it at `levelMonth`: as
 /// scheduledBenefit, the PIAs taken at levelMonth's level (the year's need holds a benefit at its arrangement or
-/// refill month's level).
-let private scheduledBenefitWith
+/// refill month's level; the Funded Ratio, at the level the Life knows in its month).
+let scheduledBenefitWith
     (rules: RulesData)
     (piaOf: Entitlement -> Month.Month -> Result<float<usd>, MonteCarloError>)
     (person: Entitlement)
