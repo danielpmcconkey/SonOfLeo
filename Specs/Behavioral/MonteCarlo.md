@@ -108,6 +108,15 @@ Used exactly as defined here throughout this spec.
   holdings are reduced, net of equity bought in the same month, to fund outflows, while the
   Drawdown is deeper than the configured drawdown depth. An exchange inside a tax-deferred
   account that keeps the household's equity unchanged is not a sale of equity (REQ-MC-10.4).
+  Only equity in the Portfolio less the HSA counts, and only equity the bucket rule spends
+  (REQ-MC-10.4): stocks it spends because the cash and bond buckets cannot fund the outflow.
+  Equity sold for any other reason is not a Forced Equity Sale: the HSA's payments, and the
+  part of a withdrawal that an account pays in stocks because it holds too little of the class
+  the bucket rule spends and that no exchange mirrors. A sale because the cash and bond buckets
+  ran dry counts, whatever the household's wealth. (Hobson, under Dan's ruling, 2026-12-19: the
+  HSA is outside the buckets by design (REQ-MC-10.1), and the Forced Equity Sale exists to catch
+  the buckets failing. Dan, 2026-12-19, of a household failing on equity sales at a liquid
+  amount well above any plausible Requirement: "Automatic W".)
 - **Funded Ratio.** In a month: the Portfolio, with each tax-deferred balance reduced by the
   configured tax rate on withdrawal, divided by the present value of the remaining Floor Lines,
   Lump Sums and healthcare costs to the Horizon, less rent and Social Security. The flows start
@@ -1124,6 +1133,24 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   rescaled, on their own Future only. For each, the report gives whether it was bankrupt (with
   its Years Short) and whether it was a Stress-free Life, beside whether that Life meets the
   Requirement (REQ-MC-12.5), so any disagreement between the two shows. (2026-12-17)
+
+### Sanity
+
+- **REQ-MC-12.14** More money never makes a candidate worse. On a fixed candidate, Assumption
+  Set, correlation value and Future set, as the grid amount rises the bankruptcy share does not
+  rise and the Stress-free share does not fall, except by sampling noise. Every pair of adjacent
+  grid amounts on which either share moves the wrong way by more than two standard errors of the
+  difference between the two shares is named in the Run's report and in `progress`
+  (REQ-MC-13.7), with the two shares and their standard errors. A share's standard error is
+  √(p(1 − p)/n) over the n Lives it was measured on; an amount decided early (REQ-MC-12.6) is
+  measured on the Lives it ran. The check is run on the stored results of every Run. (Dan,
+  2026-12-19: "Automatic W".)
+- **REQ-MC-12.15** A household with ample money passes. On the invented exemplar, at a Portfolio
+  whose first-year Net Need, grossed up by the withdrawal tax rate, is at most 3% of countable
+  wealth, every candidate passes under every Assumption Set and both correlation values, and no
+  Life in it has a Forced Equity Sale caused by anything but exhausted cash and bond buckets.
+  - *Why:* Dan, 2026-12-19: "Automatic W". A model that fails a household this well off is
+    wrong, whatever its tests say.
 
 ## 13. Runs and results
 

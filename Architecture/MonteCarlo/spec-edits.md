@@ -215,3 +215,15 @@ bankruptcy, stress or passing. The Waived and Unenforceable tables are untouched
 | AR2-4, 5, 7 | Progress rendering in the routes; the fingerprint in the routes; RunUnit without `persistBatch`. | Moved to `ReportWriters/MonteCarloProgressWriter.fs`; to `Run.fs`; added. |
 | AR2-9 | Src/README usage and design.md's route list. | Updated. |
 | AR2-8, CR2-9, 10 | Tally field copies; comment on `dependsOn`; public helpers used only in their module. | Comment fixed; the rest left as nits (the order tests use the helpers). |
+
+## Third build: more money must never make things worse (2026-12-19, branch `montecarlo-build-3`)
+
+The trace behind these edits is `fes-trace.md`. Causes A and B there (the buckets sized without the tax they pay) are
+not settled by these edits and wait on Dan and Hobson.
+
+| # | Where | The change | Reason | Source |
+|---|---|---|---|---|
+| F3-1 | §1 Forced Equity Sale | Only equity in the Portfolio less the HSA counts; the HSA's payments are not Forced Equity Sales. | The HSA is outside the buckets by design (REQ-MC-10.1); the Forced Equity Sale exists to catch the buckets failing. From 65 every deep-drawdown month with a medical bill was a sale (`fes-trace.md`, cause D). | Hobson's ruling under Dan's answer to §9.6 Q13 |
+| F3-2 | §1 Forced Equity Sale | Only stocks the bucket rule spends because cash and bonds cannot fund the outflow count; the part of a withdrawal an account pays in stocks because it holds too little of the spent class, not mirrored, does not. A sale because the buckets ran dry counts whatever the wealth. | The brief's test: equity sold for any reason other than the bucket rule choosing it is not forced (`fes-trace.md`, cause C). REQ-MC-10.4's holdings rule is unchanged; only the Forced Equity Sale test changes. | The brief's ruling, applied |
+| F3-3 | REQ-MC-12.14 (new) | More money never makes a candidate worse; wrong-way steps beyond two standard errors are named in the report and in `progress`; checked on every Run. | Dan: "Automatic W". The build's words: "two standard errors" is the standard error of the difference between the two shares, √(p(1 − p)/n) each, and early-decided amounts use the Lives they ran. | Dan's ruling, brief Step 3; build |
+| F3-4 | REQ-MC-12.15 (new) | Ample money passes on the exemplar (first-year Net Need × (1 + withdrawal tax rate) ≤ 3% of countable wealth). | Dan: "Automatic W". | Dan's ruling, brief Step 3 |
