@@ -127,10 +127,10 @@ let damped: Pace =
 /// it) to the plan. The first pass whose step changes none of the planned withdrawal, the tax estimate and the expected
 /// credit by `convergence` or more gives the plan, the step's own. A plan not converged within `iterationLimit` passes
 /// fails, naming `life` and `year`. `pace` chooses the withdrawal the next pass starts from after two plain passes
-/// (unpaced: the step's). Once the expected credit, having been positive in a pass, comes out zero in a later one, it
-/// is held at zero for the rest of the iteration (the year's income crossing a credit limit back and forth has no fixed
-/// point; held, the plan settles on the year without the credit); the planned withdrawal and the tax estimate go on
-/// iterating with it held.
+/// (unpaced: the step's). Once the expected credit comes out zero after a positive pass for the second time (positive,
+/// zero, positive, zero: the year's income crossing a credit limit back and forth, which has no fixed point), it is held
+/// at zero for the rest of the iteration, and the plan settles on the year without the credit; the planned withdrawal
+/// and the tax estimate go on iterating with it held. A single zero pass that the iteration leaves again is not held.
 let solvePaced
     (pace: Pace)
     (life: string)
@@ -138,17 +138,19 @@ let solvePaced
     (step: Plan -> Result<Plan, MonteCarloError>)
     (initial: Plan)
     : Result<Plan, MonteCarloError> =
-    // before is the withdrawal of the plan before the last; fresh counts the passes since a paced one; credited is
-    // whether any pass has solved a positive expected credit; held whether the credit is held at zero.
-    let rec iterate (plan: Plan) (before: float<usd>) (fresh: int) (credited: bool) (held: bool) =
+    // before is the withdrawal of the plan before the last; fresh counts the passes since a paced one; drops counts the
+    // passes whose step solved a zero expected credit after a pass that solved a positive one; positive is whether the
+    // last pass's step solved a positive credit. The credit is held at zero from the second drop.
+    let rec iterate (plan: Plan) (before: float<usd>) (fresh: int) (drops: int) (positive: bool) =
         if plan.iterations >= iterationLimit then
             Error(PlanDidNotConverge(life, year, iterationLimit))
         else
             match step plan with
             | Error e -> Error e
             | Ok stepped ->
-                let held = held || (credited && stepped.expectedCredit = 0.0<usd>)
-                let credited = credited || stepped.expectedCredit > 0.0<usd>
+                let drops = if positive && stepped.expectedCredit = 0.0<usd> then drops + 1 else drops
+                let positive = stepped.expectedCredit > 0.0<usd>
+                let held = drops >= 2
                 let solved =
                     { stepped with
                         iterations = plan.iterations + 1
@@ -162,12 +164,12 @@ let solvePaced
                 elif fresh >= 2 then
                     let w = pace before plan.plannedWithdrawal solved.plannedWithdrawal
                     if w = solved.plannedWithdrawal then
-                        iterate solved plan.plannedWithdrawal (fresh + 1) credited held
+                        iterate solved plan.plannedWithdrawal (fresh + 1) drops positive
                     else
-                        iterate { solved with plannedWithdrawal = w } plan.plannedWithdrawal 0 credited held
+                        iterate { solved with plannedWithdrawal = w } plan.plannedWithdrawal 0 drops positive
                 else
-                    iterate solved plan.plannedWithdrawal (fresh + 1) credited held
-    iterate { initial with iterations = 0 } 0.0<usd> 0 false false
+                    iterate solved plan.plannedWithdrawal (fresh + 1) drops positive
+    iterate { initial with iterations = 0 } 0.0<usd> 0 0 false
 
 /// The plan's stopping rule alone: solvePaced with each pass starting from the step's own values.
 let solve (life: string) (year: int) (step: Plan -> Result<Plan, MonteCarloError>) (initial: Plan) : Result<Plan, MonteCarloError> =
@@ -220,8 +222,8 @@ let private hsaPaid (funded: FundedMonth) : float<usd> =
 /// the Assumption Set's expected path, under the Life's own rules — never bankrupt, an outflow it cannot fund left
 /// unfunded. The planned tax-deferred withdrawal, the tax estimate and the expected credit are solved together from
 /// none of each until none changes by $1 or more (solvePaced, its passes started from the damped withdrawal, the credit
-/// held at zero once it falls to zero from positive); a plan not converged within the iteration limit fails, naming
-/// `life` and the year. The state and tax state given are not changed.
+/// held at zero once it falls to zero from positive for the second time); a plan not converged within the iteration
+/// limit fails, naming `life` and the year. The state and tax state given are not changed.
 let make
     (scratch: Scratch)
     (r: Retirement)

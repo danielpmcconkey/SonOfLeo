@@ -44,3 +44,46 @@ positive credit and converged with it (2037: credit 44,280, planned withdrawal 3
 2038: credit 48,797, withdrawal 59,019, ACA income 95,604); now both converge with the credit held at zero (2037:
 withdrawal 67,382, ACA income 103,439; 2038: withdrawal 67,202, ACA income 106,706). Lives 4 and 1 are unchanged; all
 three still reach the Horizon. The constant was re-recorded: `0xA33B293CB9C99E9D` → `0x0E8973D549EC368F`.
+
+## Round 2: the hold only on a second drop to zero (build lead, 2026-12-19)
+
+The hold now fires only when the expected credit comes out zero after a positive pass for the second time (positive,
+zero, positive, zero). The first test was renamed for that claim, and a new name was added
+(`an expected credit that is zero in one iteration and positive again in the rest is not held at zero`). Both were
+committed as failing placeholders (13ab2d9), then Src was changed (`solvePaced` counts drops), then they were written.
+
+### Against the Src before round 2 (bf1ef6e, hold on the first drop), the tests as written
+
+| Test | Failure |
+|---|---|
+| `... comes out zero after being positive for the second time, it stays zero ...` | `Values differ`, Expected 6, Actual 4 (line 900: held from pass 2) |
+| `... zero in one iteration and positive again in the rest is not held at zero` | `Values differ`, Expected 4, Actual 3 (line 914: held from pass 2, converged on 0) |
+
+Against the Src before any hold (c7e212e): the first fails with `The annual plan for 2027 of the Life 7 of the Vanguard
+set did not converge within 100 iterations.`, and `a year whose income crosses the lower credit limit back and forth`
+fails at line 958 (PlanDidNotConverge), as in round 1; the new test passes there, as it should (no hold).
+
+### Each assertion perturbed (MC_PERTURB=n), one build
+
+| Round | Test (line) | Failure |
+|---|---|---|
+| 1 | second drop (900, iterations) | Expected 7 |
+| 2 | second drop (901, credit) | Expected 1 |
+| 3 | second drop (902, tax) | Expected 101 |
+| 4 | second drop (903, credits given) | `passes 3 and 4 are given the credit again, passes 5 and 6 none` |
+| 1 | positive again (914, iterations) | Expected 5 |
+| 2 | positive again (915, credit) | Expected 4,001.5 |
+| 3 | positive again (916, credits given) | `each pass is given the credit the one before solved` |
+| 1–4 | lower limit (955, 960, 961, 962) | as in round 1 |
+
+Round 5 passed. The lower-limit test, unchanged, still passes under the narrowed hold.
+
+### LifeExactness
+
+Under the narrowed hold the constant does not return to `0xA33B293CB9C99E9D`: Life 6's 2037 plan is a real flip-flop
+(expected credit 42,876 on pass 3, 0 on pass 4, 42,876 on pass 5, 0 on pass 6; ACA income 102,408 / 105,032 / 101,115 /
+104,600 about the cap), so it is held from pass 6 and converges on pass 16 with withdrawal 67,382 and no credit. Before
+any hold the damped iteration went on to a fixed point with the credit (44,280; withdrawal 36,797). Its 2038 plan, whose
+only drop is pass 8, is no longer held and converges with the credit (about 57,052). Lives 4 and 1 have no drop. Seen to
+fail: with round 1's constant the test failed, `Expected: 1047495748245796495`, `Actual: 4570175808779250622`;
+re-recorded `0x0E8973D549EC368F` → `0x3F6C86AF2B5EEBBE`.

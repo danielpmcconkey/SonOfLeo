@@ -729,8 +729,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     another; they are solved together by iteration until none changes by $1 or more. A plan that
     has not converged after 100 iterations fails the Run, naming the Life and the year. The
     plan's iteration starts from no withdrawal, no tax and no credit. (2026-12-18) If the expected
-    credit, having been positive, comes out zero in a later iteration (the year's income crossing a
-    limit of REQ-MC-8.2 back and forth), it is held at zero for the rest of the iteration.
+    credit comes out zero after being positive for the second time (positive, zero, positive, zero:
+    the year's income crossing a limit of REQ-MC-8.2 back and forth), it is held at zero for the
+    rest of the iteration; a single zero iteration followed by a positive credit again is not held.
     (2026-12-19)
   - *Funding a month.* In every age band, household cash (which receives income, REQ-MC-7.4)
     funds a month's outflows before any account is drawn, except the qualified medical costs the
