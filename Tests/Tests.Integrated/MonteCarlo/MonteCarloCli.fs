@@ -41,7 +41,7 @@ type MonteCarloCliTests(fixture: TestDataFixture) =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-13.2 a Run records each Assumption Set it used with every value it carried, filled values marked as filled`` () =
+    member _.``REQ-MC-5.2 REQ-MC-13.2 a Run records each Assumption Set it used with every value it carried, filled values marked as filled`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -81,7 +81,7 @@ type MonteCarloCliTests(fixture: TestDataFixture) =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run before any Life is simulated, naming the state`` () =
+    member _.``REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run, naming the state`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]

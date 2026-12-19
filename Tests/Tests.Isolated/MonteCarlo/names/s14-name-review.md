@@ -21,7 +21,7 @@ Named from the spec alone (Specs/Behavioral/MonteCarlo.md §2, §4, §6, §13 an
 - ``REQ-MC-13.2 the household configuration stored with a Run equals, value for value, the configuration file it read``
 - ``REQ-MC-4.4 REQ-MC-13.2 a Run records the version its rules file states, and a rules file stating another version records that other version``
 - ``REQ-MC-4.4 a Run given an alternate rules set records that set's version beside the current rules set's version``
-- ``REQ-MC-13.2 a Run records each Assumption Set it used with every value it carried, filled values marked as filled``
+- ``REQ-MC-5.2 REQ-MC-13.2 a Run records each Assumption Set it used with every value it carried, filled values marked as filled``
 - ``REQ-MC-5.9 REQ-MC-13.2 a Run records the market history file's version, and a changed market history file records a different version``
 - ``REQ-MC-13.2 a Run records each Future set it simulated with the configured number of Lives in it``
 - ``REQ-MC-9.1 REQ-MC-13.2 a Run records its policy's name and version and every parameter the configuration gave it``
@@ -30,7 +30,7 @@ Named from the spec alone (Specs/Behavioral/MonteCarlo.md §2, §4, §6, §13 an
 - ``REQ-MC-4.4 a rules file that states no version fails the Run before any Life is simulated, naming the file, and stores no Life``
 - ``REQ-MC-4.4 an alternate rules file that states no version fails the Run before any Life is simulated, naming that file``
 - ``REQ-MC-12.6 a configuration giving 999 Lives per Future set fails the Run before any Life is simulated, naming the number, and stores no Life``
-- ``REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run before any Life is simulated, naming the state``
+- ``REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run, naming the state``
 - ``REQ-MC-5.1 a configuration whose inflation rate at the as-of date is -100 percent or below fails the Run before any Life is simulated, naming the rate``
 - ``REQ-MC-11.1 after a Run the results database holds a record for each Life the Run simulated, in every Future set the report draws on``
 - ``REQ-MC-11.1 the aggregates a Run stores equal the aggregates recomputed from the Life records it stored``
@@ -56,3 +56,30 @@ Named from the spec alone (Specs/Behavioral/MonteCarlo.md §2, §4, §6, §13 an
 - **REQ-MC-13.4's "under the same model version".** The spec does not say what a re-run under a different model version does (refused, or allowed and flagged). Only the same-version case is named.
 - **The command line's arguments themselves** (configuration location required, as-of date optional, alternate rules sets optional) appear only in the business description; no requirement states the usage or what a missing configuration location does. The as-of default (today) is named only through what the header records (REQ-MC-13.2).
 - **REQ-MC-13.2 for a Run that fails before any Life.** The spec does not say whether a failed Run records a header. Not named.
+
+## Independent grading (test writer, before reading Src, 2026-12-19)
+
+No grader report exists for slice 14 (/tmp/mc/s14-grader-report.md absent); the test writer graded the 33 names
+against the spec alone, under Skills/TestNameReview and the build lead's general rulings. No name scored below 80.
+Changes:
+
+- ``REQ-MC-13.2 a Run records each Assumption Set it used ...`` — "filled values marked as filled" is REQ-MC-5.2's
+  ("filled from a named other set or a named outside source and marked as filled"), not 13.2's. Kept, and REQ-MC-5.2
+  added to the name (general ruling: keep when it follows from another requirement's text, and cite it).
+- ``REQ-MC-7.7 a configuration naming a state ...`` — REQ-MC-7.7 says such a state "fails the Run, naming it"; unlike
+  2.4, 2.8, 5.2 and 12.6 it does not say "before any Life is simulated". "before any Life is simulated" removed.
+- REQ-MC-5.1 (the as-of inflation refusal): citation confirmed by slice 14 ruling 6; kept as named.
+- "today in the configured time zone": the configured time zone is SonOfLeo's `LocalizedTimeZone`
+  (App.Utility.Clock, outside Monte Carlo Src); Definitions.md requires a declared zone to map an instant to a date. Kept.
+- A Run that fails before any Life: slice 14 ruling 5 defers to the spec's Run-failure requirement; the spec states
+  none that records a failed Run, so nothing is written and no header name is added. The "stores no Life" clauses of
+  the 4.4, 12.6 and 5.1 names stand.
+
+Uncovered clauses: none found for the five owned requirements (2.2, 4.4, 6.4, 13.2, 13.4). 13.3 and 13.5 are
+unenforceable and are not cited.
+
+## Withdrawn: the run-time estimate (slice 14 ruling 1)
+
+No requirement covers the run-time estimate, so it is not a tested feature. The CLI may offer `estimate` as an operator
+aid that writes nothing. The run-time-estimate placeholder carried from slice 11 (s11-carried.md, review CR-3) is
+withdrawn: no name is written for it here or anywhere.
