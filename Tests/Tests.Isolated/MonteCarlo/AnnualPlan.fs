@@ -868,6 +868,18 @@ let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the 
     check.Int(100, calls ())
     check.Near(198.0, w p)
 
+[<Fact>]
+let ``REQ-MC-9.2 when the expected credit is positive and then zero in a later iteration, it stays zero and the plan converges with no expected credit`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan whose credit is positive in every iteration is not held at zero`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 a year whose income crosses the lower credit limit back and forth converges instead of failing the Run`` () =
+    Assert.Fail "placeholder: not yet written"
+
 // =============================================================================
 // REQ-MC-9.5, 9.6 — from 65
 // =============================================================================
