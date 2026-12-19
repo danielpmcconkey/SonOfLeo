@@ -80,6 +80,8 @@
     <Compile Include="MonteCarlo\PlanFunding.fs" />
     <Compile Include="MonteCarlo\Buckets.fs" />
     <Compile Include="MonteCarlo\LifeExactness.fs" />
+    <Compile Include="MonteCarlo\Determinism.fs" />
+    <Compile Include="MonteCarlo\RunChecks.fs" />
   </ItemGroup>
 
   <ItemGroup>

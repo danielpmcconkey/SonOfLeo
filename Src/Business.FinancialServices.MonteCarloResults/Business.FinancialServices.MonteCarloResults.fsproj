@@ -23,6 +23,7 @@
     <Compile Include="PresentPosition.fs" />
     <Compile Include="PositionCheck.fs" />
     <Compile Include="HouseholdPath.fs" />
+    <Compile Include="UnsettledPlans.fs" />
     <Compile Include="StoredRun.fs" />
   </ItemGroup>
 

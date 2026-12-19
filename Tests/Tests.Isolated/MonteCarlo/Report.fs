@@ -21,6 +21,7 @@ open Ui.InterfaceBridge.ReportWriters
 
 module Exemplar = Tests.Helpers.MonteCarloExemplar
 module Stubs = Tests.Isolated.MonteCarlo.FiTestStubs
+module StoredUnsettledPlans = Business.FinancialServices.MonteCarloResults.UnsettledPlans
 module StoredRunHeader = Business.FinancialServices.MonteCarloResults.Run
 module StoredScope = Business.FinancialServices.MonteCarloResults.RunScope
 module StoredProjectionLife = Business.FinancialServices.MonteCarloResults.ProjectionLife
@@ -202,7 +203,8 @@ let private measureOf
       bankruptStandardError = standardError bankrupt
       stressFreeShare = stressFree
       stressFreeStandardError = standardError stressFree
-      medianYearsShort = yearsShort
+      // As the Run stores it: no median when no Life went bankrupt.
+      medianYearsShort = (if bankrupt = 0.0 then None else Some yearsShort)
       testFailing = false }
 
 let private header () : StoredRunHeader.Run =
@@ -236,7 +238,8 @@ let private storedRun () : StoredRun.StoredRun =
       retirementLives = []
       presentPositions = []
       positionChecks = []
-      householdPath = [] }
+      householdPath = []
+      unsettledPlans = [] }
 
 let private exemplarHousehold = lazy (Exemplar.householdConfig () |> orFail)
 
@@ -1482,3 +1485,28 @@ let ``REQ-MC-2.8 REQ-MC-14.8 the report names each Investment Account left out o
                 lots = [] } ] }
     let html = householdWith (Exemplar.investmentAccounts @ [ custodial ]) |> writeWith
     Assert.Equal("Example Custodial Brokerage", gaps html |> gapNamed "Accounts left out")
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-14.7 the report's Run facts give, for each Assumption Set, the plans left unsettled out of all plans and the Lives that had one`` () =
+    let counts (set: string) (lives: int64) (withOne: int64) (plans: int64) (unsettled: int64) : StoredUnsettledPlans.UnsettledPlans =
+        { runId = runId
+          assumptionSet = set
+          lives = lives
+          livesWithUnsettledPlan = withOne
+          plans = plans
+          unsettledPlans = unsettled }
+    let stored =
+        { storedRun () with
+            unsettledPlans = [ counts "Historical" 7370L 0L 294288L 0L; counts "Vanguard" 27787L 1L 1108672L 1L ] }
+    let html = write stored
+    let row =
+        html
+        |> sectionOf "used"
+        |> tablesOf
+        |> List.collect (fun t -> t.headers :: t.rows)
+        |> List.tryFind (fun r -> r.Head = "Unsettled plans")
+        |> Option.defaultWith (fun () -> failwith "the Run facts have no Unsettled plans row")
+    Assert.Equal<string list>(
+        [ "Unsettled plans"
+          "Historical: 0 of 294,288 plans, in 0 of 7,370 Lives; Vanguard: 1 of 1,108,672 plans, in 1 of 27,787 Lives" ],
+        row)

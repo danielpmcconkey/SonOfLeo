@@ -13,8 +13,11 @@ Three tiers, `App` ← `Business` ← `Ui`:
 - `App.Utility`, `App.DataAccessLayer`, `App.Operation`, `App.Session`
 - `Business.General` (Person, Cadence, ActivityPeriod), `Business.FinancialServices` (Money, Quantity, Price),
   `Business.FinancialServices.{Ledger,DataIngestion,CashFlow,Classification,Positions}`,
-  `Business.CrossDomainOrchestration`
-- `Ui.InterfaceBridge`, `Ui.OperatorCli`, `Ui.ReportCli`
+  `Business.CrossDomainOrchestration`; the retirement simulator's pure core
+  `Business.FinancialServices.MonteCarlo` (references `App.Utility` only) and its results store
+  `Business.FinancialServices.MonteCarloResults`
+- `Ui.InterfaceBridge`, `Ui.OperatorCli`, `Ui.ReportCli`, `Ui.MonteCarloCli` (the simulator's command line: a thin
+  dispatcher over `Ui.InterfaceBridge.Routes.MonteCarloRoutes`)
 
 What may reference what, and the order of project references, `<Compile Include>` lists and
 `open`s, is defined by "Dependencies Build From the Base Up" in
@@ -39,6 +42,7 @@ blindly.
 | `Business.FinancialServices.Money` | All money arithmetic — `add`, `subtractVal1FromVal2`, `sumList`, `splitByN` | Arithmetic on raw `decimal` money values. |
 | `App.Session.Context` / `App.Operation.AuditEnvelope` | One context per user action — its transaction and its single instant — created at the route handler (`Context.create`) and threaded down. `Ui.InterfaceBridge.CommandRoute.runCommandRouteAndAutoRollback` is the rolled-back bracket. | A fresh `Clock.now()` or `Calendar.today()` anywhere in an operation, read or write. |
 | `App.Utility.Json` | `Json.fromJson<'T>` / `Json.toJson<'T>` | Constructing your own `JsonSerializerOptions`. |
+| `Ui.InterfaceBridge.Routes.MonteCarloRoutes` | The retirement simulator's Run flow: `run`, `rerun`, `report`, `validate`, `estimate` (read → validate → simulate → persist → report). `prepare` / `prepareOn` check every input before any Life; `runPrepared` runs prepared inputs from the header on (`runPreparedWith` on a runner the caller makes; `runSources` prepares sources already read first); `codeVersion` is the stamped code version. FiTest results become results-store rows through `MonteCarloResultsConverters` (`` convert [FiTestResult] to [RunRows] ``). | Putting Run flow in `Ui.MonteCarloCli`, or reading SonOfLeo in `rerun` or `report`: a Run is explained by the Start State it stored (REQ-MC-2.2). |
 
 ## Two conventions the code follows silently
 
@@ -59,3 +63,30 @@ whether they are deliberate. They are.
 - Judgment — layering, validation location, naming, temporal and money handling:
   `CompoundedLearnings/` (start at its catalogs)
 - Anything mechanically checkable: `Checks/` — a script, not a paragraph
+
+## Running the retirement simulator
+
+`Ui.MonteCarloCli` reads the Start State from SonOfLeo (the environment variable named by `ConnectionStringEnvVar`)
+and writes to the separate results database (the one named by `SimulationResultsConnectionStringEnvVar`), each set in
+its `appsettings.json` (Development: `SONOFLEO_DEV_CONNSTR`, `SONOFLEO_MONTECARLO_DEV_CONNSTR`). Build from a git
+checkout: a Run refuses a code version without a commit, and a build with uncommitted changes is stamped `-dirty`.
+
+```
+dotnet run --project Src/Ui.MonteCarloCli -- run --household <file> --report-dir <directory> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]
+dotnet run --project Src/Ui.MonteCarloCli -- rerun <run id> --report-dir <directory> [--threads <n>]
+dotnet run --project Src/Ui.MonteCarloCli -- report <run id> --report-dir <directory>
+dotnet run --project Src/Ui.MonteCarloCli -- validate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]...
+dotnet run --project Src/Ui.MonteCarloCli -- estimate --household <file> [--as-of <yyyy-mm-dd>] [--alternate-rules <file>]... [--threads <n>]
+```
+
+`--as-of` defaults to today; `--threads` to the processor count (results do not depend on it). The household
+configuration lives outside the repository, and the report directory must too (the route refuses one inside a working
+tree). `estimate` prints the projected duration and warns above ten hours; run it before an overnight Run. `run`
+prints the Run's id, the report's path, the Lives simulated, the wall time and Lives a second, and for each Assumption
+Set its count of unsettled plans (annual plans not converged within 100 iterations, REQ-MC-9.2), also written to the
+log, stored with the Run and shown in the report's Run facts. The memory the runner keeps Projection Lives in is
+bounded by `MonteCarloProjectionStoreBudgetBytes` in `appsettings.json` (8 GB when absent); past it, a Retirement Life
+simulates its Projection Life again, with the same results. `rerun` re-simulates a stored Run's own inputs under the same
+code version and stores a new Run that names it. Exit codes: 0 done, 1 the Run's error on stderr, 2 a command line it
+cannot read (usage on stderr, nothing run). The format of the household configuration is documented by the invented
+exemplar, `Tests/Tests.Helpers/MonteCarlo/household.exemplar.json`.

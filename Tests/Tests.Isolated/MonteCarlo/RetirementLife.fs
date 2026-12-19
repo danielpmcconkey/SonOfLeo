@@ -169,6 +169,62 @@ let ``REQ-MC-6.2 a Retirement Life that is never bankrupt steps through the last
     check.Int(37, t.months.Length)
 
 [<Fact>]
+let ``REQ-MC-9.2 a Retirement Life's outcome counts its plans, one in the Retirement Date's month and one each January after, none unsettled when each converges`` () =
+    let check = Check()
+    // January 2027 to January 2030: plans in January 2027 (the Retirement Date's month), 2028, 2029 and 2030.
+    let c = lifeOf id (zeroFuture ()) (fun fx -> F.putCash fx 100000.0)
+    let t = trace c (pairOf 100000.0 0.0)
+    check.Int(4, t.outcome.plans)
+    check.Int(4, t.months |> List.filter (fun r -> r.plan.IsSome) |> List.length)
+    check.Int(0, t.outcome.unsettledPlans)
+
+[<Fact>]
+let ``REQ-MC-9.2 a Retirement Life whose plan for a year does not settle goes on to its Horizon with that year's least favourable iterate, and counts one unsettled plan`` () =
+    let check = Check()
+    // The Life of the test above, January 2027 to January 2030. Its January 2028 plan is solved by the Life's own
+    // solver through the real step, except that each pass's planned withdrawal is moved $3 × the pass number down, so
+    // no pass converges and the plan is unsettled after 100 passes. Every other year's plan is the Life's own.
+    let c = lifeOf id (zeroFuture ()) (fun fx -> F.putCash fx 100000.0)
+    let iterates = Collections.Generic.List<AnnualPlan.Plan>()
+    let mutable chosen: AnnualPlan.Solved option = None
+    let solverFor (month: Month.Month) step initial =
+        if Month.year month <> 2028 then
+            AnnualPlan.planSolver step initial
+        else
+            let drifting (plan: AnnualPlan.Plan) =
+                step plan
+                |> Result.map (fun stepped ->
+                    let moved = { stepped with plannedWithdrawal = stepped.plannedWithdrawal - 3.0<usd> * float (iterates.Count + 1) }
+                    iterates.Add moved
+                    moved)
+            let solved = AnnualPlan.planSolver drifting initial
+            solved |> Result.iter (fun s -> chosen <- Some s)
+            solved
+    let t = Life.traceRetirementWith solverFor (inputs c) c.snapshot (pairOf 100000.0 0.0) |> orFail
+    check.Int(4, t.outcome.plans)
+    check.Int(1, t.outcome.unsettledPlans)
+    check.True("not bankrupt", t.outcome.bankruptcy.IsNone)
+    check.True("the Life goes on to January 2030, its last month", (List.last t.months).month = m 2030 1)
+    check.Int(100, iterates.Count)
+    // The least favourable of the last 20 iterates: the smallest expected credit, then the largest tax estimate, then the
+    // largest planned withdrawal.
+    let expected =
+        iterates
+        |> Seq.skip 80
+        |> Seq.sortBy (fun p -> float p.expectedCredit, -(float p.taxEstimate), -(float p.plannedWithdrawal))
+        |> Seq.head
+    let solved = chosen |> Option.defaultWith (fun () -> failwith "the 2028 plan was not solved")
+    check.True("the 2028 plan is unsettled", not solved.settled)
+    check.True(
+        "the 2028 plan is the least favourable of its last 20 iterates",
+        (solved.plan.plannedWithdrawal, solved.plan.taxEstimate, solved.plan.expectedCredit) = (expected.plannedWithdrawal, expected.taxEstimate, expected.expectedCredit))
+    check.True(
+        "and not merely the last",
+        (solved.plan.plannedWithdrawal <> iterates.[99].plannedWithdrawal))
+    let planIn2028 = t.months |> List.find (fun r -> r.month = m 2028 1) |> _.plan
+    check.True("the Life's January 2028 month runs on that plan", (planIn2028 = Some solved.plan))
+
+[<Fact>]
 let ``REQ-MC-6.2 when the Horizon birthday falls on the 1st of a month, the Life's last month is the month before`` () =
     let check = Check()
     let lastFor (born: LocalDate) =

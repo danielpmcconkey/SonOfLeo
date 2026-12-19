@@ -22,6 +22,7 @@
     <Compile Include="CliExecutor.fs" />
     <Compile Include="LiteralSearch.fs" />
     <Compile Include="MonteCarlo\MonteCarloExemplar.fs" />
+    <Compile Include="MonteCarlo\ResultsStoreRows.fs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +35,7 @@
     <ProjectReference Include="..\..\Src\Ui.InterfaceBridge\Ui.InterfaceBridge.fsproj" />
     <ProjectReference Include="..\..\Src\Ui.OperatorCli\Ui.OperatorCli.fsproj" />
     <ProjectReference Include="..\..\Src\Ui.ReportCli\Ui.ReportCli.fsproj" />
+    <ProjectReference Include="..\..\Src\Ui.MonteCarloCli\Ui.MonteCarloCli.fsproj" />
     <ProjectReference Include="..\..\Src\Business.CrossDomainOrchestration\Business.CrossDomainOrchestration.fsproj" />
     <ProjectReference Include="..\..\Src\Business.FinancialServices.MonteCarlo\Business.FinancialServices.MonteCarlo.fsproj" />
     <ProjectReference Include="..\..\Src\App.Utility\App.Utility.fsproj" />

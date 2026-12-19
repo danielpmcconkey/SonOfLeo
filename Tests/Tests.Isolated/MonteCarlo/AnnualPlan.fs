@@ -194,10 +194,8 @@ let caseOn (setup: F.Setup) (future: Future) (retirementDate: Month.Month) (mone
 let caseAt (setup: F.Setup) (retirementDate: Month.Month) (money: F.Fx -> unit) : Case =
     caseOn setup (RMT.zeroFuture ()) retirementDate money
 
-let lifeName = "Life 7 of the Vanguard set"
-
 let planAt (c: Case) (path: DP.DeterministicPath) (start: Month.Month) (t: TS.TaxState) : AP.Plan =
-    AP.make (AP.scratchFor c.r c.fx.s) c.r path lifeName start t c.fx.s |> orFail
+    AP.make (AP.scratchFor c.r c.fx.s) c.r path start t c.fx.s |> orFail |> _.plan
 
 /// The plan at the Retirement Date on the flat path.
 let planOf (c: Case) : AP.Plan = planAt c flat c.r.settings.retirementDate c.t
@@ -858,7 +856,7 @@ let ``REQ-MC-9.2 the iteration stops at the first pass in which none of tax esti
     let check = Check()
     let passes = [| 1000.0, 100.0, 50.0; 1000.5, 101.0, 50.9; 1001.49, 101.5, 51.89; 2000.0, 200.0, 100.0 |]
     let step, calls = scripted (fun k -> passes[k - 1])
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solve step (scriptedStart ()) |> orFail |> _.plan
     check.Int(3, p.iterations)
     check.Int(3, calls ())
     check.Near(1001.49, w p)
@@ -866,25 +864,78 @@ let ``REQ-MC-9.2 the iteration stops at the first pass in which none of tax esti
     check.Near(51.89, float p.expectedCredit)
 
 [<Fact>]
-let ``REQ-MC-9.2 a plan not converged after 100 iterations fails the Run with an error naming the Life and the year`` () =
-    // The withdrawal rises by $2 every pass: after the 100th pass the solve fails, naming the Life and 2027, and makes
-    // no 101st pass.
+let ``REQ-MC-9.2 a plan not converged after 100 iterations does not fail the Run: it is unsettled, and no 101st iteration is made`` () =
+    // The withdrawal rises by $2 every pass: after the 100th pass the solve gives an unsettled plan, and makes no 101st
+    // pass.
     let check = Check()
     let step, calls = scripted (fun k -> 2.0 * float k, 0.0, 0.0)
-    match AP.solve lifeName 2027 step (scriptedStart ()) with
-    | Ok p -> Assert.Fail $"A plan that never settles converged after {p.iterations} passes"
-    | Error e ->
-        let message = (e :> App.Utility.IAppError.IAppError).ToMessage()
-        check.True("the error is the plan's non-convergence", (e = PlanDidNotConverge(lifeName, 2027, 100)))
-        check.True("the message names the Life and the year", message.Contains lifeName && message.Contains "2027")
-        check.Int(100, calls ())
+    let solved = AP.solve step (scriptedStart ()) |> orFail
+    check.True("the plan is unsettled", not solved.settled)
+    check.Int(100, calls ())
+
+[<Fact>]
+let ``REQ-MC-9.2 an unsettled plan is, among its last 20 iterations, the one with the smallest expected credit`` () =
+    // Pass k solves (2k, 100, 1,000 + 10 × |k − 90|): the withdrawal moves $2 a pass, so no pass converges. Among passes
+    // 81 to 100 the smallest credit is pass 90's, 1,000: the plan is pass 90's (180, 100, 1,000).
+    let check = Check()
+    let step, _ = scripted (fun k -> 2.0 * float k, 100.0, 1000.0 + 10.0 * float (abs (k - 90)))
+    let solved = AP.solve step (scriptedStart ()) |> orFail
+    check.True("the plan is unsettled", not solved.settled)
+    check.Int(90, solved.plan.iterations)
+    check.Near(180.0, w solved.plan)
+    check.Near(1000.0, float solved.plan.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-9.2 among an unsettled plan's last 20 iterations with the smallest expected credit, it takes the largest tax estimate, then the largest planned withdrawal`` () =
+    // Every pass solves the credit 500 and the withdrawal 2k (no pass converges). The tax estimate is 800 + k, except
+    // passes 85 and 95, 1,000. Passes 81 to 100 tie on the credit; the largest tax estimate, 1,000, is passes 85's and
+    // 95's; of those the larger withdrawal is pass 95's, 190. Pass 100 has the largest withdrawal (200) but a smaller tax
+    // estimate (900), and is not taken.
+    let check = Check()
+    let tax (k: int) = if k = 85 || k = 95 then 1000.0 else 800.0 + float k
+    let step, _ = scripted (fun k -> 2.0 * float k, tax k, 500.0)
+    let solved = AP.solve step (scriptedStart ()) |> orFail
+    check.True("the plan is unsettled", not solved.settled)
+    check.Int(95, solved.plan.iterations)
+    check.Near(190.0, w solved.plan)
+    check.Near(1000.0, float solved.plan.taxEstimate)
+    check.Near(500.0, float solved.plan.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-9.2 an iteration before an unsettled plan's last 20 is not taken, even with a smaller expected credit`` () =
+    // Pass k solves (2k, 100, 1,000 + k), except pass 80, whose credit is 10. Pass 80 is not among the last 20 (81 to
+    // 100): the plan is pass 81's, the smallest credit among those, 1,081.
+    let check = Check()
+    let step, _ = scripted (fun k -> 2.0 * float k, 100.0, (if k = 80 then 10.0 else 1000.0 + float k))
+    let solved = AP.solve step (scriptedStart ()) |> orFail
+    check.True("the plan is unsettled", not solved.settled)
+    check.Int(81, solved.plan.iterations)
+    check.Near(1081.0, float solved.plan.expectedCredit)
+
+[<Fact>]
+let ``REQ-MC-9.2 an unsettled plan with an iteration whose tax estimate is not a number fails, naming the tax estimate, instead of choosing that iteration`` () =
+    // Pass k solves (2k, 100, 1,000 + k), except pass 95, whose tax estimate is NaN. A NaN would sort before every
+    // number and be chosen; the solve refuses it instead.
+    let step, _ = scripted (fun k -> 2.0 * float k, (if k = 95 then nan else 100.0), 1000.0 + float k)
+    match AP.solve step (scriptedStart ()) with
+    | Error(PlanIterateNotANumber item) -> Assert.Equal("tax estimate", item)
+    | other -> failwith $"expected PlanIterateNotANumber, got {other}"
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan that converges on its 100th iteration is settled`` () =
+    // The withdrawal rises by $2 a pass to the 99th and pass 100 repeats pass 99's values: converged on the 100th pass.
+    let check = Check()
+    let step, _ = scripted (fun k -> 2.0 * float (min k 99), 0.0, 0.0)
+    let solved = AP.solve step (scriptedStart ()) |> orFail
+    check.True("the plan is settled", solved.settled)
+    check.Int(100, solved.plan.iterations)
 
 [<Fact>]
 let ``REQ-MC-9.2 a plan that converges on its 100th iteration does not fail the Run`` () =
     // The withdrawal rises by $2 a pass to the 99th and pass 100 repeats pass 99's values: converged on the 100th pass.
     let check = Check()
     let step, calls = scripted (fun k -> 2.0 * float (min k 99), 0.0, 0.0)
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solve step (scriptedStart ()) |> orFail |> _.plan
     check.Int(100, p.iterations)
     check.Int(100, calls ())
     check.Near(198.0, w p)
@@ -916,7 +967,7 @@ let ``REQ-MC-9.2 when the expected credit comes out zero after being positive fo
                 plannedWithdrawal = usd 0.0
                 taxEstimate = usd (if credited then 0.0 else 100.0)
                 expectedCredit = usd (if credited then 0.0 else 5000.0) }
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solve step (scriptedStart ()) |> orFail |> _.plan
     check.Int(6, p.iterations)
     check.Near(0.0, float p.expectedCredit)
     check.Near(100.0, float p.taxEstimate)
@@ -930,7 +981,7 @@ let ``REQ-MC-9.2 an expected credit that is zero in one iteration and positive a
     let check = Check()
     let passes = [| 0.0, 100.0, 5000.0; 0.0, 100.0, 0.0; 0.0, 100.0, 4000.0; 0.0, 100.0, 4000.5; 0.0, 100.0, 0.0 |]
     let step, given = scriptedSeeing (fun k -> passes[k - 1])
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solve step (scriptedStart ()) |> orFail |> _.plan
     check.Int(4, p.iterations)
     check.Near(4000.5, float p.expectedCredit)
     check.True("each pass is given the credit the one before solved", List.ofSeq given = [ 0.0; 5000.0; 0.0; 4000.0 ])
@@ -943,7 +994,7 @@ let ``REQ-MC-9.2 a plan whose credit is positive in every iteration is not held 
     let check = Check()
     let passes = [| 0.0, 100.0, 5000.0; 0.0, 100.0, 0.5; 0.0, 100.0, 0.9; 0.0, 100.0, 0.0 |]
     let step, given = scriptedSeeing (fun k -> passes[k - 1])
-    let p = AP.solve lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solve step (scriptedStart ()) |> orFail |> _.plan
     check.Int(3, p.iterations)
     check.Near(0.9, float p.expectedCredit)
     check.True("each pass is given the credit the one before solved", List.ofSeq given = [ 0.0; 5000.0; 0.5 ])
@@ -974,9 +1025,10 @@ let ``REQ-MC-9.2 a year whose income crosses the lower credit limit back and for
     let withCredit = 12000.0 + List.sum premiums - creditThere
     check.True("without the credit the year is over the lower limit, with it at or under", withoutCredit > 1.38 * povertyTwo && withCredit <= 1.38 * povertyTwo)
     let c = caseAt (atLowerLimit ()) (m 2027 1) gainOnlyBrokerage
-    match AP.make (AP.scratchFor c.r c.fx.s) c.r flat lifeName (m 2027 1) c.t c.fx.s with
+    match AP.make (AP.scratchFor c.r c.fx.s) c.r flat (m 2027 1) c.t c.fx.s with
     | Error e -> Assert.Fail $"The plan failed: {(e :> App.Utility.IAppError.IAppError).ToMessage()}"
-    | Ok p ->
+    | Ok { plan = p; settled = settled } ->
+        check.True("the plan settled", settled)
         check.Near(0.0, float p.expectedCredit)
         check.Within(1.0, withoutCredit, float p.projectedTax.acaIncome)
         check.Within(1.0, 0.0349 * (withoutCredit - 25500.0), float p.taxEstimate)
@@ -997,7 +1049,7 @@ let ``REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixe
                 plannedWithdrawal = usd 300.0 - plan.plannedWithdrawal
                 taxEstimate = usd 200.0 - plan.taxEstimate
                 expectedCredit = usd 0.0 }
-    let p = AP.solvePaced AP.unpaced AP.relaxedFrom lifeName 2027 step (scriptedStart ()) |> orFail
+    let p = AP.solvePaced AP.unpaced AP.relaxedFrom AP.fullyRelaxedFrom step (scriptedStart ()) |> orFail |> _.plan
     check.Int(65, p.iterations)
     check.Near(150.0, w p)
     check.Near(100.0, float p.taxEstimate)
@@ -1005,6 +1057,59 @@ let ``REQ-MC-9.2 a plan whose withdrawal and tax estimate swing about their fixe
         "passes 1 to 64 are given the step's own values, pass 65 the halfway ones",
         List.ofSeq given = [ for k in 1..64 -> if k % 2 = 1 then 0.0, 0.0 else 300.0, 200.0 ] @ [ 150.0, 100.0 ]
     )
+
+[<Fact>]
+let ``REQ-MC-9.2 a plan whose swing is carried by the income it still plans is relaxed in every value it carries after 80 passes and converges on its fixed point`` () =
+    // The step reads only the income still planned, a (every month's the same), as the projection's rooms do: it solves
+    // the withdrawal 300 − a and the income still planned 300 − a, no tax and no credit. The fixed point is (150, 150);
+    // from none the passes alternate, a = 0, 300, ... Relaxing the withdrawal alone (passes 65 to 80) leaves a's swing,
+    // so through pass 80 each pass is given a = 0 on odd passes and 300 on even ones. Pass 81 starts halfway in every
+    // carried value, a = 150; its step solves (150, 150), and the passes after go to the withdrawal's fixed point by the
+    // secant factor of the last two passes (pass 82 starts at 120, pass 83 at 150). Converged on pass 83 at (150, 150).
+    let check = Check()
+    let start = scriptedStart ()
+    let start = { start with acaStillPlanned = Array.zeroCreate start.acaStillPlanned.Length }
+    let given = ResizeArray<float>()
+    let step (plan: AP.Plan) =
+        let a = plan.acaStillPlanned[0]
+        given.Add(float a)
+        Ok
+            { plan with
+                plannedWithdrawal = usd 300.0 - a
+                taxEstimate = usd 0.0
+                expectedCredit = usd 0.0
+                acaStillPlanned = Array.create plan.acaStillPlanned.Length (usd 300.0 - a) }
+    let solved = AP.solvePaced AP.unpaced AP.relaxedFrom AP.fullyRelaxedFrom step start |> orFail
+    check.True("the plan is settled", solved.settled)
+    check.Int(83, solved.plan.iterations)
+    check.Near(150.0, w solved.plan)
+    check.True("every month's income still planned is 150", solved.plan.acaStillPlanned |> Array.forall (fun a -> abs (float a - 150.0) < 1e-6))
+    check.True(
+        "passes 1 to 80 are given the step's own income still planned, passes 81 to 83 the relaxed 150",
+        List.ofSeq given = [ for k in 1..80 -> if k % 2 = 1 then 0.0 else 300.0 ] @ [ 150.0; 150.0; 150.0 ]
+    )
+
+[<Fact>]
+let ``REQ-MC-9.2 after 80 passes a plan that drifts slowly toward its fixed point is carried to it by the secant factor of its last two passes`` () =
+    // The step solves the withdrawal 0.95 × the one given + 50 (fixed point 1,000), no tax and no credit: from none each
+    // pass closes 5% of the gap, and after pass 64 the halfway relaxation 2.5%. Pass 80 (its start about 973.7) still
+    // moves, so pass 81 starts halfway to its step (about 974.3); from pass 82 the factor is the secant's, 1 / (1 − 0.95) = 20, which
+    // puts the start at the fixed point. Converged on pass 82 at 1,000 (without the late relaxation the iteration
+    // converges on pass 91, at 981.06).
+    let check = Check()
+    let given = ResizeArray<float>()
+    let step (plan: AP.Plan) =
+        given.Add(w plan)
+        Ok
+            { plan with
+                plannedWithdrawal = 0.95 * plan.plannedWithdrawal + usd 50.0
+                taxEstimate = usd 0.0
+                expectedCredit = usd 0.0 }
+    let solved = AP.solvePaced AP.unpaced AP.relaxedFrom AP.fullyRelaxedFrom step (scriptedStart ()) |> orFail
+    check.True("the plan is settled", solved.settled)
+    check.Int(82, solved.plan.iterations)
+    check.Within(1e-6, 1000.0, w solved.plan)
+    check.Within(1e-6, 1000.0, given[81])
 
 // =============================================================================
 // REQ-MC-9.5, 9.6 — from 65

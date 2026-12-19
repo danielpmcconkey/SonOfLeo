@@ -34,3 +34,7 @@ Migrator is merged to `main` and every checkout that runs the Migrator has it.
 
 The application role for the environment (`sonofleo_{env}`) is granted usage on the schema by
 `202612181210-CreateSchemaMonteCarlo.sql`; the table grants are in `202612181220-CreateMonteCarloTables.sql`.
+
+Scripts added after the first three (from `202612191200-UnsettledPlansAndNullableYearsShort.sql`, 2026-12-19) are
+ordinary migrations: once an environment has the first three, `Migrator --target results` registers and applies them in
+timestamp order. `Tests/Tests.Integrated/setup-throwaway-test-db.sh` applies every script of the family.

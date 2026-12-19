@@ -21,7 +21,8 @@ type RequirementMeasure =
       bankruptStandardError: float
       stressFreeShare: float
       stressFreeStandardError: float
-      medianYearsShort: float
+      // None when no Life on the Future set went bankrupt: there is no Years Short to take a median of.
+      medianYearsShort: float option
       testFailing: bool }
 
 type private RequirementMeasureJson =
@@ -37,7 +38,7 @@ type private RequirementMeasureJson =
       bankrupt_se: float
       stress_free_share: float
       stress_free_se: float
-      median_years_short: float
+      median_years_short: float option
       test_failing: bool }
 
 let private toJsonRow (measure: RequirementMeasure) : RequirementMeasureJson =
@@ -114,7 +115,7 @@ let private mapRawForDbRead (row: RowReader) =
     (row |> RowReader.getDouble "bankrupt_se"),
     (row |> RowReader.getDouble "stress_free_share"),
     (row |> RowReader.getDouble "stress_free_se"),
-    (row |> RowReader.getDouble "median_years_short"),
+    (row |> RowReader.getDoubleOption "median_years_short"),
     (row |> RowReader.getBool "test_failing")
 
 let fetchByRunId (context: ResultsContext) (runId: Guid) : Result<RequirementMeasure list, IAppError> =

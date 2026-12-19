@@ -31,3 +31,7 @@ By the build lead's ruling it is tested as part of the CLI slice, slice 14, wher
 is built: what the sample asks of the Life runner (the middle candidate, Baseline only, first-correlation validation
 scans and replays, one thread), the variant count (four sets, the spouse's income and one alternate set give 8;
 without the spouse's income, 7), and `project`'s arithmetic on either side of 10 hours.
+
+**Withdrawn (slice 14 ruling 1, 2026-12-19):** the run-time estimate carried above to slice 14 is withdrawn. No
+requirement covers it, so it is not a tested feature; the CLI's `estimate` is an operator aid that writes nothing.
+No test is written for it (recorded also in s14-name-review.md).

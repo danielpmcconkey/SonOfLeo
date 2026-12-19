@@ -226,10 +226,22 @@ let ``convert [RulesDataInput] to [RulesData]`` (input: RulesDataInput) : Result
         return! RulesData.create input.version rows tables |> lift
     }
 
+// The contract's version is optional, but the JSON reader refuses a record field that is absent, so a file with no
+// version item is read as one stating "version": null. Text that is not a JSON object is left for the reader to refuse.
+let private withVersionItem (json: string) : string =
+    try
+        match System.Text.Json.Nodes.JsonNode.Parse json with
+        | :? System.Text.Json.Nodes.JsonObject as root when not (root.ContainsKey "version") ->
+            root.["version"] <- null
+            root.ToJsonString()
+        | _ -> json
+    with _ ->
+        json
+
 /// A rules file of the embedded schema, the current one or an alternate. Its version is None when the file has
-/// none; refusing such a file is the Run's check.
+/// none, whether it states null or has no version item; refusing such a file is the Run's check.
 let readRulesData (json: string) : Result<RulesData, IAppError> =
-    json |> Json.fromJson<RulesDataInput> |> Result.bind ``convert [RulesDataInput] to [RulesData]``
+    json |> withVersionItem |> Json.fromJson<RulesDataInput> |> Result.bind ``convert [RulesDataInput] to [RulesData]``
 
 let private ``convert [AssumptionValueInput] to [AssumptionValue]``
     (setName: string)

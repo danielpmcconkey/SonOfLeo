@@ -18,7 +18,7 @@ open Business.FinancialServices.MonteCarlo.MonthSequence
 /// Life lived is recorded (at the window's last month, or at the bankrupt month of a replay bankrupt within it), and
 /// with stopAtWindowEnd the Life stops there. historyEnds, for a replay whose history ends before the Horizon, is
 /// its last month of history: the Life lives no further (its Future runs on only for the rules values and plans of
-/// that year). life names the Life in a failing plan's error.
+/// that year). life names the Life.
 type RetirementInputs =
     { ctx: Context
       future: Future
@@ -124,7 +124,9 @@ let private portfolio (s: LifeState) : float<usd> =
     total
 
 // The Life from its started state, month by month from the Retirement Date to its last month or until bankrupt.
-let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Result<RetirementOutcome * MonthRecord list, MonteCarloError> =
+let private live
+    (makePlanWith: AnnualPlan.Scratch -> Retirement -> DeterministicPath.DeterministicPath -> Month.Month -> TaxState -> LifeState -> Result<AnnualPlan.Solved, MonteCarloError>)
+    (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Result<RetirementOutcome * MonthRecord list, MonteCarloError> =
     let ctx = inputs.ctx
     let c = configuration ctx.household
     let tables = inputs.tables
@@ -155,6 +157,8 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
         let windowRatio: float option ref = ref None
         let lastRatio = ref FundedRatio.FullyFunded
         let bankruptcy: Bankruptcy option ref = ref None
+        let plans = ref 0
+        let unsettledPlans = ref 0
         // Social Security's levels change only with the month's year and its cost-of-living increases (December),
         // once every primary insurance amount is fixed; before then, every month.
         let! levelsFixedFrom = FundedRatio.levelsFixedFrom r
@@ -188,15 +192,18 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
             result {
                 let! arrangement = arrangement
                 let makesPlan = month = m0 || Month.monthOfYear month = 1
+                // made is whether the month made a plan, and if so whether it settled.
                 let! plan, made =
+                    let makePlan () =
+                        makePlanWith scratch r inputs.path month t s |> Result.map (fun p -> p.plan, Some p.settled)
                     if makesPlan then
-                        AnnualPlan.make scratch r inputs.path inputs.life month t s |> Result.map (fun p -> p, true)
+                        makePlan ()
                     else
                         match plan with
-                        | Some p -> Ok(p, false)
-                        | None -> AnnualPlan.make scratch r inputs.path inputs.life month t s |> Result.map (fun p -> p, true)
+                        | Some p -> Ok(p, None)
+                        | None -> makePlan ()
                 let conversion, t =
-                    if made && plan.rothConversion > 0.0<usd> then
+                    if made.IsSome && plan.rothConversion > 0.0<usd> then
                         let converted, t = convertToRoth r t s
                         Some converted, t
                     else
@@ -212,6 +219,12 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                 match monthOf month plan t |> Result.bind (fun m -> levelsFor month |> Result.map (fun l -> m, l)) with
                 | Error e -> Error e
                 | Ok((g, rollover, arrangement, plan, made, conversion, outcome, next), ssLevels) ->
+                    match made with
+                    | Some settled ->
+                        plans.Value <- plans.Value + 1
+                        if not settled then
+                            unsettledPlans.Value <- unsettledPlans.Value + 1
+                    | None -> ()
                     let ratio = fundedRatioAt r month outcome ssLevels
                     let i = Month.monthsFrom tables.firstMonth month
                     let sold, bought = equityTraded outcome
@@ -262,7 +275,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                                   if month = m0 then
                                       if rollover.IsSome then yield RolloverStep
                                       yield ArrangementStep
-                                  if made then yield PlanStep
+                                  if made.IsSome then yield PlanStep
                                   if conversion.IsSome then yield RothConversionStep
                                   yield FundingStep
                                   yield! december
@@ -270,7 +283,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                               growth = g
                               rollover = rollover
                               arrangement = arrangement
-                              plan = (if made then Some plan else None)
+                              plan = (if made.IsSome then Some plan else None)
                               conversion = conversion
                               outcome = outcome
                               fundedRatio = ratio
@@ -297,7 +310,9 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
                     |> Option.orElse (if bankruptcy.IsSome then Some(FundedRatio.toFloat lastRatio.Value) else None)
                     |> Option.map (fun ratio ->
                         { windowEnd = windowEnd
-                          fundedRatioAtEndOfLivedWindow = ratio })) }
+                          fundedRatioAtEndOfLivedWindow = ratio }))
+              plans = plans.Value
+              unsettledPlans = unsettledPlans.Value }
         return outcome, List.ofSeq records
     }
 
@@ -305,7 +320,7 @@ let private live (inputs: RetirementInputs) (trace: bool) (s: LifeState) : Resul
 /// Retirement Date): one state may serve Life after Life, since every field is overwritten.
 let runRetirementOn (s: LifeState) (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
     resetFrom snapshot s
-    start inputs pair s |> Result.bind (fun _ -> live inputs false s |> Result.map fst)
+    start inputs pair s |> Result.bind (fun _ -> live AnnualPlan.make inputs false s |> Result.map fst)
 
 /// A Retirement Life from the Projection Life's state at the Retirement Date: rescaled to the
 /// tested pair (or not, for Unrescaled), lived from the Retirement Date to the Horizon or until bankrupt, its outcome
@@ -313,15 +328,26 @@ let runRetirementOn (s: LifeState) (inputs: RetirementInputs) (snapshot: float[]
 let runRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<RetirementOutcome, MonteCarloError> =
     runRetirementOn (LifeState.create inputs.ctx.layout) inputs snapshot pair
 
-/// runRetirement with every month's record kept: the steps in their order, each step's result, the plan where one was
-/// made, the month's Funded Ratio and any Forced Equity Sale.
-let traceRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<Traced, MonteCarloError> =
+/// traceRetirement with each plan solved by the solver given for its first month, through the plan's real step: the
+/// seam for a test that drives one year's plan to the iteration limit.
+let traceRetirementWith
+    (solverFor: Month.Month -> (AnnualPlan.Plan -> Result<AnnualPlan.Plan, MonteCarloError>) -> AnnualPlan.Plan -> Result<AnnualPlan.Solved, MonteCarloError>)
+    (inputs: RetirementInputs)
+    (snapshot: float[])
+    (pair: TestedPair)
+    : Result<Traced, MonteCarloError> =
     let s = LifeState.ofSnapshot inputs.ctx.layout snapshot
+    let makePlan scratch r path (month: Month.Month) t s = AnnualPlan.makeWith (solverFor month) scratch r path month t s
     result {
         let! rescaling = start inputs pair s
-        let! outcome, months = live inputs true s
+        let! outcome, months = live makePlan inputs true s
         return
             { outcome = outcome
               rescaling = rescaling
               months = months }
     }
+
+/// runRetirement with every month's record kept: the steps in their order, each step's result, the plan where one was
+/// made, the month's Funded Ratio and any Forced Equity Sale.
+let traceRetirement (inputs: RetirementInputs) (snapshot: float[]) (pair: TestedPair) : Result<Traced, MonteCarloError> =
+    traceRetirementWith (fun _ -> AnnualPlan.planSolver) inputs snapshot pair

@@ -253,10 +253,9 @@ type ResultsStoreTests() =
                 Assert.Null(roth["contributionBasis"])
             })
 
-    [<Fact(Skip = "carried to slice 14: nothing explains a Run before slice 14, and the store cannot reach SonOfLeo")>]
-    member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
-        // Carried to slice 14 (s12-carried.md): no path explains a Run at this slice, and the store cannot reach SonOfLeo.
-        Assert.Fail "placeholder: carried to slice 14, see s12-carried.md"
+    // REQ-MC-2.2 "a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it
+    // stored, not the changed read" (carried from slice 12, s12-carried.md) is written in ResultsStoreExplainTests, at
+    // the end of this file: it needs SonOfLeo's shared fixture and a Run made through the CLI.
 
     [<Fact>]
     member _.``REQ-MC-13.2 a stored household configuration reads back equal to the one written, every field included`` () =
@@ -567,9 +566,9 @@ type ResultsStoreTests() =
                 do! requirement |> Requirement.persist context
                 let measures: RequirementMeasure.RequirementMeasure list =
                     [ { requirement = key; correlation = 0.1; futureSet = Validation; bankruptShare = 0.0957; bankruptStandardError = 0.0111
-                        stressFreeShare = 0.7614; stressFreeStandardError = 0.0161; medianYearsShort = 3.25; testFailing = false }
+                        stressFreeShare = 0.7614; stressFreeStandardError = 0.0161; medianYearsShort = Some 3.25; testFailing = false }
                       { requirement = key; correlation = 0.1; futureSet = Test; bankruptShare = 0.1033; bankruptStandardError = 0.0176
-                        stressFreeShare = 0.7433; stressFreeStandardError = 0.0252; medianYearsShort = 4.0833; testFailing = true } ]
+                        stressFreeShare = 0.7433; stressFreeStandardError = 0.0252; medianYearsShort = Some 4.0833; testFailing = true } ]
                 do! measures |> RequirementMeasure.persistBatch context
                 let! gridRead = runId |> GridPoint.fetchByRunId context
                 let! requirementRead = runId |> Requirement.fetchByRunId context
@@ -585,6 +584,42 @@ type ResultsStoreTests() =
                 Assert.Equal<RequirementMeasure.RequirementMeasure list>(bySet measures, bySet measuresRead)
                 // The Life records hold the one Life and nothing else: no aggregate comes back as a Life.
                 Assert.Equal<Guid list>([ life.retirementLifeId ], livesRead |> List.map (fun l -> l.retirementLifeId))
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-11.1 a Requirement's measure on a Future set where no Life went bankrupt stores no median Years Short and reads back with none`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId []
+                let key: RequirementKey =
+                    { runId = runId; kind = Main; rulesVersion = "rules-2026-12-01.3"; assumptionSet = "First Example Set"
+                      candidate = Month.create 2056 4; search = AvailableSearch }
+                let requirement: Requirement.Requirement =
+                    { key = key; amountToday = Some 1_250_000.0<usdToday>; leastPassingByCorrelation = [ Some 1_250_000.0<usdToday> ] }
+                do! requirement |> Requirement.persist context
+                let measure: RequirementMeasure.RequirementMeasure =
+                    { requirement = key; correlation = 0.1; futureSet = Test; bankruptShare = 0.0; bankruptStandardError = 0.0
+                      stressFreeShare = 0.9; stressFreeStandardError = 0.0095; medianYearsShort = None; testFailing = false }
+                do! [ measure ] |> RequirementMeasure.persistBatch context
+                let! read = runId |> RequirementMeasure.fetchByRunId context
+                Assert.Equal<float option list>([ None ], read |> List.map _.medianYearsShort)
+            })
+
+    [<Fact>]
+    member _.``REQ-MC-9.2 a Run's counts of unsettled plans read back for each Assumption Set as written`` () =
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId []
+                let counts: UnsettledPlans.UnsettledPlans list =
+                    [ { runId = runId; assumptionSet = "First Example Set"; lives = 27_787L; livesWithUnsettledPlan = 1L
+                        plans = 1_108_672L; unsettledPlans = 1L }
+                      { runId = runId; assumptionSet = "Second Example Set"; lives = 7_370L; livesWithUnsettledPlan = 0L
+                        plans = 3_000_000_000L; unsettledPlans = 0L } ]
+                do! counts |> UnsettledPlans.persistBatch context
+                let! read = runId |> UnsettledPlans.fetchByRunId context
+                Assert.Equal<UnsettledPlans.UnsettledPlans list>(counts, read)
             })
 
     [<Fact>]
@@ -759,3 +794,52 @@ type ResultsStoreTests() =
                 let bySet (ss: ProjectedSplit.ProjectedSplit list) = ss |> List.sortBy (fun s -> s.assumptionSet)
                 Assert.Equal<ProjectedSplit.ProjectedSplit list>(bySet splits, bySet read)
             })
+
+
+// Carried from slice 12 (s12-carried.md), written in slice 14: a Run made through the CLI (form 5) against the shared
+// SonOfLeo fixture, then SonOfLeo's data for its as-of date changed, then the Run explained (its report). The harness is
+// MonteCarloCli.fs's. The Run, the entry and the directory are deleted in the finally.
+[<Collection("SharedTestData")>]
+type ResultsStoreExplainTests(fixture: TestDataFixture) =
+
+    [<Fact>]
+    member _.``REQ-MC-2.2 a Run explained after SonOfLeo's data for its as-of date has changed shows the Start State it stored, not the changed read`` () =
+        let asOf = fixture.Data.positions.d3.PlusDays 5
+        let directory = MonteCarloCli.Harness.freshDirectory ()
+        let mutable runId = None
+        let mutable entry = None
+        try
+            let _, startState = MonteCarloCli.Harness.readStartStateOn asOf
+            let path = IO.Path.Combine(directory, "household.json")
+            IO.File.WriteAllText(path, MonteCarloCli.Harness.householdJsonFor startState)
+            let made =
+                MonteCarloCli.Harness.cli
+                    [ "run"; "--household"; path; "--as-of"; MonteCarloCli.Harness.asOfText asOf; "--report-dir"; directory; "--threads"; "4" ]
+            runId <- Some(MonteCarloCli.Harness.runIdIn made)
+            // The household cash the Run stored: every ledger cash account of its stored Start State (the configuration
+            // counts them all as household cash and settles no liability from it).
+            let storedRun = (MonteCarloCli.Harness.stored runId.Value).run
+            let _, storedState = MonteCarloCli.Harness.storedStartState storedRun
+            let storedCash = storedState |> StartState.cashAccounts |> List.sumBy (fun b -> float b.balance)
+            // SonOfLeo's data for the as-of date changes: $9,000 more in F-1275, dated the day before.
+            entry <- Some(MonteCarloCli.Harness.postCashEntry asOf 9000.00M)
+            let _, changed = MonteCarloCli.Harness.readStartStateOn asOf
+            let changedCash = changed |> StartState.cashAccounts |> List.sumBy (fun b -> float b.balance)
+            Assert.Equal(storedCash + 9000.0, changedCash, 6)
+            let reportDirectory = IO.Path.Combine(directory, "explained")
+            IO.Directory.CreateDirectory reportDirectory |> ignore
+            let explained = MonteCarloCli.Harness.cli [ "report"; string runId.Value; "--report-dir"; reportDirectory ]
+            Assert.True((explained.exitCode = 0), $"report failed: {explained.stderr}")
+            let html = IO.Directory.GetFiles(reportDirectory, "*.html") |> Array.exactlyOne |> IO.File.ReadAllText
+            let text =
+                Text.RegularExpressions.Regex.Replace(
+                    Net.WebUtility.HtmlDecode(Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", " ")), @"\s+", " ")
+            let dollars (amount: float) =
+                "$" + Math.Round(amount, MidpointRounding.AwayFromZero).ToString("#,0", Globalization.CultureInfo.InvariantCulture)
+            let cashRow (amount: float) = $"Household cash less the debts settled from it at the start {dollars amount}"
+            Assert.Contains(cashRow storedCash, text)
+            Assert.DoesNotContain(cashRow changedCash, text)
+        finally
+            runId |> Option.iter MonteCarloCli.Harness.deleteRun
+            MonteCarloCli.Harness.deleteEntry entry
+            MonteCarloCli.Harness.deleteDirectory directory

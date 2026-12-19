@@ -30,6 +30,7 @@ module StoredMeasure = Business.FinancialServices.MonteCarloResults.RequirementM
 module StoredReplay = Business.FinancialServices.MonteCarloResults.ReplayResult
 module StoredRetirementLife = Business.FinancialServices.MonteCarloResults.RetirementLife
 module StoredPresentPosition = Business.FinancialServices.MonteCarloResults.PresentPosition
+module StoredUnsettledPlans = Business.FinancialServices.MonteCarloResults.UnsettledPlans
 module StoredPositionCheck = Business.FinancialServices.MonteCarloResults.PositionCheck
 module StoredHouseholdPath = Business.FinancialServices.MonteCarloResults.HouseholdPath
 
@@ -61,6 +62,8 @@ let private plusMinus (standardError: float) = "± " + (standardError * 100.0).T
 let private number (value: float) = value.ToString("0.####", invariant)
 
 let private count (value: int) = value.ToString("#,0", invariant)
+
+let private count64 (value: int64) = value.ToString("#,0", invariant)
 
 let private oneDecimal (value: float) = value.ToString("0.0", invariant)
 
@@ -808,7 +811,9 @@ let private measureCells (view: View) (measure: StoredMeasure.RequirementMeasure
     | None -> [ "—"; "—"; "—"; "—" ]
     | Some m ->
         let yearsShort =
-            if m.bankruptShare = 0.0 then "none" else m.medianYearsShort.ToString("0.0", invariant) + " yrs"
+            match m.medianYearsShort with
+            | None -> "none"
+            | Some years -> years.ToString("0.0", invariant) + " yrs"
         let verdict =
             match m.futureSet with
             | Test when m.testFailing -> "<span class=\"fail\">✗ misses by more than 2 SE</span>"
@@ -1114,6 +1119,17 @@ let private configurationLeaves (json: string) : (string * string) list =
     with :? JsonException ->
         [ "(configuration)", json ]
 
+// A plan that did not settle within the iteration limit took the least favourable of its last iterations (spec-edits
+// CV-1); the household sees how many, per Assumption Set.
+let private unsettledPlansText (counts: StoredUnsettledPlans.UnsettledPlans list) : string =
+    if counts.IsEmpty then
+        "not recorded"
+    else
+        counts
+        |> List.map (fun c ->
+            $"{c.assumptionSet}: {count64 c.unsettledPlans} of {count64 c.plans} plans, in {count64 c.livesWithUnsettledPlan} of {count64 c.lives} Lives")
+        |> String.concat "; "
+
 let private usedSection (view: View) : string =
     let run = view.run
     let c = view.configuration
@@ -1138,6 +1154,7 @@ let private usedSection (view: View) : string =
           "Alternate rules sets", (if run.alternateRules.IsEmpty then "none" else run.alternateRules |> List.map _.version |> String.concat ", ")
           "Market history version", $"{run.marketHistoryVersion} (SHA-256 {run.marketHistorySha256})"
           "Future sets", (run.futureSets |> List.map (fun f -> $"{futureSetText f.futureSet}: {count f.lives} futures") |> String.concat "; ")
+          "Unsettled plans", unsettledPlansText view.report.stored.unsettledPlans
           "Policy", $"{run.policy.policy.name} version {run.policy.policy.version}"
           "Policy parameters", "" ]
         |> List.map (fun (label, value) -> label, encode value)

@@ -34,6 +34,8 @@ module RowReader =
             None
         else
             Some(r.reader.GetInt32(ordinal))
+    let getInt64 (col: string) (r: RowReader) =
+        r.reader.GetInt64(r.reader.GetOrdinal(col))
     let getNumeric (col: string) (r: RowReader) =
         r.reader.GetDecimal(r.reader.GetOrdinal(col))
     let getNumericOption (col: string) (r: RowReader) : decimal option =

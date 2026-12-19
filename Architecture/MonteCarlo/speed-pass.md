@@ -257,3 +257,107 @@ The credit is not relaxed, and its hold is unchanged.
 
 Timing (`speedbench-time.sh`, 40 Lives at 2031-01, 2 runs × rounds 2–5, machine shared): **20.3 ms per Life**, all
 converged, 27.5 MB allocated per Life. That is within noise of round 1's 24.0.
+
+## 8. Round 3: the plans the smoke Runs could not settle, and the unsettled-plan fallback (2026-12-19)
+
+**The harvest.** Retirement Lives through the Run's own `LifeRunner` (Release build), on the exemplar: every
+Assumption Set, Baseline and parameter uncertainty, correlation −0.3, Validation Lives 1–200, candidates 2028-01,
+2031-01, 2033-01 and 2036-01, available amounts $1.5M, $2.5M and $4M (the Available search's pair): 19,200 Lives, about
+748,000 plans. On the code before this round (ca5b713), 29 Lives failed the Run with `PlanDidNotConverge`: Vanguard 3
+(Baseline) and 7 (parameter uncertainty), J.P. Morgan 1 and 0, BlackRock 1 and 2, Historical 10 and 5. Each was traced
+pass by pass (W planned withdrawal, T tax estimate, X expected credit, the projection's tax-deferred draws D and ACA
+income A). Four mechanisms; none is a rule that makes the step jump across its fixed point, except where the
+projected year straddles the credit's cliff (M3), and that one settled too.
+
+- *M1 (24 plans): the cap binds between 59½ and 65, and the swing is carried by the income still planned.* The year's
+  ACA income is pinned above the cap, whatever W, by the unplanned tax-deferred draws (the §7 mechanism). W settles to
+  a few dollars; T and D swing with a period of 2 and a ratio near −0.98 a pass, decaying too slowly. The step reads the
+  last pass's income still planned and measured cap (`acaStillPlanned`, `acaCap`), which the projection's rooms read
+  for the unplanned draws; round 2's relaxation moves only W and T, so it does not damp them. Vanguard, Baseline, Life
+  158, 2037 (cap 110,720), passes 97–100:
+
+  | Pass | Start W | Start T | Step W | Step T | D | A |
+  |---|---|---|---|---|---|---|
+  | 97 | 73,172.05 | 8,139.89 | 73,173.48 | 8,104.25 | 77,267 | 114,816 |
+  | 98 | 73,172.76 | 8,122.07 | 73,171.40 | 8,155.81 | 76,943 | 114,490 |
+  | 99 | 73,172.08 | 8,138.94 | 73,173.37 | 8,107.00 | 77,250 | 114,798 |
+  | 100 | 73,172.73 | 8,122.97 | 73,171.51 | 8,153.21 | – | – |
+
+  The other 23 are alike (X zero throughout), in 2035–2040: T swings by 3 to 2,200 between passes, and D by 40 to
+  15,000.
+- *M2 (3 plans: Life 72 in 2068, under Vanguard and BlackRock): the bracket fill from 65 swings with the tax estimate.*
+  This is the §7 Life 48 mechanism: no cap and no credit. W and T alternate together, carried also by the bracket cap
+  and the tax-deferred income still planned. BlackRock, Baseline, Life 72, passes 97–100: W 136,219.32 → 136,226.11,
+  136,222.71 → 136,216.88, 136,219.80 → 136,225.63, 136,222.71 → 136,217.70; T 31,564–31,569.
+- *M3 (1 plan: Vanguard, parameter uncertainty, Life 133, 2038, cap 106,680): the projected year straddles the
+  credit's cliff.* The plan's credit is held at zero (its second drop). The projection's own year alternates on
+  either side of the cliff: A is 112,361 with no credit, then 102,865 with a credit of 47,093. The passes repeat
+  exactly: start (81,895.91, 9,499.66) → step (86,061.07, 8,828.32, X 46,702.65, held to 0); start (83,978.49,
+  9,163.99) → step (79,813.33, 9,835.33, 0). This is a 2-cycle that round 2's halfway relaxation maps onto itself.
+- *M4 (1 plan: Historical, parameter uncertainty, Life 62, 2037, cap 144,800): a slow drift.* A is pinned 14,000 above
+  the cap. W falls by a ratio of about 0.97 a pass: by 60 a pass at pass 10, by 10 at pass 64, and by 7 at pass 100
+  (start 61,087.86 → step 61,080.97, T 8,625.6, D 75,281). A fixed point exists: with the limit raised as an
+  experiment, the fixed solver below reaches it on pass 103, at W 60,892, T 8,617.
+
+**The fix** (`AnnualPlan.solvePaced`, `fullyRelaxedFrom = 80`). A plan not converged after 80 passes is relaxed in
+every value it carries into the next projection: W, T, the bracket fill, the ACA and bracket caps, and both
+income-still-planned arrays. The credit is not relaxed, and its hold is unchanged.
+- The first late pass starts halfway to its step.
+- Later passes go a factor λ of the way to their step. λ is the secant (Barzilai–Borwein) estimate over W and T
+  together: |Δx|² / −⟨Δg, Δx⟩, where x is a pass's start and g its step's move. It is bounded to [0.05, 20], and is ½
+  where the last two passes give no estimate. A swing gives λ ≈ ½, and a slow drift λ > 1.
+- A plan is still accepted only on a pass whose undamped step moves none of W, T and X by $1, so an accepted plan is a
+  fixed point of the step, as before.
+- 80 is past every plan the benchmark saw converge on round 2's path (79, §7), so the benchmark is unchanged: per-Life
+  fast and deep hashes are identical for all 240 Lives at 2028-01, 2031-01, 2033-07 and 2036-06, built at ca5b713 and
+  on this branch. LifeExactness keeps its constant (its plan hash is unchanged; the test now unwraps the plan from
+  `make`'s result).
+- In the harvest, 7 plans of about 748,000 converged only after pass 80 on the old path (on passes 83, 84, 86, 89,
+  91, 96 and 97). They now converge sooner on the late path, to a point that also passes the $1 test, so not to the same
+  bits.
+- In the harvest, 28 of the 29 now converge, on passes 81–97 (most on 83–88). M4 needs 103 and stays unsettled.
+- With halfway relaxation alone from pass 80 (no secant factor), M3 also stays unsettled, and the rest take 81–92
+  passes.
+
+**The fallback** (REQ-MC-9.2, `spec-edits.md` CV-1, `flags.md`).
+- A plan not converged after 100 iterations no longer fails the Run (`PlanDidNotConverge` is removed). It is unsettled
+  and takes, among its last 20 iterations (each pass's step, its credit held where held), the one with the smallest
+  expected credit, then the largest tax estimate, then the largest planned withdrawal.
+- `AnnualPlan.make` returns the plan with `settled`. The Life counts its plans and unsettled plans in its outcome
+  (`RetirementOutcome.plans`, `unsettledPlans`, not stored).
+- The Run sums the counts by Assumption Set (`FiTestResult.unsettledPlans`) and writes one line per set to its log and
+  its output: "Unsettled plans, <set>: u of p plans, in l of L Lives".
+- The report is built from the stored Run alone, and the results schema is unchanged, so the counts are not in the
+  report.
+
+**Unsettled share after the fix** (the same harvest, Baseline and parameter uncertainty together):
+
+| Assumption Set | Plans | Unsettled | Share |
+|---|---|---|---|
+| Vanguard | 187,022 | 0 | 0 |
+| J.P. Morgan | 186,952 | 0 | 0 |
+| BlackRock | 186,857 | 0 | 0 |
+| Historical | 187,131 | 1 (M4) | 0.0005% |
+
+A second sample on other Lives and pairs found none unsettled: Validation Lives 1–400, candidates 2029-07, 2032-07,
+2035-01 and 2037-01, amounts $2M and $3M, both variants. It ran 25,600 Lives and about 966,000 plans: about 241,500 per
+Assumption Set, none unsettled.
+
+**A sample Run after the fix**, through `MonteCarloRoutes.runPrepared` (Release, 4 threads, the results test
+database). It uses the exemplar with candidate 2031-01 only, a grid of $500,000 to $4,000,000, all four Assumption
+Sets and N = 1,000. The Run completed: 66,513 Lives in 1,019 s (65 a second). Its log:
+
+| Assumption Set | Plans | Unsettled | Share | Lives with one |
+|---|---|---|---|---|
+| Vanguard (deciding: sensitivities and alternate rules) | 1,108,672 | 1 | 0.00009% | 1 of 27,787 |
+| J.P. Morgan | 229,435 | 0 | 0 | 0 of 5,754 |
+| BlackRock | 223,228 | 0 | 0 | 0 of 5,602 |
+| Historical | 294,288 | 0 | 0 | 0 of 7,370 |
+
+**Ruled (2026-12-19, slice 14 fixer ruling CR-7).** The 7 harvest plans that converged after pass 80 on the old path
+and converge elsewhere on the late path are an accepted deviation: they converge within $1 either way of the old
+result, and every benchmark Life is unchanged. `fullyRelaxedFrom` stays 80 (`spec-edits.md`, the note under CV-1).
+
+**The unsettled counts are stored** (2026-12-19, slice 14 fixer ruling AR-4): the Run writes them, per Assumption Set,
+to the results store's `unsettled_plans` table (a new results migration) and the report's Run facts give one line,
+"Unsettled plans", with each set's count. The paragraph above saying they are not in the report is superseded.

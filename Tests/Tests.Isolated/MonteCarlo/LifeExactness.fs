@@ -26,7 +26,7 @@ module AP = Business.FinancialServices.MonteCarlo.AnnualPlan
 // Assumption Set (Validation stream), lived through WorkingLife.step to its Retirement Date, then to the Horizon (or
 // bankruptcy) the way a Retirement Life is: the Retirement Date's month as growth, the Roth employer plan's rollover,
 // the bucket arrangement, the year's plan and the rest of the month; each January as growth, the plan and the rest;
-// every other month as MonthSequence.month. A plan that does not converge ends the Life, its error part of the result.
+// every other month as MonthSequence.month. A plan that does not converge is unsettled, and the Life goes on with it.
 //
 // Each Life's result is hashed over the bits of every value it produces: every plan, every month's outcome and tax
 // state, and the final state (a brokerage Sale's `holdings` echo of the state is left out; the state itself is
@@ -132,7 +132,7 @@ let private liveOne (index: int) (retirementDate: Month.Month) : uint64 =
         result {
             let! r = RM.prepare ctx future tables retirementDate RM.Payable false s
             let scratch = AP.scratchFor r s
-            let plan month t = AP.make scratch r x.path "exactness" month t s |> Result.map (fun p -> add (box p); p)
+            let plan month t = AP.make scratch r x.path month t s |> Result.map (fun solved -> add (box solved.plan); solved.plan)
             let t = TS.start ctx retirementDate s
             let _, grown = RM.growStep r retirementDate t s
             add (box (Rollover.rollRothEmployerPlan ctx s))
