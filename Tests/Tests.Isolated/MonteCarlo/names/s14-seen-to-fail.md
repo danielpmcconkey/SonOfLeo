@@ -209,3 +209,37 @@ Rounds (every perturbation of a round built together):
 | `REQ-MC-6.4 a Run's results are identical, value for value, whether its Lives are simulated in order or in reverse order` | R9 | the Runs' results differ |
 | `REQ-MC-6.4 a Run's results are identical, value for value, whether its Lives are simulated on one thread or on four` | R9 | the Runs' results differ |
 | `REQ-MC-6.4 a Run's results are identical, value for value, whether its Lives are simulated one at a time or all in parallel` | R9 | the Runs' results differ |
+
+## Fixer (2026-12-19): tests changed or added by the slice 14 fix
+
+Each was seen to fail on the perturbation given (the Src's, unless it says the test's), built and run, then restored.
+Src perturbations were built together in rounds of independent mutants; a round's other tests passed.
+
+| Test | File | Perturbation | Failure seen |
+|---|---|---|---|
+| `REQ-MC-9.2 a Retirement Life whose plan for a year does not settle goes on to its Horizon with that year's least favourable iterate, and counts one unsettled plan` | Tests.Isolated RetirementLife.fs | the Life adds 0, not 1, to its unsettled count | `Assert.Equal() Failure: Expected: 1 Actual: 0` |
+| the same | | the unsettled plan is the last pass's plan, not the least favourable iterate | the test fails ("the 2028 plan is the least favourable of its last 20 iterates") |
+| `REQ-MC-9.2 an unsettled plan with an iteration whose tax estimate is not a number fails, naming the tax estimate, instead of choosing that iteration` | Tests.Isolated AnnualPlan.fs | the NaN guard returns the plan instead of `PlanIterateNotANumber` | `expected PlanIterateNotANumber, got Ok ...` |
+| `REQ-MC-6.4 a runner whose memory budget keeps no Projection Life gives results identical, value for value, to one that keeps every Projection Life` | Tests.Isolated Determinism.fs | the store keeps every Projection Life whatever the budget | `Assert.Equal() Failure: Expected: 0 Actual: 48` |
+| `REQ-MC-4.4 REQ-MC-4.5 an alternate rules set carrying the current rules' version fails the Run before any Life is simulated, naming the version` | Tests.Isolated RunChecks.fs | `confirmDistinctVersions` accepts a repeated version | not refused |
+| `REQ-MC-5.9 a market history whose version file gives no version fails the Run before any Life is simulated` | RunChecks.fs | the market-history version check removed | not refused |
+| `REQ-MC-12.11 a configuration naming an Assumption Set the Assumption Sets file does not hold fails the Run before any Life is simulated, naming the set` | RunChecks.fs | the error names "x", not the set | `AssumptionSetNotInFile "x"` ≠ expected |
+| `REQ-MC-13.2 a code version that names no commit is refused, since a Run made with it could not record which code made it` | RunChecks.fs | every code version accepted | not refused |
+| `REQ-MC-13.2 a code version that names a commit is accepted, with or without uncommitted changes` | RunChecks.fs | every code version refused | `Assert.True() Failure` |
+| `a report directory inside a git working tree is refused, naming the directory and the working tree` | RunChecks.fs | no directory is inside a working tree; then every directory is | not refused; then the wrong working tree named |
+| `a report directory outside any git working tree is accepted` | RunChecks.fs | every directory is inside a working tree | `Assert.True() Failure` |
+| `REQ-MC-11.1 a Funded Ratio of +infinity is stored as fully funded, and a finite one as that ratio` | RunChecks.fs | `storedRatio` always gives `Ratio` | `Expected: FullyFunded Actual: Ratio Infinity` |
+| `REQ-MC-11.1 a stored row's id is a name-based UUID (RFC 4122 version 5) from the Run's id and the row's key` | RunChecks.fs | the version bits not set | the RFC 4122 example's id differs |
+| `REQ-MC-14.1 when no Life at a Requirement is bankrupt the median Years Short is reported as none, not zero` (its stand-in measure now stores no median when none is bankrupt) | Tests.Isolated Report.fs | the writer shows "0.0 yrs" for no median | `["none"; ...]` ≠ `["0.0 yrs"; ...]` |
+| `REQ-MC-9.2 REQ-MC-14.7 the report's Run facts give, for each Assumption Set, the plans left unsettled out of all plans and the Lives that had one` | Report.fs | the Run facts' row removed | `the Run facts have no Unsettled plans row` |
+| `REQ-MC-4.4 a rules file that states no version fails the Run before any Life is simulated, naming the file, and stores no Life` (now through `MonteCarloRoutes.runSources`, CR-9) | Tests.Integrated MonteCarloCli.fs | `runSources` first runs the sources with a version set, then checks them | `Assert.Empty() Failure: Collection was not empty` (the Run it stored) |
+| `REQ-MC-7.7 a configuration naming a state the rules data does not carry fails the Run, naming the state` (and the other `refusedRun` tests' "no Run stored") | MonteCarloCli.fs | none: with `run`'s estimate sample removed (CR-16), the state was first checked by a Life, after the header, and the unchanged test failed: `Assert.Empty() Failure: Collection was not empty`. The Src now checks the state before the header (`prepareOn`). | as given |
+| `REQ-MC-9.2 a Run stores, for each Assumption Set, its count of plans, of unsettled plans and of Lives with one, the counts its output gives` | MonteCarloCli.fs | the unsettled counts not persisted | `Expected: ["Vanguard"] Actual: []` |
+| `a Run that throws after its header is written is marked Failed with the exception's message, and the Run's route returns that error` | MonteCarloCli.fs | the guard after the header rethrows | `System.InvalidOperationException : forced after the header by the test` |
+| `a Run that fails after its header and then cannot be marked Failed reports both errors` | MonteCarloCli.fs | the guard rethrows; then, in a later round, `markFailed` returns the first error alone | the exception; then `Wrong error. RunFailedUnexpectedly (...)` |
+| `REQ-MC-6.4 a Run re-run on one thread stores every Life record and aggregate identical to the same Run made on four threads` | MonteCarloCli.fs | the test's: the expected Run's unsettled counts emptied | `the unsettled plans' counts differ` |
+| `REQ-MC-5.9 REQ-MC-13.2 a Run records the market history file's version, and a changed market history file records a different version` (the version now read from the file, CR-1) | MonteCarloCli.fs | the test's: the expected version + "x" | `Assert.Equal() Failure: Strings differ` |
+| `REQ-MC-11.1 a Requirement's measure on a Future set where no Life went bankrupt stores no median Years Short and reads back with none` | Tests.Integrated ResultsStore.fs | a missing median is written as 0 | `Expected: [null] Actual: [Some(0)]` |
+| `REQ-MC-9.2 a Run's counts of unsettled plans read back for each Assumption Set as written` | ResultsStore.fs | the plans and unsettled-plans columns read swapped | `Assert.Equal() Failure: Collections differ` |
+
+The results test database held only the one Run that predates this slice's tests after every round.

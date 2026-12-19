@@ -7,3 +7,8 @@
 
 The known PlanDidNotConverge failure (/tmp/mc/converge-fix.md) did not occur in any Run these tests make: the fixture
 household's Runs (one candidate, a short Horizon) converged in every Life, and no expectation depends on a plan's value.
+
+**Fixed (2026-12-19, slice 14 fixer, ruling CR-2).** `readRulesData` reads a rules file with no `version` item as one
+stating `"version": null` (the contract's version was already optional; the JSON reader refuses an absent record
+field), so `versionOf` refuses it with `RulesDataVersionMissing` naming the source. Both tests pass, names unchanged;
+the first now runs through `MonteCarloRoutes.runSources` so that its "stores no Life" can fail (ruling CR-9).

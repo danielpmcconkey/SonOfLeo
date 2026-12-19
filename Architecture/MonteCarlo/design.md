@@ -1385,6 +1385,21 @@ Not an escalation yet. The grid's step and ceiling, the search range and N are c
   step, N = 1,000, four Assumption Sets, the four sensitivities). Only if that still exceeds 10 hours
   does the build report raise it as an escalation.
 
+### 12.5 Memory: the Projection-Life store's budget, and a measured peak (2026-12-19, slice 14 fix AR-2)
+
+The runner's Projection-Life store is bounded by a memory budget, `MonteCarloProjectionStoreBudgetBytes` in
+`appsettings.json`, 8 GB when absent. A residency group's first Projection Life sets how many fit: the budget over that
+Life's bytes, counted from its arrays (its Future's series, its tables, its record and its candidate snapshots).
+Projection Lives past the count are not kept, and a Retirement Life whose Projection Life is not kept simulates it
+again, with the same results (tested at a budget that keeps none). At §I-6's sizes, about 0.5 MB a Projection Life
+with 84 candidates, 8 GB holds about 16,000, more than a group's 4,000 (two correlations, two Future sets, N = 1,000),
+so a full Run on the desktop keeps every one.
+
+Measured: the exemplar, one Assumption Set (Vanguard), candidate 2031-01, N = 1,000, four threads, Release, in process
+(`FiTest.run` on `LifeRunner.create`): peak resident set (`VmHWM`) 477 MB, steady from the first minutes through 62
+minutes of simulation, when the measurement was stopped before the Run finished. The test host and the loaded
+assemblies are included.
+
 ---
 
 ## 13. Model version and code version (REQ-MC-13.2, 13.3)
