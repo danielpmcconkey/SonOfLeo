@@ -113,7 +113,10 @@ Used exactly as defined here throughout this spec.
   Equity sold for any other reason is not a Forced Equity Sale: the HSA's payments, and the
   part of a withdrawal that an account pays in stocks because it holds too little of the class
   the bucket rule spends and that no exchange mirrors. A sale because the cash and bond buckets
-  ran dry counts, whatever the household's wealth. (Hobson, under Dan's ruling, 2026-12-19: the
+  ran dry counts, whatever the household's wealth. Nor is the tax withheld from a planned
+  withdrawal's excess or an RMD top-up (REQ-MC-9.14): it is part of a self-funded planned move,
+  not equity sold to fund outflows, and that move's stock sale and reinvestment are left out of
+  the test on both sides. (Hobson, under Dan's ruling, 2026-12-19: the
   HSA is outside the buckets by design (REQ-MC-10.1), and the Forced Equity Sale exists to catch
   the buckets failing. Dan, 2026-12-19, of a household failing on equity sales at a liquid
   amount well above any plausible Requirement: "Automatic W".)
@@ -938,6 +941,19 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   kind, employer plans before IRAs; within a kind, the older owner's accounts before the
   younger's; within a kind and owner, the larger balance first.
 
+- **REQ-MC-9.14** The tax on what a planned withdrawal draws beyond the month's outflows (its
+  excess, REQ-MC-9.5) and on December's RMD top-up (REQ-MC-9.9) is withheld from that withdrawal
+  into household cash, from which the year's tax is paid, before the rest is reinvested in the
+  brokerage. The withheld share is the plan's: the year's estimated tax less the estimated tax on
+  the same year without the plan's expected excess and top-up, divided by that expected excess
+  and top-up (none when it is zero; never below 0 or above 1), from the plan's own tax
+  calculation. The same share is withheld from each month's excess and from the top-up. A
+  December true-up beyond what was withheld and paid is funded by the order as any outflow is.
+  (Hobson, under Dan's ruling, 2026-12-19: "Paying tax on an RMD or a bracket fill is not the
+  stress the test exists to catch"; without it the buckets, sized for Net Need × (1 + the
+  withdrawal tax rate) (REQ-MC-10.1), paid the tax on money reinvested in stocks, and a richer
+  household drained them faster. Holding the tax in the buckets instead was rejected: it would
+  have a rich household hold years of tax in bonds to pay tax on money reinvested in stocks.)
 ## 10. Buckets
 
 - **REQ-MC-10.1** At the Retirement Date the Portfolio, less the HSA, is arranged into three
