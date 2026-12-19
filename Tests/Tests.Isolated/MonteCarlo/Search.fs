@@ -581,18 +581,76 @@ let ``REQ-MC-12.6 REQ-MC-14.1 with no bankrupt Life the median Years Short is re
 // REQ-MC-12.1 — configured candidate months (follow-up build)
 // =============================================================================
 
+// The exemplar with search start 2031-03, search end 2032-10 and candidate months February, May and August, given out
+// of order (8, 2, 5): by hand, the candidates are 2031-05, 2031-08, 2032-02, 2032-05 and 2032-08. March 2031 (the
+// start) and October 2032 (the end) are not configured months.
+let private configuredJson =
+    edited
+        [ put "test.searchStart" "\"2031-03\""
+          put "test.searchEnd" "\"2032-10\""
+          put "test.candidateMonths" "[ 8, 2, 5 ]" ]
+
+let private configuredCandidates = [ m 2031 5; m 2031 8; m 2032 2; m 2032 5; m 2032 8 ]
+
 [<Fact>]
 let ``REQ-MC-12.1 with candidate months configured, the candidates are the first of every month from search start to search end whose month of the year is configured, and of no other month`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Equal<Month.Month list>(configuredCandidates, candidatesOf (exemplarStartState ()) configuredJson)
 
 [<Fact>]
 let ``REQ-MC-12.1 a search start whose month is not a configured candidate month is not a candidate, and the first candidate is the first configured month after it`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates = candidatesOf (exemplarStartState ()) configuredJson
+    check.True("2031-03, the search start, is not a candidate", not (candidates |> List.contains (m 2031 3)))
+    check.True($"the first candidate is 2031-05; got {Month.toString candidates.Head}", (candidates.Head = m 2031 5))
 
 [<Fact>]
 let ``REQ-MC-12.1 a search end whose month is not a configured candidate month is not a candidate, and the last candidate is the last configured month before it`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates = candidatesOf (exemplarStartState ()) configuredJson
+    check.True("2032-10, the search end, is not a candidate", not (candidates |> List.contains (m 2032 10)))
+    check.True($"the last candidate is 2032-08; got {Month.toString (List.last candidates)}", (List.last candidates = m 2032 8))
+
+/// A Projection Life's record from the first candidate to the last, one entry for every month between (the record's
+/// months are counted from its first candidate), the same figures in each.
+let monthlyRecord (candidates: Month.Month list) (available: Month.Month -> float) (countable: Month.Month -> float) : ProjectionRecord =
+    let first = List.head candidates
+    let months = Month.monthsFrom first (List.last candidates) + 1
+    let at f = Array.init months (fun k -> f (first |> Month.addMonths k) * 1.0<usd>)
+    { firstCandidate = first
+      availableFunds = at available
+      countableWealth = at countable
+      cumulativeInflation = Array.create months 1.0
+      snapshot = SnapshotHandle 0 }
 
 [<Fact>]
 let ``REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a Requirement or unreachable for each configured candidate and for no other month`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The candidates the configuration gives, run through FiTest.run with stand-in Lives (grid 0 to 300 by 100). Each
+    // candidate's Lives pass from their own threshold: 2031-05 from 100, 2031-08 from 200, 2032-02 never, 2032-05 from
+    // 300, 2032-08 from 100. Any other month's Lives would pass from 0.
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let fromConfig = configuredJson |> candidatesOf (exemplarStartState ())
+    let threshold (candidate: Month.Month) =
+        if candidate = m 2031 5 then 100.0
+        elif candidate = m 2031 8 then 200.0
+        elif candidate = m 2032 2 then infinity
+        elif candidate = m 2032 5 then 300.0
+        elif candidate = m 2032 8 then 100.0
+        else 0.0
+    let result, stub =
+        runWith
+            (inputs fromConfig)
+            (fun _ -> monthlyRecord fromConfig (fun _ -> 100.0) (fun _ -> 400.0))
+            (fun request -> passesFrom (threshold request.candidate) request)
+    let given =
+        (mainGroup "A" result |> variant Baseline).candidateResults
+        |> Array.toList
+        |> List.map (fun c -> c.candidate, c.availableSearch.requirement, c.totalSearch.requirement)
+    let expected =
+        [ m 2031 5, reachable 100.0, reachable 100.0
+          m 2031 8, reachable 200.0, reachable 200.0
+          m 2032 2, Unreachable, Unreachable
+          m 2032 5, reachable 300.0, reachable 300.0
+          m 2032 8, reachable 100.0, reachable 100.0 ]
+    check.True($"a Requirement for each configured candidate and no other; got %A{given}", (given = expected))
+    let asked = stub.Retirements |> List.map _.candidate |> List.distinct |> List.sort
+    check.True($"Lives asked for at the configured candidates only; got %A{asked}", (asked = configuredCandidates))

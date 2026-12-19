@@ -197,14 +197,69 @@ let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Ro
 // REQ-MC-12.8, 12.9 — configured candidates in date order (follow-up build)
 // =============================================================================
 
+// The exemplar searched from 2031-03 to 2032-10 with the candidate months given (FiTest.inputsFrom), run through
+// FiTest.run with stand-in Lives that pass from 200 at every candidate (so every candidate's curve is 200 available
+// and 200 total). Projection Lives are recorded at every month from the first candidate (Search.monthlyRecord), the
+// figures at each month chosen by the test.
+let private configured (months: string) =
+    let json =
+        HouseholdConfiguration.edited
+            [ HouseholdConfiguration.put "test.searchStart" "\"2031-03\""
+              HouseholdConfiguration.put "test.searchEnd" "\"2032-10\""
+              HouseholdConfiguration.put "test.candidateMonths" months ]
+    let h =
+        json
+        |> HouseholdConfiguration.readOn (HouseholdConfiguration.exemplarStartState ())
+        |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    let fromConfig = FiTest.inputsFrom h "current" [] ruleOf55Age (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
+    fromConfig.candidates
+
+let private runOnCandidates (candidates: Month.Month list) (availableOf: int -> Month.Month -> float) (threshold: Month.Month -> float) =
+    let record (r: ProjectionRequest) = Search.monthlyRecord candidates (availableOf r.n) (fun _ -> 400.0)
+    runWith (inputs candidates) record (fun request -> passesFrom (threshold request.candidate) request) |> fst
+
 [<Fact>]
 let ``REQ-MC-12.8 REQ-MC-12.1 with candidate months configured, the path gives a crossing share for each configured candidate and for no other month`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Candidate months 2, 5 and 8: 2031-05, 2031-08, 2032-02, 2032-05, 2032-08. Life n holds 250 available (meeting
+    // 200) at the j-th candidate (j from 0) when n ≤ 200 (j + 1), and 100 otherwise; at every month between the
+    // candidates every Life holds 250. Shares crossed by hand: 0.2, 0.4, 0.6, 0.8, 1.0.
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates = configured "[ 2, 5, 8 ]"
+    let availableOf (n: int) (month: Month.Month) =
+        match candidates |> List.tryFindIndex ((=) month) with
+        | Some j -> if n <= 200 * (j + 1) then 250.0 else 100.0
+        | None -> 250.0
+    let result = runOnCandidates candidates availableOf (fun _ -> 200.0)
+    let shares = Array.zip result.candidateMonths result.householdPath.sharesCrossed |> Array.toList
+    let expected = [ m 2031 5, 0.2; m 2031 8, 0.4; m 2032 2, 0.6; m 2032 5, 0.8; m 2032 8, 1.0 ]
+    check.True($"a share for each configured candidate and no other month; got %A{shares}", (shares = expected))
 
 [<Fact>]
 let ``REQ-MC-12.8 REQ-MC-12.1 with candidate months configured out of date order, a Life crosses at the earliest configured candidate by date whose Requirement it meets`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Candidate months given as 8, 2, 5 and searched 2031-03 to 2032-10. Every Life meets the Requirement at 2031-05
+    // and 2032-08 and at no other candidate: by date the first it meets is 2031-05. (Taken in the configured order,
+    // August's candidates before February's and May's, the first met would be 2032-08.)
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates = configured "[ 8, 2, 5 ]"
+    let availableOf (_: int) (month: Month.Month) = if month = m 2031 5 || month = m 2032 8 then 250.0 else 100.0
+    let result = runOnCandidates candidates availableOf (fun _ -> 200.0)
+    let crossedAt =
+        result.householdPath.crossings
+        |> Array.map (Option.map (fun k -> result.candidateMonths.[k]))
+        |> Array.distinct
+        |> Array.toList
+    check.True($"every Life crosses at 2031-05; got %A{crossedAt}", (crossedAt = [ Some(m 2031 5) ]))
 
 [<Fact>]
 let ``REQ-MC-12.9 REQ-MC-12.1 with candidate months configured, the position check names the earliest configured candidate by date whose Requirement the Start State meets, never a month outside them`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Candidate months given as 8, 2, 5. The Lives at 2031-05, 2031-08 and 2032-02 never pass (unreachable); those at
+    // 2032-05 and 2032-08 pass from 100, which the Start State (1,010,700 available, 1,327,700 countable from 2030-07 to
+    // 2034-12) meets. The check covers the five configured candidates in date order and names 2032-05 (in the
+    // configured order, August's candidates first, it would name 2032-08).
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates = configured "[ 8, 2, 5 ]"
+    let unreachableAt = [ m 2031 5; m 2031 8; m 2032 2 ]
+    let result = runOnCandidates candidates (fun _ _ -> 100.0) (fun c -> if List.contains c unreachableAt then infinity else 100.0)
+    let covered = result.positionCheck.byCandidate |> List.map _.candidate
+    check.True($"the check covers the configured candidates only; got %A{covered}", (covered = [ m 2031 5; m 2031 8; m 2032 2; m 2032 5; m 2032 8 ]))
+    check.True($"it names 2032-05; got %A{result.positionCheck.earliestMet}", (result.positionCheck.earliestMet = Some(m 2032 5)))

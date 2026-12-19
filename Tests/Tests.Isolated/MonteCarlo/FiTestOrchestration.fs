@@ -647,10 +647,48 @@ let ``REQ-MC-9.2 the Run's log gives each Assumption Set's count of unsettled pl
 // REQ-MC-12.10 — the present-position candidate among configured months (follow-up build)
 // =============================================================================
 
+// The exemplar (as of 2026-12-15, so the first of the month after it is 2027-01-01) searched from 2027-01 to 2027-12
+// with the candidate months given; the candidates are those the configuration gives (FiTest.inputsFrom), run with
+// stand-in Lives.
+let private configuredNow (months: string) =
+    let json =
+        edited
+            [ put "test.searchStart" "\"2027-01\""
+              put "test.searchEnd" "\"2027-12\""
+              put "test.candidateMonths" months ]
+    let h = json |> readOn (exemplarStartState ()) |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    let fromConfig = FiTest.inputsFrom h "current" [] ruleOf55Age (inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
+    let cs = fromConfig.candidates
+    let record (_: ProjectionRequest) = Search.monthlyRecord cs (fun _ -> 100.0) (fun _ -> 400.0)
+    let result, stub = runWith (inputs cs) record (passesFrom 0.0)
+    cs, result, stub
+
 [<Fact>]
 let ``REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date lies in the search range but its month is not a configured candidate month, the Run makes no retire-now test`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Candidate months February and March: January 2027 lies in the range but is not a candidate.
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates, result, stub = configuredNow "[ 2, 3 ]"
+    check.True($"the candidates are 2027-02 and 2027-03; got %A{candidates}", (candidates = [ m 2027 2; m 2027 3 ]))
+    check.True("no group has a present position", (result.groups |> List.forall (fun g -> g.presentPosition.IsNone)))
+    check.Int(0, stub.Retirements |> List.filter (fun r -> r.candidate = now) |> List.length)
 
 [<Fact>]
 let ``REQ-MC-12.10 REQ-MC-12.1 when the first of the month after the as-of date is in a configured candidate month, the Run makes the retire-now test there`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Candidate months January and April: January 2027 is a candidate, and every Projection Life is retired there
+    // unrescaled, under each correlation on each Future set.
+    let check = Tests.Isolated.MonteCarlo.WorkingLife.Check()
+    let candidates, result, stub = configuredNow "[ 4, 1 ]"
+    check.True($"the candidates are 2027-01 and 2027-04; got %A{candidates}", (candidates = [ now; m 2027 4 ]))
+    let present = (mainGroup "A" result).presentPosition |> Option.map _.presentCandidate
+    check.True($"the present position is at 2027-01; got %A{present}", (present = Some now))
+    let asked =
+        stub.Retirements
+        |> List.filter (fun r -> retiringNow r && not (isReplay r))
+        |> List.groupBy (fun r -> r.scope.stockBondCorrelation, r.source)
+        |> List.map (fun (key, rs) -> key, rs |> List.map (fun r -> r.n) |> List.distinct |> List.sort)
+        |> List.sort
+    let expected =
+        [ for c in [ -0.3; 0.3 ] do
+              for set in [ Validation; Test ] -> (c, FromFutureSet set), [ 1..1000 ] ]
+        |> List.sort
+    check.True("every Projection Life retired at 2027-01 unrescaled under each correlation and Future set", (asked = expected))

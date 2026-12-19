@@ -47,7 +47,7 @@ Each name below is committed as a failing placeholder (`Assert.Fail "placeholder
 | `REQ-MC-9.2 when the expected path's stock index is below its Equity Peak in December, the estimate makes no refill: no refill sale and no refill gains` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
 | `REQ-MC-9.2 REQ-MC-9.7 in a marketplace year, the estimate's refill sale is limited to the room the ACA cap leaves after the year's other estimated income` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
 | `REQ-MC-9.2 the estimate's refill gains are those its own sale realises on the brokerage holdings it sells, not its sale times the brokerage's unrealised gain fraction` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-6) |
-| `REQ-MC-9.2 the estimate plans the same tax-deferred withdrawal for a year whether or not the expected path reaches its Equity Peak in December, the refill leaving it unchanged` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (solved on the year without them) |
+| `REQ-MC-9.2 REQ-MC-9.7 in a marketplace year the ACA room the estimate's planned withdrawal is held to is figured on the year without the refill's gains, so a refill wanting more than the room left takes only that room and the withdrawal still meets the band's need` (renamed at step 9, F2-1; was `REQ-MC-9.2 the estimate plans the same tax-deferred withdrawal for a year whether or not the expected path reaches its Equity Peak in December, the refill leaving it unchanged`) | AnnualPlanEstimate.fs | 9.2 How the estimate computes (the room figured without the refill's gains; F2-1) |
 | `REQ-MC-9.2 the estimate takes Social Security and rent for the plan's months at their scheduled amounts` | AnnualPlanEstimate.fs | 9.2 income |
 | `REQ-MC-9.2 the estimate's investment income is the brokerage's stocks at their income yield as qualified dividends, its bonds at theirs and its cash at the expected cash return as interest, each on its balance at the plan's start` | AnnualPlanEstimate.fs | 9.2 income; F-5 |
 | `REQ-MC-9.2 the estimate counts household cash at the plan's start at the expected cash return as interest` | AnnualPlanEstimate.fs | 9.2 How the estimate computes (F-5) |
@@ -170,3 +170,82 @@ the last unit from stored and regenerated values" (internal; held by the resume 
 - **F2-6 Resuming an unknown id, or a Run already complete,** is not specified. Not named.
 - **F2-7 The integrated placeholders** could not reach their bodies here: `SONOFLEO_TEST_CONNSTR` is not set, so all 30
   fail at the shared fixture. They fail either way; their own failure is unobserved in this session.
+
+## Step 9 and 10 (the annual plan's method and the candidate months)
+
+Read against the Src at 64607eb (AnnualPlan.makeWith's `computeEstimateBase`, `estimate`, `next` and solver;
+HouseholdConfig `PlanMethod`, `candidateMonths` and their checks; FiTest.inputsFrom; RetirementLife.policyReference;
+ProjectionLife.run; the bridge's `policy.annualPlanMethod` and `test.candidateMonths`). Written: the 41 AnnualPlanEstimate.fs
+names, the eleven HouseholdConfiguration.fs ones, the two RetirementLife.fs, four Search.fs, one ProjectionLife.fs, three
+PathAndPosition.fs and two FiTestOrchestration.fs ones. The REQ-MC-13.6/13.7/13.8 placeholders (UnitOrder.fs,
+MonteCarloResume.fs, the MonteCarloCli.fs stored-policy one) are untouched. Every assertion seen to fail:
+f2-seen-to-fail.md.
+
+### Renamed (build lead's ruling F2-1)
+
+- `REQ-MC-9.2 the estimate plans the same tax-deferred withdrawal for a year whether or not the expected path reaches
+  its Equity Peak in December, the refill leaving it unchanged` → `REQ-MC-9.2 REQ-MC-9.7 in a marketplace year the ACA
+  room the estimate's planned withdrawal is held to is figured on the year without the refill's gains, so a refill
+  wanting more than the room left takes only that room and the withdrawal still meets the band's need`. The spec now
+  makes the refill's gains income of the year for the tax and the credit, so the withdrawal does move with the refill
+  (by the tax on its gains); only the room is figured without them. The room claim is observable only where the refill
+  would take more than the room the withdrawal leaves: had the room counted the refill's gains, the first pass's refill
+  (made with no withdrawal yet planned) would fill the cap and hold the withdrawal under the need.
+
+### Step-9 maintenance (existing tests the new optional item broke)
+
+- `REQ-MC-3.1 for each required item of the household configuration, a configuration missing it fails the Run ...`
+  (HouseholdConfiguration.fs): `policy.annualPlanMethod` is optional (REQ-MC-9.2 *Method*: default `estimate`); added to
+  the optional items beside the other defaulted parameters.
+- `REQ-MC-9.1 a Retirement Life records the name, version and parameters of the policy it ran under`
+  (RetirementLife.fs): the policy now records 7 parameters; the test asserts the method's own,
+  `annualPlanMethod.projection` = 1 (the exemplar's method), as well as the count.
+
+### Step-9 concerns (raised; no name softened)
+
+- **F2-C1 Two Futures "with the same state at the plan's start".** The estimate refills only when the expected path's
+  index is at its Equity Peak in December, and that peak is the Life's own history (the overlay keeps the Future's past
+  index). Two Futures with the same balances but different past returns can so make different estimates where the
+  refill would sell from the brokerage. The test reads the Equity Peak as part of the state at the plan's start and
+  keeps the refill inside the IRA (exchanges, no gains), so the two estimates agree; if the build lead reads "state" as
+  balances only, the name needs a ruling.
+- **F2-C2 Draws beyond the brokerage carry no additional tax.** Before 59½ the estimate counts what the brokerage cannot
+  meet as a tax-deferred distribution (ordinary income, F-6) but adds nothing to `earlyDistributionBase`, so its tax
+  estimate has no 10% additional tax on it, though a Life drawing an IRA before 59½ would owe it (REQ-MC-7.7 additional
+  tax). The spec says "counted as a tax-deferred distribution (ordinary income), the least favourable source" and is
+  silent on the additional tax; the test (`the part of the estimate's sales beyond the brokerage's balance ...`) keeps
+  AGI under every threshold so it does not depend on the answer. Ruling wanted.
+- **F2-C3 The RMD top-up counts draws beyond the planned withdrawal.** The spec: "Required minimum distributions not met
+  by the planned withdrawal are distributed in December ... as under the projection". The Src's top-up is the RMD less
+  the planned withdrawal *and* the draws beyond the brokerage (`topUp = rmds − (plannedWithdrawal + beyond)`), which is
+  what the projection's December top-up does (every distribution counts toward the minimum). The test keeps the year's
+  need inside the brokerage, so beyond is zero and both readings agree; the spec's wording ("not met by the planned
+  withdrawal") reads narrower than the Src. Wording, not a defect, unless the build lead rules otherwise.
+- **F2-C4 "A Roth conversion is taken at the plan's start".** Under the estimate nothing observable depends on when the
+  conversion is taken (neither account's income is the year's), so the test asserts its full amount in ordinary income
+  and its tax only. A first draft put no household cash beside it: the year's tax, with an empty brokerage, was then
+  counted as a further tax-deferred distribution (F-6) and the tax came out 2,930.22, not 2,535.05; the test now gives
+  household cash to pay the tax.
+- **F2-C5 The replayed past moves the plan's price level.** The estimate of a historical replay is made at the set's
+  expected inflation from the plan's start, but the Floor's level at the plan's start is the Life's own (the replay's
+  inflation lived before it): REQ-MC-9.2 "as the month rules grow it". The test expects 500 × 1.01² × (1 + i)^k; noted
+  so the build lead sees the reading taken.
+- **F2-C6 Representation of the Projection Life's record.** See F2-S11-1: the record is an array over every month from
+  the search start (Requirement.positionAt indexes it by months from its first candidate), so the stand-in Lives of
+  the FiTest tests here (Search.monthlyRecord) carry an entry for every month between configured candidates. Those tests
+  assert only what the Run gives at configured candidates; they will need their stand-in records reshaped if the Src
+  changes the record to configured months only.
+
+### Step 11: tests failing against the Src
+
+- **F2-S11-1 (Src or spec)** `REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life
+  records its state, available funds, countable wealth and cumulative inflation at the first of each configured
+  candidate month and of no other month` (ProjectionLife.fs). Searched 2027-01 to 2027-08 with candidate months [3; 6]:
+  the Src's Projection Life records from the search start, 2027-01, at every one of the 8 months (ProjectionLife.run:
+  `first = firstCandidate ctx` is the search start, and `record` is called every month; `candidates = monthsFrom first
+  last + 1`). Failure: "the first record is at 2027-03; got 2027-01"; with that assertion passed, "Expected: 2 / Actual:
+  8" records. The spec: REQ-MC-6.1 and 11.1 record "at the first of each candidate month", and REQ-MC-12.1 "every rule
+  that speaks of the candidates speaks of these" (the configured ones). The stored Projection Lives
+  (MonteCarloResultsConverters: `availableToday = deflated record.availableFunds ...`) so carry figures for months that
+  are not candidates. Left failing. Either the Src records configured months only (and Requirement.positionAt,
+  ProjectionRecord and the store follow), or the spec allows the record to hold every month of the range.

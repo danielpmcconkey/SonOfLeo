@@ -304,4 +304,16 @@ let ``REQ-MC-8.1 no healthcare premium, out-of-pocket cost or HSA withdrawal is 
 
 [<Fact>]
 let ``REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life records its state, available funds, countable wealth and cumulative inflation at the first of each configured candidate month and of no other month`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Searched January to August 2027 with candidate months March and June: the candidates are 2027-03 and 2027-06,
+    // so the Life records two states, two available funds, two countable wealths and two cumulative inflations, the
+    // first at March. The 401k (500,000, 1,000 deferred each month, flat Future) holds 500,000 + 1,000 × 3 at March's
+    // first.
+    let check = Check()
+    let c = { tenPercent () with test = { (tenPercent ()).test with candidateMonths = [ 3; 6 ] } }
+    let p = project flat (m 2027 1) (m 2027 8) c
+    check.True($"the first record is at 2027-03; got {Month.toString p.output.record.firstCandidate}", (p.output.record.firstCandidate = m 2027 3))
+    check.Int(2, p.output.snapshots.Length)
+    check.Int(2, p.output.record.availableFunds.Length)
+    check.Int(2, p.output.record.countableWealth.Length)
+    check.Int(2, p.output.record.cumulativeInflation.Length)
+    check.Near(503000.0, balanceAt p plan (LS.ofSnapshot p.ctx.layout p.output.snapshots[0]))

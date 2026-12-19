@@ -307,7 +307,8 @@ let ``REQ-MC-3.1 the exemplar household configuration is accepted, and every ite
 
 // Items the spec gives a default or makes optional (REQ-MC-3.6 bonus deferral, 3.9 vesting years,
 // 3.12 spouse income, 3.15 rental tag, 3.16 financed rental, 3.17 named liability, 3.19 future
-// earnings, 3.21 carried amounts, 3.22 defaulted parameters, 12.1 search start), and items a
+// earnings, 3.21 carried amounts, 3.22 defaulted parameters, 9.2 the annual plan's method, 12.1 search
+// start), and items a
 // household may simply not have (contributions, a bonus, grants, an annual employer contribution,
 // a rental). Every other item of the exemplar is required. "[*]" stands for any list index.
 let private optionalItems =
@@ -334,6 +335,7 @@ let private optionalItems =
           "test.degreesOfFreedom"
           "economy.chainedCpiGap"
           "policy.bracketFillTopRate"
+          "policy.annualPlanMethod"
           "economy.medicalTrendOverCpi"
           "economy.realWageDifferential" ]
 
@@ -709,46 +711,88 @@ let ``REQ-MC-3.22 a given real-wage differential is the value used, replacing th
 // REQ-MC-3.22, 9.2, 12.1 — the annual plan's method and the candidate months (follow-up build)
 // =============================================================================
 
+// The annual plan's method: `estimate` (the default) or `projection` (REQ-MC-9.2 *Method*), read from
+// policy.annualPlanMethod. The exemplar names `projection`.
+
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-9.2 with no annual plan method given, the annual plan's method is estimate`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = edited [ remove "policy.annualPlanMethod" ] |> read
+        Assert.Equal(Estimate, (cfg h).policy.planMethod)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as projection is the value used, replacing the estimate default`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = edited [ put "policy.annualPlanMethod" "\"projection\"" ] |> read
+        Assert.Equal(Projection, (cfg h).policy.planMethod)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as estimate is accepted and is the value used`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = edited [ put "policy.annualPlanMethod" "\"estimate\"" ] |> read
+        Assert.Equal(Estimate, (cfg h).policy.planMethod)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-9.2 an annual plan method other than estimate or projection fails the Run before any Life is simulated with an error naming the annual plan method item`` () =
-    Assert.Fail "placeholder: not yet written"
+    let problems = edited [ put "policy.annualPlanMethod" "\"simulation\"" ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdItemInvalid("policy.annualPlanMethod", "simulation", "estimate or projection") ], problems)
+
+// The candidate months (REQ-MC-12.1), read from test.candidateMonths; the exemplar gives none. Its search range
+// (2030-07 to 2037-06) holds every month of the year, so no list below fails for want of a month in the range.
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-12.1 with no candidate months given, the candidate months are all twelve, January to December`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = read exemplarJson
+        Assert.Equal<int list>([ 1; 2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12 ], (cfg h).test.candidateMonths)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-12.1 given candidate months are the values used, replacing the all-twelve default`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = edited [ put "test.candidateMonths" "[ 2, 5, 8 ]" ] |> read
+        Assert.Equal<int list>([ 2; 5; 8 ], (cfg h).test.candidateMonths)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.1 an empty list of candidate months fails the Run before any Life is simulated with an error naming the candidate months`` () =
-    Assert.Fail "placeholder: not yet written"
+    let problems = edited [ put "test.candidateMonths" "[]" ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "empty", "at least one month 1 to 12") ], problems)
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.1 a candidate month of 0 fails the Run before any Life is simulated with an error naming the candidate months and the month 0`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Beside a valid month (5), so the list still names a month the search range holds.
+    let problems = edited [ put "test.candidateMonths" "[ 5, 0 ]" ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "0", "a month 1 to 12") ], problems)
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.1 a candidate month of 13 fails the Run before any Life is simulated with an error naming the candidate months and the month 13`` () =
-    Assert.Fail "placeholder: not yet written"
+    let problems = edited [ put "test.candidateMonths" "[ 13, 5 ]" ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "13", "a month 1 to 12") ], problems)
 
 [<Fact>]
 let ``REQ-MC-12.1 candidate months 1 and 12, the ends of the range, are accepted and each is a value used`` () =
-    Assert.Fail "placeholder: not yet written"
+    result {
+        let! h = edited [ put "test.candidateMonths" "[ 1, 12 ]" ] |> read
+        Assert.Equal<int list>([ 1; 12 ], (cfg h).test.candidateMonths)
+        return ()
+    }
+    |> railroadWrapper
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.1 a month given twice in the candidate months fails the Run before any Life is simulated with an error naming the candidate months and the repeated month`` () =
-    Assert.Fail "placeholder: not yet written"
+    let problems = edited [ put "test.candidateMonths" "[ 5, 8, 5 ]" ] |> read |> problemsOf
+    Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "5", "each month named once") ], problems)

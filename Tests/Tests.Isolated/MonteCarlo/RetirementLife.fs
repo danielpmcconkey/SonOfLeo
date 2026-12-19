@@ -783,7 +783,9 @@ let ``REQ-MC-9.1 a Retirement Life records the name, version and parameters of t
     check.Near(0.22, parameter "bracketFillTopRate")
     check.Near(0.0, parameter "rollRothEmployerPlanAtRetirement")
     check.Near(10000.0, parameter "rothConversion.2028")
-    check.Int(6, recorded.parameters.Length)
+    // The exemplar's annual plan method, projection, recorded as annualPlanMethod.projection = 1 (step 9, f2-names.md).
+    check.Near(1.0, parameter "annualPlanMethod.projection")
+    check.Int(7, recorded.parameters.Length)
 
 // ---------------------------------------------------------------------------------------------
 // A Projection Life's records (REQ-MC-11.1)
@@ -1300,10 +1302,30 @@ let ``REQ-MC-11.2 two Lives with the same holdings at a year end but different c
 // REQ-MC-9.1 — the annual plan's method recorded with the policy (follow-up build)
 // =============================================================================
 
+/// The annual plan's method of the exemplar configuration read with no policy.annualPlanMethod item: the method a
+/// household that names none runs under.
+let unconfiguredPlanMethod () : PlanMethod =
+    HouseholdConfiguration.edited [ HouseholdConfiguration.remove "policy.annualPlanMethod" ]
+    |> MonteCarloHouseholdConverters.readHouseholdConfiguration
+    |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    |> _.policy.planMethod
+
+// The method's parameters among the recorded ones (the policy records it as annualPlanMethod.<name> = 1).
+let private methodParameters (outcome: RetirementOutcome) =
+    outcome.policy.parameters |> List.filter (fun (name, _) -> name.StartsWith "annualPlanMethod")
+
 [<Fact>]
 let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run under the projection method records projection as the annual plan's method among its policy's parameters`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    let c = lifeOf (withPolicy (fun p -> { p with planMethod = Projection })) (zeroFuture ()) (fun fx -> F.putCash fx 100000.0)
+    let outcome, _ = liveWith (inputs c) c (pairOf 100000.0 0.0)
+    let recorded = methodParameters outcome
+    check.True($"annualPlanMethod.projection = 1 and no other method; recorded %A{recorded}", (recorded = [ "annualPlanMethod.projection", 1.0 ]))
 
 [<Fact>]
 let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run with no annual plan method configured records estimate as the annual plan's method among its policy's parameters`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    let c = lifeOf (withPolicy (fun p -> { p with planMethod = unconfiguredPlanMethod () })) (zeroFuture ()) (fun fx -> F.putCash fx 100000.0)
+    let outcome, _ = liveWith (inputs c) c (pairOf 100000.0 0.0)
+    let recorded = methodParameters outcome
+    check.True($"annualPlanMethod.estimate = 1 and no other method; recorded %A{recorded}", (recorded = [ "annualPlanMethod.estimate", 1.0 ]))
