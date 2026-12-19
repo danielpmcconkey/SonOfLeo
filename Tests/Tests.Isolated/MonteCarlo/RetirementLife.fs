@@ -1329,3 +1329,23 @@ let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run with no annual plan method con
     let outcome, _ = liveWith (inputs c) c (pairOf 100000.0 0.0)
     let recorded = methodParameters outcome
     check.True($"annualPlanMethod.estimate = 1 and no other method; recorded %A{recorded}", (recorded = [ "annualPlanMethod.estimate", 1.0 ]))
+
+[<Fact>]
+let ``REQ-MC-11.1 from 65, in a month deeper in Drawdown than the configured depth, stocks the HSA sells to pay qualified medical costs are not a Forced Equity Sale`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 in a month deeper in Drawdown than the configured depth in which the HSA also sells stocks, the Forced Equity Sale's amount is the stocks the bucket rule spent, net of equity bought, without the HSA's`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-10.4 in a month deeper in Drawdown than the configured depth, stocks the bucket rule spends because household cash, cash and bonds outside the HSA are exhausted are a Forced Equity Sale of that month and net amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 stocks the bucket rule spends because the cash and bond buckets are exhausted, in a month deeper in Drawdown than the configured depth, are a Forced Equity Sale even when the Life's countable wealth is a hundred times the year's need`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown than the configured depth are the HSA's, not bankrupt and with Funded Ratio never below K, is Stress-free`` () =
+    Assert.Fail "placeholder: not yet written"

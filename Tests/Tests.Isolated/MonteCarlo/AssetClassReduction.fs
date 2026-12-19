@@ -210,3 +210,11 @@ let ``REQ-MC-10.4 a brokerage stock sale only partly mirrored in a month deeper 
     check.Int(1, t.outcome.forcedEquitySales.Length)
     check.True("recorded for September 2027", (t.outcome.forcedEquitySales.Head.month = m 2027 9))
     check.Near(float f.stocksSold - 500.0, float t.outcome.forcedEquitySales.Head.amount)
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-10.4 in a month deeper in Drawdown than the configured depth, stocks an account pays because it holds too little of the class the bucket rule spends, with no tax-deferred account holding that class to mirror them, are not a Forced Equity Sale`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-10.4 with the bucket rule spending bonds in a month deeper in Drawdown than the configured depth, a brokerage stock sale only partly mirrored by an exchange is not a Forced Equity Sale`` () =
+    Assert.Fail "placeholder: not yet written"

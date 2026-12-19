@@ -1511,3 +1511,11 @@ let ``REQ-MC-9.2 REQ-MC-14.7 the report's Run facts give, for each Assumption Se
         [ "Unsettled plans"
           "Historical: 0 of 294,288 plans, in 0 of 7,370 Lives; Vanguard: 1 of 1,108,672 plans, in 1 of 27,787 Lives" ],
         row)
+
+[<Fact>]
+let ``REQ-MC-12.14 the Run's report names every wrong-way step with its candidate, Assumption Set, correlation value, Future set, the two grid amounts, both shares and their standard errors`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share moves the right way or within two standard errors of the difference`` () =
+    Assert.Fail "placeholder: not yet written"

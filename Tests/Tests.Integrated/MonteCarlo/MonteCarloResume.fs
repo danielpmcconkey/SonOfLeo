@@ -1239,3 +1239,19 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.True($"the second thread read no incomplete Run ({q.pollerReads} reads)", q.pollerReadsWhileIncomplete > 0)
         check.Equal<string list>([], q.pollerErrors, fun e -> e @ [ "perturbed" ])
         assertIdentical check r.finalSnapshot q.readSnapshot
+
+    [<Fact>]
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress names every wrong-way step among the stored grid points with the two amounts, both shares and their standard errors, marked provisional`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress names no wrong-way step when the stored grid points' shares move only the right way or within two standard errors of the difference`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress --json holds the same wrong-way steps, shares and standard errors as the printed progress`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-12.14 the wrong-way steps a completed Run's report names are exactly those the check finds on the Run's stored grid points`` () =
+        Assert.Fail "placeholder: not yet written"

@@ -84,6 +84,7 @@
     <Compile Include="MonteCarlo\Determinism.fs" />
     <Compile Include="MonteCarlo\UnitOrder.fs" />
     <Compile Include="MonteCarlo\RunChecks.fs" />
+    <Compile Include="MonteCarlo\Sanity.fs" />
   </ItemGroup>
 
   <ItemGroup>
