@@ -729,7 +729,10 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     and the bracket fill, within the ACA room. (2026-12-18)
   - *Solving.* The tax estimate, the planned withdrawal and the expected credit depend on one
     another; they are solved together by iteration until none changes by $1 or more. A plan that
-    has not converged after 100 iterations fails the Run, naming the Life and the year. The
+    has not converged after 100 iterations does not fail the Run: it takes, among its last 20
+    iterations, the one with the smallest expected credit, then the largest tax estimate, then the
+    largest planned withdrawal, and the Life is counted as having an unsettled plan. The Run counts
+    the unsettled plans in each Assumption Set and writes the counts to its log. (2026-12-19) The
     plan's iteration starts from no withdrawal, no tax and no credit. (2026-12-18) If the expected
     credit comes out zero after being positive for the second time (positive, zero, positive, zero:
     the year's income crossing a limit of REQ-MC-8.2 back and forth), it is held at zero for the

@@ -13,13 +13,20 @@ open Business.FinancialServices.MonteCarlo.TaxSettlement
 open Business.FinancialServices.MonteCarlo.RetirementMonth
 open Business.FinancialServices.MonteCarlo.MonthSequence
 
-/// The most iterations a plan may take; one not converged by then fails the Run.
+/// The most iterations a plan may take; one not converged by then is unsettled (solvePaced).
 let iterationLimit = 100
+
+/// The iterations an unsettled plan is chosen from: its last ones.
+let unsettledChoice = 20
 
 /// The passes after which a year's plan that has not converged is relaxed (solvePaced): past every plan the benchmark
 /// saw converge on the pace alone (63 passes at most), which are unchanged, and leaving the relaxed iteration 36 passes
 /// of the iteration limit (speed-pass.md §7).
 let relaxedFrom = 64
+
+/// The passes after which a year's plan that has not converged is relaxed in every value it carries (solvePaced): past
+/// every plan the benchmark saw converge on the relaxed path (79 passes at most), which are unchanged (speed-pass.md §8).
+let fullyRelaxedFrom = 80
 
 /// The plan converges when no solved value changes by this much.
 let convergence = 1.0<usd>
@@ -55,6 +62,10 @@ type Plan =
       projectedIncome: TaxYearIncome
       projectedTax: YearTax
       iterations: int }
+
+/// A solved plan, and whether it settled: converged within the iteration limit, or, unsettled, taken from its last
+/// iterations (solvePaced).
+type Solved = { plan: Plan; settled: bool }
 
 let private planIndex (plan: Plan) (month: Month.Month) : int =
     min (plan.projectedMonths - 1) (max 0 (Month.monthsFrom plan.start month))
@@ -128,31 +139,98 @@ let damped: Pace =
             elif ratio < -0.5 then (last + solved) / 2.0
             else solved
 
+// A late pass's start: `factor` of the way from the last pass's start to its step, in every value the plan carries
+// into the next projection (the planned withdrawal, the tax estimate, the bracket fill, the caps and the income still
+// planned); the expected credit is the step's.
+let private toward (factor: float) (start: Plan) (stepped: Plan) : Plan =
+    let move (a: float<usd>) (b: float<usd>) = a + (b - a) * factor
+    let moveOption (a: float<usd> option) (b: float<usd> option) =
+        match a, b with
+        | Some a, Some b -> Some(move a b)
+        | _ -> b
+    let moveArray (a: float<usd>[]) (b: float<usd>[]) =
+        if a.Length = b.Length then Array.map2 move a b else b
+    { stepped with
+        plannedWithdrawal = move start.plannedWithdrawal stepped.plannedWithdrawal
+        taxEstimate = move start.taxEstimate stepped.taxEstimate
+        bracketFill = move start.bracketFill stepped.bracketFill
+        acaCap = moveOption start.acaCap stepped.acaCap
+        bracketCap = moveOption start.bracketCap stepped.bracketCap
+        acaStillPlanned = moveArray start.acaStillPlanned stepped.acaStillPlanned
+        taxDeferredStillPlanned = moveArray start.taxDeferredStillPlanned stepped.taxDeferredStillPlanned }
+
+// A late pass's start and the step's move from it, in the planned withdrawal and the tax estimate.
+type private LatePass =
+    { startW: float<usd>
+      startT: float<usd>
+      moveW: float<usd>
+      moveT: float<usd> }
+
+// How far a late pass goes toward its step: half the way on the first late pass; after it, the factor that would put
+// the next start at the fixed point if the step's move were linear in the start (the secant estimate taken over the
+// planned withdrawal and the tax estimate together, the Barzilai-Borwein step), bounded to [0.05, 20]. A swing about
+// the fixed point gives about a half, a slow drift toward it more than one. Where the last two moves give no such
+// estimate, half the way.
+let private lateFactor (previous: LatePass option) (current: LatePass) : float =
+    match previous with
+    | None -> 0.5
+    | Some p ->
+        let dw = current.startW - p.startW
+        let dt = current.startT - p.startT
+        let across = dw * dw + dt * dt
+        let along = (current.moveW - p.moveW) * dw + (current.moveT - p.moveT) * dt
+        if along < 0.0<usd^2> && across > 0.0<usd^2> then min 20.0 (max 0.05 (across / -along)) else 0.5
+
+/// The unsettled plan's choice among its last iterations: the smallest expected credit, then the largest tax estimate,
+/// then the largest planned withdrawal (the least favourable to retiring early).
+let private leastFavourable (a: Plan) (b: Plan) : int =
+    let byCredit = compare a.expectedCredit b.expectedCredit
+    if byCredit <> 0 then
+        byCredit
+    else
+        let byTax = compare b.taxEstimate a.taxEstimate
+        if byTax <> 0 then byTax else compare b.plannedWithdrawal a.plannedWithdrawal
+
 /// Solves a plan by iteration from `initial`: each pass applies `step` (one projection, and the values solved from
 /// it) to the plan. The first pass whose step changes none of the planned withdrawal, the tax estimate and the expected
-/// credit by `convergence` or more gives the plan, the step's own. A plan not converged within `iterationLimit` passes
-/// fails, naming `life` and `year`. `pace` chooses the withdrawal the next pass starts from after two plain passes
-/// (unpaced: the step's). Once the expected credit comes out zero after a positive pass for the second time (positive,
-/// zero, positive, zero: the year's income crossing a credit limit back and forth, which has no fixed point), it is held
-/// at zero for the rest of the iteration, and the plan settles on the year without the credit; the planned withdrawal
-/// and the tax estimate go on iterating with it held. A single zero pass that the iteration leaves again is not held.
+/// credit by `convergence` or more gives the plan, the step's own, settled. `pace` chooses the withdrawal the next pass
+/// starts from after two plain passes (unpaced: the step's). Once the expected credit comes out zero after a positive
+/// pass for the second time (positive, zero, positive, zero: the year's income crossing a credit limit back and forth,
+/// which has no fixed point), it is held at zero for the rest of the iteration, and the plan settles on the year without
+/// the credit; the planned withdrawal and the tax estimate go on iterating with it held. A single zero pass that the
+/// iteration leaves again is not held.
 /// A plan not converged after `relaxFrom` passes is relaxed: each later pass starts halfway between the last pass's
 /// start and its step, in the planned withdrawal and the tax estimate (a swing about the fixed point that the pace
-/// does not settle, such as one carried by the tax estimate, which the pace leaves alone).
+/// does not settle, such as one carried by the tax estimate, which the pace leaves alone). One not converged after
+/// `fullyRelaxFrom` passes is relaxed in every value it carries into the next projection (toward, lateFactor): a swing
+/// or drift carried by the income still planned and the caps, which the projection's rooms read, is relaxed with it.
+/// A plan not converged within `iterationLimit` passes is unsettled: it is, among its last `unsettledChoice` iterations
+/// (each pass's step, its credit held where it is), the least favourable to retiring early (leastFavourable), and the
+/// Run goes on.
 let solvePaced
     (pace: Pace)
     (relaxFrom: int)
-    (life: string)
-    (year: int)
+    (fullyRelaxFrom: int)
     (step: Plan -> Result<Plan, MonteCarloError>)
     (initial: Plan)
-    : Result<Plan, MonteCarloError> =
+    : Result<Solved, MonteCarloError> =
     // before is the withdrawal of the plan before the last; fresh counts the passes since a paced one; drops counts the
     // passes whose step solved a zero expected credit after a pass that solved a positive one; positive is whether the
-    // last pass's step solved a positive credit. The credit is held at zero from the second drop.
-    let rec iterate (plan: Plan) (before: float<usd>) (fresh: int) (drops: int) (positive: bool) =
+    // last pass's step solved a positive credit. The credit is held at zero from the second drop. late is the last late
+    // pass, and kept the last iterations, the latest first.
+    let rec iterate
+        (plan: Plan)
+        (before: float<usd>)
+        (fresh: int)
+        (drops: int)
+        (positive: bool)
+        (late: LatePass option)
+        (kept: Plan list)
+        =
         if plan.iterations >= iterationLimit then
-            Error(PlanDidNotConverge(life, year, iterationLimit))
+            match kept |> List.sortWith leastFavourable with
+            | chosen :: _ -> Ok { plan = chosen; settled = false }
+            | [] -> Ok { plan = plan; settled = false }
         else
             match step plan with
             | Error e -> Error e
@@ -164,12 +242,21 @@ let solvePaced
                     { stepped with
                         iterations = plan.iterations + 1
                         expectedCredit = if held then 0.0<usd> else stepped.expectedCredit }
+                let kept = solved :: List.truncate (unsettledChoice - 1) kept
                 if
                     abs (solved.plannedWithdrawal - plan.plannedWithdrawal) < convergence
                     && abs (solved.taxEstimate - plan.taxEstimate) < convergence
                     && abs (solved.expectedCredit - plan.expectedCredit) < convergence
                 then
-                    Ok solved
+                    Ok { plan = solved; settled = true }
+                elif solved.iterations >= fullyRelaxFrom then
+                    let current =
+                        { startW = plan.plannedWithdrawal
+                          startT = plan.taxEstimate
+                          moveW = solved.plannedWithdrawal - plan.plannedWithdrawal
+                          moveT = solved.taxEstimate - plan.taxEstimate }
+                    let factor = lateFactor late current
+                    iterate (toward factor plan solved) plan.plannedWithdrawal 0 drops positive (Some current) kept
                 elif solved.iterations >= relaxFrom then
                     let halfway (start: float<usd>) (stepped: float<usd>) = start + (stepped - start) / 2.0
                     iterate
@@ -180,19 +267,21 @@ let solvePaced
                         0
                         drops
                         positive
+                        late
+                        kept
                 elif fresh >= 2 then
                     let w = pace before plan.plannedWithdrawal solved.plannedWithdrawal
                     if w = solved.plannedWithdrawal then
-                        iterate solved plan.plannedWithdrawal (fresh + 1) drops positive
+                        iterate solved plan.plannedWithdrawal (fresh + 1) drops positive late kept
                     else
-                        iterate { solved with plannedWithdrawal = w } plan.plannedWithdrawal 0 drops positive
+                        iterate { solved with plannedWithdrawal = w } plan.plannedWithdrawal 0 drops positive late kept
                 else
-                    iterate solved plan.plannedWithdrawal (fresh + 1) drops positive
-    iterate { initial with iterations = 0 } 0.0<usd> 0 0 false
+                    iterate solved plan.plannedWithdrawal (fresh + 1) drops positive late kept
+    iterate { initial with iterations = 0 } 0.0<usd> 0 0 false None []
 
 /// The plan's stopping rule alone: solvePaced with each pass starting from the step's own values, never relaxed.
-let solve (life: string) (year: int) (step: Plan -> Result<Plan, MonteCarloError>) (initial: Plan) : Result<Plan, MonteCarloError> =
-    solvePaced unpaced iterationLimit life year step initial
+let solve (step: Plan -> Result<Plan, MonteCarloError>) (initial: Plan) : Result<Solved, MonteCarloError> =
+    solvePaced unpaced iterationLimit iterationLimit step initial
 
 /// What a Life keeps for its plans: a copy of its Future and tables that each plan overwrites with the expected path
 /// over its months, and a scratch state for the projection. Made once per Life; never shared between Lives.
@@ -240,19 +329,18 @@ let private hsaPaid (funded: FundedMonth) : float<usd> =
 /// rollover and the arrangement): a deterministic projection of the year's remaining months, from the state given, on
 /// the Assumption Set's expected path, under the Life's own rules — never bankrupt, an outflow it cannot fund left
 /// unfunded. The planned tax-deferred withdrawal, the tax estimate and the expected credit are solved together from
-/// none of each until none changes by $1 or more (solvePaced, its passes started from the damped withdrawal and relaxed
-/// after `relaxedFrom` passes, the credit held at zero once it falls to zero from positive for the second time); a plan
-/// not converged within the iteration limit fails, naming `life` and the year. The state and tax state given are not
-/// changed.
+/// none of each until none changes by $1 or more (solvePaced, its passes started from the damped withdrawal, relaxed
+/// after `relaxedFrom` passes and relaxed in every value it carries after `fullyRelaxedFrom`, the credit held at zero
+/// once it falls to zero from positive for the second time); a plan not converged within the iteration limit is
+/// unsettled, and the Life goes on with it. The state and tax state given are not changed.
 let make
     (scratch: Scratch)
     (r: Retirement)
     (path: DeterministicPath.DeterministicPath)
-    (life: string)
     (planStart: Month.Month)
     (t: TaxState)
     (s: LifeState)
-    : Result<Plan, MonteCarloError> =
+    : Result<Solved, MonteCarloError> =
     let ctx = r.settings.ctx
     let c = configuration ctx.household
     let year = Month.year planStart
@@ -520,5 +608,5 @@ let make
         let! cap = AcaCap.capFor r t
         let! rmds = remainingMinimums r t
         let step (plan: Plan) = project plan |> Result.bind (next cap rmds plan)
-        return! solvePaced damped relaxedFrom life year step (initial cap rmds)
+        return! solvePaced damped relaxedFrom fullyRelaxedFrom step (initial cap rmds)
     }

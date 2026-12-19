@@ -361,6 +361,12 @@ let private seconds (stopwatch: Stopwatch) = stopwatch.Elapsed.TotalSeconds
 
 let private livesPerSecond (lives: int64) (elapsed: float) = if elapsed > 0.0 then float lives / elapsed else 0.0
 
+/// The Run's count of unsettled plans, one line for each Assumption Set, for its log and its output.
+let unsettledPlansLines (counts: FiTest.UnsettledPlans list) : string list =
+    counts
+    |> List.map (fun c ->
+        $"Unsettled plans, {c.unsettledSet}: {c.unsettledPlans} of {c.plans} plans, in {c.livesWithUnsettledPlan} of {c.lives} Lives")
+
 let private simulateAndStore
     (log: string -> unit)
     (startedAt: Instant)
@@ -384,6 +390,9 @@ let private simulateAndStore
             let simulated = seconds stopwatch
             let rate = livesPerSecond fiTest.livesSimulated simulated
             log $"Run {runId}: {fiTest.livesSimulated} Lives in {simulated:F1} s ({rate:F0} Lives a second)."
+            let unsettled = unsettledPlansLines fiTest.unsettledPlans
+            for line in unsettled do
+                log $"Run {runId}: {line}."
             let stored =
                 ``convert [FiTestResult] to [RunRows]`` runId prepared.fiTestInputs fiTest
                 |> Result.bind (fun rows -> inResults MonteCarloRunCompletion true (fun context -> persistRows context rows))
@@ -402,6 +411,7 @@ let private simulateAndStore
                       $"Simulation seconds: {simulated:F1}"
                       $"Lives per second: {rate:F0}"
                       $"Wall seconds: {seconds stopwatch:F1}" ]
+                    @ unsettled
                     |> String.concat Environment.NewLine))
 
 // ---- the run-time estimate (design §12) ----

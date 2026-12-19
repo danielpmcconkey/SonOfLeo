@@ -76,7 +76,6 @@ type MonteCarloError =
     | MarketHistoryMonthOutOfSequence of int * string * string
     | MarketHistoryRowMalformed of int * string
     | MarketHistoryVersionMissing
-    | PlanDidNotConverge of string * int * int
     | ProjectionRecordMissingCandidate of string * string
     | RescaleLockedAmountWithoutLockedAccount of string * float
     | ReplayWindowNotRecorded of string * string
@@ -181,7 +180,6 @@ type MonteCarloError =
             | MarketHistoryMonthOutOfSequence(line, expected, actual) -> $"Market history line {line}: month {actual} where {expected} was expected."
             | MarketHistoryRowMalformed(line, text) -> $"Market history line {line} cannot be read: \"{text}\"."
             | MarketHistoryVersionMissing -> "The market history's version file gives no version."
-            | PlanDidNotConverge(life, year, limit) -> $"The annual plan for {year} of the {life} did not converge within {limit} iterations."
             | ProjectionRecordMissingCandidate(life, candidate) -> $"The {life} recorded nothing for the candidate {candidate}."
             | RescaleLockedAmountWithoutLockedAccount(retirementDate, amount) ->
                 $"A Retirement Life at {retirementDate} was given a locked amount of {amount}, but the household has no account locked then to hold it."
