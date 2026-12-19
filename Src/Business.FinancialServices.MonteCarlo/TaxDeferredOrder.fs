@@ -49,41 +49,60 @@ let carriesAdditionalTax
     AccountKind.isTaxDeferred facts.kind
     && classify ruleOf55Age primaryBirthdate retirementDate month facts <> Available
 
-let private candidate (ctx: Context) (s: LifeState) (account: int) : Candidate =
-    let facts = ProjectionLife.accountFacts ctx account
-    { account = account
-      kind = facts.kind
-      ownerBirthdate = facts.ownerBirthdate
-      balance = accountBalance account s }
+let private taxDeferredAccounts (ctx: Context) : int list = ctx.taxDeferredAccounts
 
-let private taxDeferredAccounts (ctx: Context) : int list =
-    ctx.runTables.accounts
-    |> Array.filter (fun a -> AccountKind.isTaxDeferred a.kind)
-    |> Array.map _.index
-    |> List.ofArray
+// The rule of 55 (Availability.ruleOf55) with the year the primary Person turns its age read once for the Run.
+let private reachesRuleOf55 (ctx: Context) (retirementDate: Month.Month) (account: int) : bool =
+    let facts = ctx.accountFacts[account]
+    facts.kind = EmployerPlan
+    && facts.isPrimarysLastEmployerPlan
+    && facts.permitsPartialWithdrawalsAfterSeparation
+    && Month.year retirementDate >= ctx.ruleOf55Year
 
-/// The tax-deferred accounts the order may draw on in the month, in priority order.
+/// The accounts of `byKindAndOwner` (an order by kind, owner and index, as the Context's) that `keep` keeps, ordered
+/// within each kind and owner by the larger balance first, then the lower index: the order's sort, by kind, owner,
+/// balance and index.
+let byBalanceWithinKindAndOwner (ctx: Context) (byKindAndOwner: int[]) (keep: int -> bool) (s: LifeState) : int list =
+    let accounts = Array.zeroCreate<int> byKindAndOwner.Length
+    let balances = Array.zeroCreate<float<usd>> byKindAndOwner.Length
+    let mutable n = 0
+    for a in byKindAndOwner do
+        if keep a then
+            let balance = accountBalance a s
+            let facts = ctx.accountFacts[a]
+            let mutable j = n - 1
+            // The kind's rank is the same wherever the owner is (each kind ranks alone).
+            while j >= 0
+                  && ctx.accountFacts[accounts[j]].kind = facts.kind
+                  && ctx.accountFacts[accounts[j]].ownerBirthdate = facts.ownerBirthdate
+                  && byLargerBalance balances[j] accounts[j] balance a > 0 do
+                accounts[j + 1] <- accounts[j]
+                balances[j + 1] <- balances[j]
+                j <- j - 1
+            accounts[j + 1] <- a
+            balances[j + 1] <- balance
+            n <- n + 1
+    let mutable ordered = []
+    for k in n - 1 .. -1 .. 0 do
+        ordered <- accounts[k] :: ordered
+    ordered
+
+/// The tax-deferred accounts the order may draw on in the month, in priority order: those whose owner has reached
+/// 59½ and the plan the rule of 55 reaches (carriesAdditionalTax false).
 let available (ctx: Context) (retirementDate: Month.Month) (month: Month.Month) (s: LifeState) : int list =
-    let primaryBirthdate = (primary ctx.household).birthdate
-    taxDeferredAccounts ctx
-    |> List.filter (fun a ->
-        not (carriesAdditionalTax ctx.ruleOf55Age primaryBirthdate retirementDate month (ProjectionLife.accountFacts ctx a)))
-    |> List.map (candidate ctx s)
-    |> order
+    byBalanceWithinKindAndOwner
+        ctx
+        ctx.taxDeferredByKindAndOwner
+        (fun a -> month >= ctx.fiftyNineAndAHalf[a] || reachesRuleOf55 ctx retirementDate a)
+        s
 
 /// The employer plan the rule of 55 reaches, if any.
 let ruleOf55Plan (ctx: Context) (retirementDate: Month.Month) : int option =
-    let primaryBirthdate = (primary ctx.household).birthdate
-    taxDeferredAccounts ctx
-    |> List.tryFind (fun a -> ruleOf55 ctx.ruleOf55Age primaryBirthdate retirementDate (ProjectionLife.accountFacts ctx a))
+    taxDeferredAccounts ctx |> List.tryFind (reachesRuleOf55 ctx retirementDate)
 
 /// Where exchanges inside tax-deferred accounts are made: the rule-of-55 plan first, then every other tax-deferred
 /// account in priority order, whatever its owner's age, since an exchange is not a withdrawal.
 let exchangeOrder (ctx: Context) (retirementDate: Month.Month) (s: LifeState) : int list =
     let first = ruleOf55Plan ctx retirementDate
-    let rest =
-        taxDeferredAccounts ctx
-        |> List.filter (fun a -> Some a <> first)
-        |> List.map (candidate ctx s)
-        |> order
+    let rest = byBalanceWithinKindAndOwner ctx ctx.taxDeferredByKindAndOwner (fun a -> Some a <> first) s
     (Option.toList first) @ rest

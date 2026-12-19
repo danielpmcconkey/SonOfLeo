@@ -12,17 +12,7 @@ open Business.FinancialServices.MonteCarlo.InitialState
 
 /// An account's facts for availability. Under a policy that rolls the Roth employer plan into the Roth IRA at the
 /// Retirement Date, that plan is judged as the Roth IRA it becomes.
-let accountFacts (ctx: Context) (account: int) : AccountFacts =
-    let entry = ctx.runTables.accounts[account]
-    let ownerBirthdate =
-        match entry.owner with
-        | OwnedBy role -> (person role ctx.household).birthdate
-        | Household -> (primary ctx.household).birthdate
-    let rolled = (configuration ctx.household).policy.rollRothEmployerPlanAtRetirement
-    { kind = if entry.kind = RothEmployerPlan && rolled then RothIra else entry.kind
-      ownerBirthdate = ownerBirthdate
-      isPrimarysLastEmployerPlan = entry.isPrimarysLastEmployerPlan
-      permitsPartialWithdrawalsAfterSeparation = entry.permitsPartialWithdrawalsAfterSeparation }
+let accountFacts (ctx: Context) (account: int) : AccountFacts = ctx.accountFacts[account]
 
 /// Available funds for a Retirement Date in the state: household cash, every available account, and a Roth account's
 /// contribution basis up to its balance where only that is available.

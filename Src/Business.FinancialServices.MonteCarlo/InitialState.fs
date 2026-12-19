@@ -37,7 +37,21 @@ type Context =
       positionSlots: int[][]
       contributions: AccountContributions list
       // The rules data's rule-of-55 age, read once for the Run.
-      ruleOf55Age: int }
+      ruleOf55Age: int
+      // Fixed for the Run: each account's facts for availability (ProjectionLife.accountFacts), the month each
+      // account's owner reaches 59½, the year the primary Person turns the rule-of-55 age, the tax-deferred and HSA
+      // accounts in index order, and the rules data's Roth conversion years as read (an error is the funding's).
+      // taxDeferredByKindAndOwner holds the tax-deferred accounts by (employer plans first, the older owner first,
+      // index) and rothByKindAndOwner the Roth accounts by (Roth IRAs first, the older owner first, index), each by
+      // its facts' kind: the orders' keys before the balance.
+      accountFacts: Availability.AccountFacts[]
+      fiftyNineAndAHalf: Month.Month[]
+      ruleOf55Year: int
+      taxDeferredAccounts: int list
+      hsaAccounts: int list
+      rothConversionYears: Result<float, MonteCarloError>
+      taxDeferredByKindAndOwner: int[]
+      rothByKindAndOwner: int[] }
 
 let private entryOf (tables: RunTables) (accountName: string) : int option =
     tables.accounts |> Array.tryFind (fun a -> a.memberAccounts |> List.contains accountName) |> Option.map _.index
@@ -56,6 +70,19 @@ let mixWeight (mix: TargetMix) (c: AssetClass) : float =
 
 /// The slot that new money of the class buys in the account.
 let positionSlot (ctx: Context) (account: int) (c: AssetClass) : int = ctx.positionSlots[account][classOrder c]
+
+/// An account's facts for availability. Under a policy that rolls the Roth employer plan into the Roth IRA at the
+/// Retirement Date, that plan is judged as the Roth IRA it becomes.
+let private factsOf (household: HouseholdConfig) (entry: AccountEntry) : Availability.AccountFacts =
+    let ownerBirthdate =
+        match entry.owner with
+        | OwnedBy role -> (person role household).birthdate
+        | Household -> (primary household).birthdate
+    let rolled = (configuration household).policy.rollRothEmployerPlanAtRetirement
+    { kind = if entry.kind = RothEmployerPlan && rolled then RothIra else entry.kind
+      ownerBirthdate = ownerBirthdate
+      isPrimarysLastEmployerPlan = entry.isPrimarysLastEmployerPlan
+      permitsPartialWithdrawalsAfterSeparation = entry.permitsPartialWithdrawalsAfterSeparation }
 
 let prepare (household: HouseholdConfig) (rules: RulesData) (settings: ProjectionSettings) : Result<Context, MonteCarloError> =
     let c = configuration household
@@ -78,6 +105,21 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
         do! SocialSecurity.dataCoverage rules "primary" (primary household).birthdate
         do! SocialSecurity.dataCoverage rules "spouse" (spouse household).birthdate
         let planAccount = entryOf tables plan.account |> Option.defaultValue -1
+        let facts = tables.accounts |> Array.map (factsOf household)
+        let ruleOf55Age = int (System.Math.Round ruleOf55Age)
+        let accountsOf (kind: AccountKind -> bool) =
+            tables.accounts |> Array.filter (fun a -> kind a.kind) |> Array.map _.index |> List.ofArray
+        // The accounts whose facts' kind ranks (Some rank), by (rank, the older owner first, index).
+        let byKindAndOwner (rank: AccountKind -> int option) =
+            facts
+            |> Array.indexed
+            |> Array.choose (fun (i, f) -> rank f.kind |> Option.map (fun k -> struct (k, f.ownerBirthdate, i)))
+            |> Array.sortWith (fun (struct (kindA, ownerA, a)) (struct (kindB, ownerB, b)) ->
+                if kindA <> kindB then compare kindA kindB
+                else
+                    let byOwner = (ownerA: NodaTime.LocalDate).CompareTo ownerB
+                    if byOwner <> 0 then byOwner else compare a b)
+            |> Array.map (fun (struct (_, _, i)) -> i)
         return
             { household = household
               rules = rules
@@ -87,7 +129,24 @@ let prepare (household: HouseholdConfig) (rules: RulesData) (settings: Projectio
               grants = grants
               limitRows = limitRows
               wageBaseRow = wageBaseRow
-              ruleOf55Age = int (System.Math.Round ruleOf55Age)
+              ruleOf55Age = ruleOf55Age
+              accountFacts = facts
+              fiftyNineAndAHalf = facts |> Array.map (fun f -> Ages.firstMonthAtAge f.ownerBirthdate 59 6)
+              ruleOf55Year = Ages.yearTurning (primary household).birthdate ruleOf55Age
+              taxDeferredAccounts = accountsOf AccountKind.isTaxDeferred
+              hsaAccounts = accountsOf (fun k -> k = Hsa)
+              rothConversionYears = RulesProjection.lastSetValue TaxForYear.TaxRowIds.rothConversionYears rules
+              taxDeferredByKindAndOwner =
+                byKindAndOwner (fun k ->
+                    if not (AccountKind.isTaxDeferred k) then None
+                    elif k = EmployerPlan then Some 0
+                    else Some 1)
+              rothByKindAndOwner =
+                byKindAndOwner (fun k ->
+                    match k with
+                    | RothIra -> Some 0
+                    | RothEmployerPlan -> Some 1
+                    | _ -> None)
               election = Deferrals.election plan
               planAccount = planAccount
               rothPlanAccount = plan.rothAccount |> Option.bind (entryOf tables)
