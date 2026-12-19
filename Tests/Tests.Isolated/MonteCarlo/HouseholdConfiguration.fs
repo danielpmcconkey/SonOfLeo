@@ -703,3 +703,50 @@ let ``REQ-MC-3.22 a given real-wage differential is the value used, replacing th
     }
     |> railroadWrapper
 
+// =============================================================================
+// REQ-MC-3.22, 9.2, 12.1 — the annual plan's method and the candidate months (follow-up build)
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-9.2 with no annual plan method given, the annual plan's method is estimate`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as projection is the value used, replacing the estimate default`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-9.2 an annual plan method given as estimate is accepted and is the value used`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-9.2 an annual plan method other than estimate or projection fails the Run before any Life is simulated with an error naming the annual plan method item`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-12.1 with no candidate months given, the candidate months are all twelve, January to December`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-12.1 given candidate months are the values used, replacing the all-twelve default`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.1 an empty list of candidate months fails the Run before any Life is simulated with an error naming the candidate months`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.1 a candidate month of 0 fails the Run before any Life is simulated with an error naming the candidate months and the month 0`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.1 a candidate month of 13 fails the Run before any Life is simulated with an error naming the candidate months and the month 13`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.1 candidate months 1 and 12, the ends of the range, are accepted and each is a value used`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.1 a month given twice in the candidate months fails the Run before any Life is simulated with an error naming the candidate months and the repeated month`` () =
+    Assert.Fail "placeholder: not yet written"

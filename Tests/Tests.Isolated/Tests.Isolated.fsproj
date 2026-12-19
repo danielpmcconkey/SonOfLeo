@@ -77,10 +77,12 @@
     <Compile Include="MonteCarlo\TaxSettlement.fs" />
     <Compile Include="MonteCarlo\Report.fs" />
     <Compile Include="MonteCarlo\AnnualPlan.fs" />
+    <Compile Include="MonteCarlo\AnnualPlanEstimate.fs" />
     <Compile Include="MonteCarlo\PlanFunding.fs" />
     <Compile Include="MonteCarlo\Buckets.fs" />
     <Compile Include="MonteCarlo\LifeExactness.fs" />
     <Compile Include="MonteCarlo\Determinism.fs" />
+    <Compile Include="MonteCarlo\UnitOrder.fs" />
     <Compile Include="MonteCarlo\RunChecks.fs" />
   </ItemGroup>
 

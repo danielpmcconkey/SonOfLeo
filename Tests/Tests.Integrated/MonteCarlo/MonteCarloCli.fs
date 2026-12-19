@@ -1097,3 +1097,9 @@ type MonteCarloCliTests(fixture: TestDataFixture, _cleanup: SharedRunsCleanup) =
             for runId in runIdsNamedIn (logged.ToString()) do
                 deleteRun runId
             deleteDirectory directory
+
+    // REQ-MC-9.1 — the annual plan's method recorded with the Run (follow-up build)
+
+    [<Fact>]
+    member _.``REQ-MC-9.1 REQ-MC-13.2 a Run whose configuration names no annual plan method records estimate as the method in its stored policy parameters`` () =
+        Assert.Fail "placeholder: not yet written"

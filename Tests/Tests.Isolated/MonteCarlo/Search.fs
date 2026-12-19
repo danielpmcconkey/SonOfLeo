@@ -576,3 +576,23 @@ let ``REQ-MC-12.6 REQ-MC-14.1 with no bankrupt Life the median Years Short is re
     Assert.Equal<float option list>(
         [ None; None; None; None ],
         measurement.byCorrelation |> List.collect (fun x -> [ x.validation.medianYearsShortAmongBankrupt; x.test.medianYearsShortAmongBankrupt ]))
+
+// =============================================================================
+// REQ-MC-12.1 — configured candidate months (follow-up build)
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-12.1 with candidate months configured, the candidates are the first of every month from search start to search end whose month of the year is configured, and of no other month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.1 a search start whose month is not a configured candidate month is not a candidate, and the first candidate is the first configured month after it`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.1 a search end whose month is not a configured candidate month is not a candidate, and the last candidate is the last configured month before it`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a Requirement or unreachable for each configured candidate and for no other month`` () =
+    Assert.Fail "placeholder: not yet written"

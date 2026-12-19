@@ -297,3 +297,11 @@ let ``REQ-MC-8.1 no healthcare premium, out-of-pocket cost or HSA withdrawal is 
     for month in monthsOf 2027 do
         near 750.0 (added l hsa month)
         near 57700.0 (float (LS.householdCash (stateAfter l month)))
+
+// =============================================================================
+// REQ-MC-6.1, 11.1, 12.1 — records at configured candidates only (follow-up build)
+// =============================================================================
+
+[<Fact>]
+let ``REQ-MC-6.1 REQ-MC-11.1 REQ-MC-12.1 with candidate months configured, a Projection Life records its state, available funds, countable wealth and cumulative inflation at the first of each configured candidate month and of no other month`` () =
+    Assert.Fail "placeholder: not yet written"
