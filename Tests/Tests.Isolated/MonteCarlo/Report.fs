@@ -1514,8 +1514,8 @@ let ``REQ-MC-9.2 REQ-MC-14.7 the report's Run facts give, for each Assumption Se
 
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report names every wrong-way step with its candidate, Assumption Set, correlation value, Future set, the two grid amounts, both shares and their standard errors`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: the wrong-way check named in the Run's report (see f3-names.md, Needs from Src)"
 
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share moves the right way or within two standard errors of the difference`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: the wrong-way check named in the Run's report (see f3-names.md, Needs from Src)"

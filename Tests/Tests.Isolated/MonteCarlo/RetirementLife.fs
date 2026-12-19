@@ -1330,22 +1330,89 @@ let ``REQ-MC-9.1 REQ-MC-9.2 a Retirement Life run with no annual plan method con
     let recorded = methodParameters outcome
     check.True($"annualPlanMethod.estimate = 1 and no other method; recorded %A{recorded}", (recorded = [ "annualPlanMethod.estimate", 1.0 ]))
 
+// ---------------------------------------------------------------------------------------------
+// Forced Equity Sales: only the bucket rule's stocks, outside the HSA (§1 as edited 2026-12-19)
+// ---------------------------------------------------------------------------------------------
+
+/// Both Persons over 65 (seniors), on Medicare, out-of-pocket 2,400 a year each; no buckets; a fixed Floor of 1,000;
+/// the HSA (the primary Person's) holds 20,000 of stocks, so from 65 it pays the qualified costs each month by selling
+/// stocks. Stocks fall 30% in December 2026 and stay there: every month is deeper in Drawdown than the 20% depth.
+let private hsaCase (money: F.Fx -> unit) =
+    seniors (floorOf 1000.0 >> noBuckets >> RMT.withHealthcare 0.0 2400.0) (stocksAt [ 0, -0.30 ]) (fun fx ->
+        F.put fx F.acctHsa Stocks 20000.0
+        money fx)
+
+let private hsaPaid (c: LifeCase) (r: Life.MonthRecord) =
+    r.outcome.funded.funded.withdrawnByAccount[F.idx c.fx F.acctHsa] |> float
+
 [<Fact>]
 let ``REQ-MC-11.1 from 65, in a month deeper in Drawdown than the configured depth, stocks the HSA sells to pay qualified medical costs are not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Household cash 300,000 pays everything the HSA does not: the only equity sold in any month is the HSA's.
+    let c = hsaCase (fun fx -> F.putCash fx 300000.0)
+    let t = traceWith (cut c (m 2027 6)) c (pairOf 300000.0 0.0)
+    for r in t.months do
+        check.True($"the HSA pays medical costs in {Month.toString r.month}", hsaPaid c r > 0.0)
+        check.True($"no Forced Equity Sale in {Month.toString r.month}", r.forcedEquitySale.IsNone)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
 
 [<Fact>]
 let ``REQ-MC-11.1 in a month deeper in Drawdown than the configured depth in which the HSA also sells stocks, the Forced Equity Sale's amount is the stocks the bucket rule spent, net of equity bought, without the HSA's`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // No household cash, cash or bonds outside the HSA: the Roth IRA's stocks (100,000, all basis) fund what the HSA
+    // does not, the bucket rule spending stocks; the Roth IRA sells nothing else. Each month's sale is the Roth IRA's
+    // withdrawal, the HSA's stocks not in it.
+    let c = hsaCase (rothOnly 100000.0)
+    let t = traceWith (cut c (m 2027 3)) c (pairOf 100000.0 0.0)
+    for r in t.months do
+        let roth = float r.outcome.funded.funded.withdrawnByAccount[F.idx c.fx F.acctRothIra]
+        check.True($"the HSA pays medical costs in {Month.toString r.month}", hsaPaid c r > 0.0)
+        check.True($"the Roth IRA's stocks fund the rest in {Month.toString r.month}", roth >= 1000.0)
+        check.True($"a Forced Equity Sale in {Month.toString r.month}", r.forcedEquitySale.IsSome)
+        check.Near(roth, r.forcedEquitySale |> Option.map (fun s -> float s.amount) |> Option.defaultValue 0.0)
 
 [<Fact>]
 let ``REQ-MC-11.1 REQ-MC-10.4 in a month deeper in Drawdown than the configured depth, stocks the bucket rule spends because household cash, cash and bonds outside the HSA are exhausted are a Forced Equity Sale of that month and net amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Before 59½, no buckets; household cash 1,500, brokerage bonds 1,000 (no gain), Roth IRA stocks 100,000 (all
+    // basis); a Floor of 1,000; Drawdown 30% throughout. January: cash 1,000. February: cash 500, bonds 500. March: bonds
+    // 500, then stocks 500, the cash and bond buckets exhausted. April: stocks 1,000. Sales in March (500) and April
+    // (1,000) only.
+    let c =
+        lifeOf (floorOf 1000.0 >> noBuckets) (stocksAt [ 0, -0.30 ]) (fun fx ->
+            F.putCash fx 1500.0
+            F.put fx F.acctBrokerage Bonds 1000.0
+            rothOnly 100000.0 fx)
+    let t = traceWith (cut c (m 2027 4)) c (pairOf 102500.0 0.0)
+    let sales = t.outcome.forcedEquitySales |> List.map (fun s -> s.month, float s.amount)
+    check.True("sales in March and April 2027 only", (sales |> List.map fst = [ m 2027 3; m 2027 4 ]))
+    check.Near(500.0, sales |> List.tryFind (fun (month, _) -> month = m 2027 3) |> Option.map snd |> Option.defaultValue 0.0)
+    check.Near(1000.0, sales |> List.tryFind (fun (month, _) -> month = m 2027 4) |> Option.map snd |> Option.defaultValue 0.0)
 
 [<Fact>]
 let ``REQ-MC-11.1 stocks the bucket rule spends because the cash and bond buckets are exhausted, in a month deeper in Drawdown than the configured depth, are a Forced Equity Sale even when the Life's countable wealth is a hundred times the year's need`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Roth IRA stocks 3,000,000 (all basis), nothing else; no buckets; a Floor of 1,000; Drawdown 30% throughout. The
+    // year's need (the arrangement's: Net Need × (1 + withdrawal tax rate)) is about 13,800; the Life holds over a
+    // hundred times it, and every month's 1,000 of stocks is a Forced Equity Sale.
+    let c = lifeOf (floorOf 1000.0 >> noBuckets) (stocksAt [ 0, -0.30 ]) (rothOnly 3000000.0)
+    let t = traceWith (cut c (m 2027 3)) c (pairOf 3000000.0 0.0)
+    let yearNeed = float t.months.Head.arrangement.Value.targets.yearNeed
+    let _, countable = portfolioOf c (fst (started c (pairOf 3000000.0 0.0)))
+    check.True($"countable wealth {countable} is at least a hundred times the year's need {yearNeed}", yearNeed > 0.0 && countable >= 100.0 * yearNeed)
+    let sales = t.outcome.forcedEquitySales |> List.map (fun s -> s.month, float s.amount)
+    check.True("a sale in each of January to March 2027", (sales |> List.map fst = [ m 2027 1; m 2027 2; m 2027 3 ]))
+    for _, amount in sales do
+        check.Near(1000.0, amount)
 
 [<Fact>]
 let ``REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown than the configured depth are the HSA's, not bankrupt and with Funded Ratio never below K, is Stress-free`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // hsaCase with household cash 300,000, lived to the Horizon (January 2031): the HSA sells stocks for medical costs in
+    // a deep Drawdown every month while it holds any.
+    let c = hsaCase (fun fx -> F.putCash fx 300000.0)
+    let t = trace c (pairOf 300000.0 0.0)
+    check.True("the HSA sells stocks in months deeper than the depth", (t.months |> List.filter (fun r -> hsaPaid c r > 0.0) |> List.length) > 12)
+    check.True("not bankrupt", t.outcome.bankruptcy.IsNone)
+    check.True($"never below K = 1 (lowest {t.outcome.lowestFundedRatio})", t.outcome.lowestFundedRatio >= 1.0)
+    check.True("Stress-free", t.outcome.stressFree)

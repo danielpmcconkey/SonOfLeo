@@ -1,11 +1,15 @@
 module Tests.Isolated.MonteCarlo.AssetClassReduction
 
 open Xunit
+open NodaTime
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
 open Business.FinancialServices.MonteCarlo.AssetClassMapping
+open Business.FinancialServices.MonteCarlo.HouseholdConfig
 open Tests.Isolated.MonteCarlo.WorkingLife
 open Tests.Isolated.MonteCarlo.Funding
+
+module RMT = Tests.Isolated.MonteCarlo.RetirementMonth
 
 // Which asset class a withdrawal reduces (REQ-MC-10.4), read through Funding.fundMonth on the harness
 // of Funding.fs. The primary Person is 57 (before 59½), so the brokerage funds the month: which account
@@ -211,10 +215,82 @@ let ``REQ-MC-10.4 a brokerage stock sale only partly mirrored in a month deeper 
     check.True("recorded for September 2027", (t.outcome.forcedEquitySales.Head.month = m 2027 9))
     check.Near(float f.stocksSold - 500.0, float t.outcome.forcedEquitySales.Head.amount)
 
-[<Fact>]
-let ``REQ-MC-11.1 REQ-MC-10.4 in a month deeper in Drawdown than the configured depth, stocks an account pays because it holds too little of the class the bucket rule spends, with no tax-deferred account holding that class to mirror them, are not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+// The bucket rule spends bonds while the account the tax policy draws holds only stocks. The primary Person is 66
+// (born 10 January 1961; no Social Security), the spouse the exemplar's (48, under 59½); a Spouse 401k (an employer
+// plan, so first among the accounts that exchange) that the order may not draw, the spouse being under 59½. No cash
+// bucket; the bond bucket's target T (four years of the year's need) is learnt from the arrangement. The brokerage's
+// bonds are kept at the arrangement and count first; what they leave of T is placed by exchange in the Spouse 401k.
+// The Rollover IRA (the primary's, drawn by the order) holds only stocks. A Floor of 1,000; stocks fall 30% in December
+// 2026 and stay there, deeper than the 20% depth. The Retirement Date is January 2027.
+let private noBenefits (c: Configuration) =
+    { c with
+        socialSecurity =
+            { c.socialSecurity with
+                primary = { c.socialSecurity.primary with earningsRecord = Map.empty }
+                spouse = { c.socialSecurity.spouse with earningsRecord = Map.empty } } }
+
+let private unmirroredCase (brokerageBonds: float) (spouse401kStocks: float) =
+    let x =
+        { setup (LocalDate(1961, 1, 10)) with extra = [ spouse401k () ] }
+        |> Rescale.horizon 70 (m 2030 6)
+        |> RMT.configure (
+            noBenefits
+            >> RetirementLife.floorOf 1000.0
+            >> RetirementLife.withPolicy (fun p -> { p with cashBucketYears = 0.0 })
+        )
+    let c =
+        Rescale.lifeCase x (RetirementLife.stocksAt [ 0, -0.30 ]) (m 2027 1) (fun fx ->
+            put fx acctRolloverIra Stocks 200000.0
+            put fx acctBrokerage Bonds brokerageBonds
+            if spouse401kStocks > 0.0 then put fx acctSpouse401k Stocks spouse401kStocks)
+    c, Rescale.pairOf (200000.0 + brokerageBonds) spouse401kStocks
+
+/// The arrangement's bond target for the case's household.
+let private bondTarget () =
+    let c, pair = unmirroredCase 1000000.0 0.0
+    let t = Rescale.traceWith (RetirementLife.cut c (m 2027 1)) c pair
+    float t.months.Head.arrangement.Value.targets.bonds
+
+let private householdBonds (c: Rescale.LifeCase) (s: Business.FinancialServices.MonteCarlo.LifeState.LifeState) =
+    c.fx.ctx.runTables.accounts
+    |> Array.filter (fun a -> a.kind <> Hsa)
+    |> Array.sumBy (fun a -> Rescale.classOf c s (List.head a.memberAccounts) Bonds)
 
 [<Fact>]
-let ``REQ-MC-11.1 REQ-MC-10.4 with the bucket rule spending bonds in a month deeper in Drawdown than the configured depth, a brokerage stock sale only partly mirrored by an exchange is not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+let ``REQ-MC-11.1 REQ-MC-10.4 in a month deeper in Drawdown than the configured depth, stocks an account pays because it holds too little of the class the bucket rule spends, with no tax-deferred account holding that class to mirror them, are not a Forced Equity Sale`` () =
+    let check = Check()
+    // The brokerage's bonds exceed T by 50,000, so the arrangement places nothing in the tax-deferred accounts: they hold
+    // only stocks. Each month the bucket rule spends bonds; the Rollover IRA pays in stocks and no account holds bonds to
+    // mirror them, so the household's equity falls and its bonds do not.
+    let target = bondTarget ()
+    let bonds = target + 50000.0
+    let c, pair = unmirroredCase bonds 0.0
+    let t = Rescale.traceWith (RetirementLife.cut c (m 2027 3)) c pair
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        check.True($"equity falls, net, to fund {Month.toString r.month}", float f.stocksSold - float f.stocksBought > 900.0)
+        check.Int(0, f.exchanges.Length)
+        check.True($"no Forced Equity Sale in {Month.toString r.month}", r.forcedEquitySale.IsNone)
+    let _, s = Rescale.liveWith (RetirementLife.cut c (m 2027 3)) c pair
+    check.Near(bonds, householdBonds c s)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-10.4 with the bucket rule spending bonds in a month deeper in Drawdown than the configured depth, a tax-deferred account's stock sale only partly mirrored by an exchange is not a Forced Equity Sale`` () =
+    let check = Check()
+    // The brokerage's bonds fall 200 short of T, so the arrangement exchanges 200 of the Spouse 401k's 300 of stocks for
+    // bonds. In January the bucket rule spends bonds (the household holds T of them); the Rollover IRA pays in stocks,
+    // and the Spouse 401k's 200 of bonds are exchanged for stocks: the sale is mirrored only in part, and the rest is the
+    // account's stocks paid for the bucket rule's bonds, with T − 200 of bonds still in the brokerage.
+    let target = bondTarget ()
+    let c, pair = unmirroredCase (target - 200.0) 300.0
+    let t = Rescale.traceWith (RetirementLife.cut c (m 2027 1)) c pair
+    let january = t.months.Head
+    let f = january.outcome.funded.funded
+    let mirrored = f.exchanges |> List.sumBy (fun e -> float e.amount)
+    check.Near(200.0, mirrored)
+    check.True($"equity falls, net, beyond the mirror (sold {f.stocksSold}, bought {f.stocksBought})", float f.stocksSold - float f.stocksBought > 500.0)
+    let _, s = Rescale.liveWith (RetirementLife.cut c (m 2027 1)) c pair
+    check.Near(target - 200.0, householdBonds c s)
+    check.True("no Forced Equity Sale in January 2027", january.forcedEquitySale.IsNone)
+    check.Int(0, t.outcome.forcedEquitySales.Length)

@@ -71,12 +71,12 @@ Clauses deliberately left unnamed (carried by existing names, which still hold u
 
 ## Spec findings
 
-- **F3-S1 An existing test now contradicts §1.** `REQ-MC-10.4 a brokerage stock sale only partly mirrored in a month
-  deeper in Drawdown than the configured depth is a Forced Equity Sale` (AssetClassReduction.fs) asserts what F3-2
-  withdraws when the bucket rule spent bonds: the unmirrored part is now "equity sold for any other reason". The new
-  name `... a brokerage stock sale only partly mirrored by an exchange is not a Forced Equity Sale` asserts the
-  opposite. The old test is left untouched (committed names are a contract); Hobson to rule whether it is withdrawn or
-  renamed to a case that still counts (bonds exhausted part-way through the month).
+- **F3-S1 (withdrawn at step 9) An existing test seemed to contradict §1.** `REQ-MC-10.4 a brokerage stock sale only
+  partly mirrored in a month deeper in Drawdown than the configured depth is a Forced Equity Sale`
+  (AssetClassReduction.fs) was read at step 6 as the unmirrored case F3-2 withdraws. Read at step 9, its case is the
+  cash bucket exhausted part-way through the month (the IRA's 500 of cash is the household's only cash or bonds), so
+  the bucket rule itself spends stocks for the rest: still a Forced Equity Sale under §1 as edited. It stands, and still
+  passes.
 - **F3-S2 The standard error of the difference.** F3-3 gives each share's error as √(p(1 − p)/n) and the threshold as
   "two standard errors of the difference". The names read that as √(se₁² + se₂²), the error of a difference of
   independent shares. Adjacent amounts run on the same Futures, so the two shares are positively correlated and the
@@ -91,3 +91,116 @@ Clauses deliberately left unnamed (carried by existing names, which still hold u
 - **F3-S5 "Portfolio" in 12.15.** The Portfolio is a Life's, not a configuration's. Read as the tested pair the
   candidate is retired on (the Retirement Lives' countable wealth at the candidate), in the Projected Split's
   proportion, as REQ-MC-12.4's Total Requirement tests it.
+
+## Step 9 (Src read at 51b889f)
+
+Read: `ForcedEquitySale.judge`, `Funding.fundMonth` (`withdraw`, `withdrawSpending`, `payFromHsa`, `reinvest`),
+`AssetClassReduction`, `TaxDeferredOrder`, `Buckets.arrange`, `Life.live`'s use of `judge` (`equityTraded`),
+`LifeRunner.RunRetirement`, `ProjectedSplit`, `PassRule`, `Replay`, `FiTest`'s result types. Nothing suggests a
+committed test is aimed wrong, with one renegotiation:
+
+- **Renamed (said out loud, not softened).** `REQ-MC-11.1 REQ-MC-10.4 with the bucket rule spending bonds in a month
+  deeper in Drawdown than the configured depth, a brokerage stock sale only partly mirrored by an exchange is not a
+  Forced Equity Sale` → `... a tax-deferred account's stock sale only partly mirrored by an exchange is not a Forced
+  Equity Sale`. The brokerage sells a class it holds before any other (`AssetClassReduction.fromAccount`), and a
+  tax-deferred account holding the spent class mirrors the sale up to its holding; so a partly mirrored sale while the
+  bucket rule still has bonds to spend arises only when the seller is a tax-deferred account, the spent bonds sit in the
+  brokerage (kept at the arrangement, REQ-MC-10.2), and a tax-deferred account the order may not draw holds fewer bonds
+  than the sale. The claim is unchanged; only the seller named was impossible.
+
+## Step 10: what is written, and how each stands on the Src at 51b889f
+
+| Name | File | On 51b889f |
+|---|---|---|
+| HSA's stocks not a sale | RetirementLife.fs | **fails**: "no Forced Equity Sale in 2027-01" (`payFromHsa` adds the HSA's stocks to `stocksSold`; cause D) |
+| amount without the HSA's | RetirementLife.fs | **fails**: Expected 1000 (the Roth IRA's sale), Actual 1902.93 (the HSA's 902.93 added) |
+| bucket-exhausted stocks are a sale of that month and amount | RetirementLife.fs | passes (no sale in January or February, 500 in March, 1,000 in April) |
+| a sale whatever the wealth | RetirementLife.fs | passes (countable wealth 3,000,000 against a year's need of 13,800) |
+| HSA-only sales leave the Life Stress-free | RetirementLife.fs | **fails**: "Stress-free" (cause D) |
+| unmirrored stocks for bonds not a sale | AssetClassReduction.fs | **fails**: "no Forced Equity Sale in 2027-01" (cause C) |
+| partly mirrored tax-deferred sale not a sale | AssetClassReduction.fs | **fails**: "no Forced Equity Sale in January 2027" (cause C) |
+| exemplar monotone within noise | Sanity.fs | **fails**: Stress-free .100 (se .021) at $5 M to .045 (se .015) at $6 M (Vanguard, −0.3, 2033-01, 200 Lives) |
+| ample money: every candidate passes | Sanity.fs | **fails**: at $3,750,000 all 24 (set, correlation, candidate) fail on the Stress-free share (0–31 of 100, at least 75 needed); bankruptcies 0–1, every replay passes |
+| ample money: sales only from exhausted buckets | Sanity.fs | **fails**: 91,336 sales; the first five found (Vanguard, −0.3, 2030-07, Life 1, 2037–2039, the primary Person 62–64, so not the HSA) leave $80k–$188k in the cash and bond buckets, consistent with cause C |
+| the eight pure-check names, the two report names, the four progress/stored names | Sanity.fs, Report.fs, MonteCarloResume.fs | **placeholders**, failing "needs Src: …" (below) |
+
+With the HSA's stocks taken out of `stocksSold` (a scratch edit, reverted), the three HSA names pass; the
+AssetClassReduction and Sanity names still fail, as `fes-trace.md` predicts (causes A, B and C).
+
+### Sizes chosen (Sanity.fs), and why
+
+A Life costs ~15–20 ms on one core; Lives run in parallel on the runner. Measured here on 4 cores: the REQ-MC-12.14
+exemplar test 25 s, the two REQ-MC-12.15 tests 70 s together (they share one computation).
+
+- **REQ-MC-12.14 on the exemplar:** candidate 2033-01 (the trace's), the deciding set (Vanguard), the first correlation
+  value (−0.3), the Validation set, the Total search's pairs from $1 M to $8 M by $1 M, 200 Lives each. A $1 M step, not
+  the configured $25,000, because adjacent $25,000 steps on 200 Lives cannot separate a real fall from noise; the claim
+  is about adjacent amounts of the grid the test runs.
+- **REQ-MC-12.15:** every Assumption Set (Vanguard, J.P. Morgan, BlackRock, Historical) and both correlation values, as
+  the spec requires; three candidates rather than all 84: the first (2030-07, the longest retirement and the
+  marketplace bridge), 2033-01 and 2037-01 (near the search end); 100 Validation Lives each, judged by REQ-MC-12.2's
+  thresholds at that N (PassRule), and every qualifying replay. The amount is computed, not chosen: the least multiple
+  of $250,000 at which each of those 2,400 Lives' first-year Net Need × (1 + the withdrawal tax rate) (the
+  arrangement's year's need) is at most 3% of its countable wealth (the tested pair, which a rescaled Life holds in its
+  own dollars): $3,750,000 today. The test asserts the bound holds at that amount. The FI test's orchestration is not
+  used (it would add every sensitivity, the measurement and the report's Lives); the Lives come from the real runner
+  and are judged by the spec's rules.
+- *Exhausted*, for the second REQ-MC-12.15 name: at the end of the sale's month, household cash and every cash and bond
+  holding outside the HSA total at most $1 (a December's RMD top-up, which reaches household cash after the month's
+  outflows are funded, excluded). Each sale's Life is lived again here as the runner composes it, and its sales are
+  asserted equal to the runner's before its months are read.
+
+## Needs from Src
+
+None of these exists at 51b889f; the fourteen names that need them are failing placeholders until it does. Any
+signature that gives the same information will do; this is the most natural one the Src's types suggest.
+
+1. **The wrong-way check, pure** (for the eight Sanity.fs pure-check names), after `FiTest` (it reads `PointResult`):
+
+   ```fsharp
+   type WrongWayShare =
+       | BankruptcyShare     // rose by more than two standard errors of the difference
+       | StressFreeShare     // fell by more than two standard errors of the difference
+   type WrongWayStep =
+       { share: WrongWayShare
+         lowerAmount: float<usdToday>
+         higherAmount: float<usdToday>
+         lowerShare: float              // p at the lower amount
+         lowerStandardError: float      // √(p(1 − p)/n), n = that point's livesSimulated
+         higherShare: float
+         higherStandardError: float }
+   /// points ascending by amount: every adjacent pair, both shares.
+   val wrongWaySteps : FiTest.PointResult[] -> WrongWayStep list
+   ```
+
+2. **Over a Run's results** (for "compared only within one candidate, set, correlation value and Future set"):
+
+   ```fsharp
+   type WrongWayAt =
+       { candidate: Month.Month
+         scope: Scope                   // set, correlation value, search kind, variant
+         futureSet: FutureSetId
+         step: WrongWayStep }
+   val wrongWayStepsOf : FiTest.FiTestResult -> WrongWayAt list
+   ```
+
+3. **The Run's report** (Report.fs names): a section listing each `WrongWayAt` with its candidate, set, correlation
+   value, Future set, both amounts, both shares and their standard errors, and saying none when the list is empty; the
+   report writer's input carrying the list.
+4. **`progress`** (MonteCarloResume.fs names): the same list computed from the stored grid points of the units done,
+   in the text (marked provisional) and in `--json`, e.g. a `wrongWaySteps` array of objects with `candidate`,
+   `assumptionSet`, `correlation`, `futureSet`, `searchKind`, `share`, `lowerAmount`, `higherAmount`, `lowerShare`,
+   `lowerStandardError`, `higherShare`, `higherStandardError`, `provisional`.
+5. **On stored results** (the last MonteCarloResume.fs name): a function over a stored Run's grid-point rows
+   (`MonteCarloResults.GridPoint`) giving the same list, which the report's section must equal.
+
+## Spec findings (step 10)
+
+- **F3-S6 The Future set in REQ-MC-12.14 is always Validation in practice.** The grid is searched on the validation set
+  (REQ-MC-12.6); the test set is measured at one amount, the Requirement, so it has no adjacent pairs. "Future set" in
+  the check, the report and `progress` names one value.
+- **F3-S7 REQ-MC-12.15 fails on the exemplar today, by causes beyond the ruling.** At $3,750,000 (3% of countable
+  wealth) the Stress-free share is 0–31% across sets and candidates, against 75% needed; bankruptcies are 0–1 in 100.
+  With the HSA fixed the trace (`fes-trace.md`) expects A, B and C to remain; the first sales the test finds not from
+  exhausted buckets fall before 65 with the buckets far from empty, consistent with C (unmirrored stocks paid for the bucket rule's bonds). Fixing C is in the ruling
+  (F3-2); A and B wait on Dan and Hobson.
