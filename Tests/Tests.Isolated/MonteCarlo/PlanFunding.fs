@@ -224,16 +224,19 @@ let ``REQ-MC-9.2 REQ-MC-7.10 in a year whose wages alone exceed the credit cutof
     check.Near(300000.0, F.bal c.fx brokerage)
 
 [<Fact>]
-let ``REQ-MC-9.5 from 65, a month's planned part beyond its outflows is reinvested in the brokerage, raising its balance by the excess`` () =
+let ``REQ-MC-9.5 REQ-MC-9.14 from 65, a month's planned part beyond its outflows is reinvested in the brokerage, raising its balance by the excess less the tax withheld from it`` () =
     // Both 65 or older, Floor 1,000; IRA 1,000,000, an empty brokerage. January's planned part, 152,366.07 / 12 =
-    // 12,697.17, less January's outflows goes to the brokerage.
+    // 12,697.17, less January's outflows is the excess; the plan's withholding share of it is withheld (REQ-MC-9.14)
+    // and the rest goes to the brokerage.
     let check = Check()
     let c = caseAt (retirees () |> floorOf 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
     let p = planOf c
     let o = liveMonth c p (m 2027 1) c.t
     let excess = 170650.0 / 1.12 / 12.0 - float o.funded.outflows.total
-    check.Within(0.5, excess, float o.funded.funded.reinvested)
-    check.Within(0.5, excess, F.bal c.fx brokerage)
+    let rest = excess * (1.0 - p.withholdingShare)
+    check.True($"the plan withholds a share ({p.withholdingShare})", p.withholdingShare > 0.0)
+    check.Within(0.5, rest, float o.funded.funded.reinvested)
+    check.Within(0.5, rest, F.bal c.fx brokerage)
 
 [<Fact>]
 let ``REQ-MC-9.5 from 65, what a month lacks after household cash and its planned part comes from tax-deferred accounts up to the bracket room, then the brokerage, then Roth`` () =
