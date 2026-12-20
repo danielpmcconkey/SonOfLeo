@@ -235,28 +235,7 @@ let monthsOf (year: int) = [ 1..12 ] |> List.map (m year)
 /// Assertions numbered in the order a test makes them. With MC_PERTURB=n in the environment the n-th assertion of every
 /// test has its expected value perturbed, so each assertion is seen to fail (s10-seen-to-fail.md). Unset, it does
 /// nothing. Used by slice 10's tests (Rescale.fs and the files after it) and the names carried to slice 10.
-type Check() =
-    let perturbAt =
-        match System.Environment.GetEnvironmentVariable "MC_PERTURB" with
-        | null
-        | "" -> 0
-        | s -> int s
-    let mutable n = 0
-    let next () =
-        n <- n + 1
-        n = perturbAt
-    member _.Near(expected: float, actual: float) =
-        let e = if next () then expected + 1.0 else expected
-        Assert.Equal(e, actual, 6)
-    member _.Within(tolerance: float, expected: float, actual: float) =
-        let e = if next () then expected + 10.0 * tolerance + 1.0 else expected
-        Assert.InRange(actual, e - tolerance, e + tolerance)
-    member _.Int(expected: int, actual: int) =
-        let e = if next () then expected + 1 else expected
-        Assert.Equal(e, actual)
-    member _.True(message: string, condition: bool) =
-        let c = if next () then not condition else condition
-        Assert.True(c, message)
+type Check = Tests.Isolated.MonteCarlo.FiTestStubs.Check
 
 /// The configuration with nothing charged in a Retirement Life and no bucket kept.
 let private retiringQuietly (c: Configuration) : Configuration =

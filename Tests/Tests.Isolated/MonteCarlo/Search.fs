@@ -329,12 +329,12 @@ let private amountsSearched (result: FiTestResult) =
     |> List.distinct
 
 [<Fact>]
-let ``REQ-MC-12.4 the grid amounts are every multiple of the configured step from zero up to the ceiling and none above it`` () =
+let ``REQ-MC-12.4 with a single grid band, the grid amounts are every multiple of its step from zero up to the ceiling and none above it`` () =
     let result, _ = run { oneCandidate with gridBands = [ { step = 100.0<usdToday>; upTo = None } ]; gridCeiling = 300.0<usdToday>; availableCeiling = 300.0<usdToday> } (passesFrom 0.0)
     Assert.Equal<float list list>([ [ 0.0; 100.0; 200.0; 300.0 ] ], amountsSearched result)
 
 [<Fact>]
-let ``REQ-MC-12.4 when the step does not divide the ceiling the ceiling itself is a grid amount`` () =
+let ``REQ-MC-12.4 when the last band's amounts do not land on the ceiling, the ceiling itself is a grid amount`` () =
     let result, _ = run { oneCandidate with gridBands = [ { step = 100.0<usdToday>; upTo = None } ]; gridCeiling = 250.0<usdToday>; availableCeiling = 250.0<usdToday> } (passesFrom 0.0)
     Assert.Equal<float list list>([ [ 0.0; 100.0; 200.0; 250.0 ] ], amountsSearched result)
 
@@ -658,42 +658,164 @@ let ``REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a 
     let asked = stub.Retirements |> List.map _.candidate |> List.distinct |> List.sort
     check.True($"Lives asked for at the configured candidates only; got %A{asked}", (asked = configuredCandidates))
 
+// ----- the banded grid and the two ceilings (fourth build, F4-1 and F4-2) -----
+
+let private bandOf (step: float) (upTo: float option) : HouseholdConfig.GridBand =
+    { step = step * 1.0<usdToday>; upTo = upTo |> Option.map (fun u -> u * 1.0<usdToday>) }
+
+/// One candidate on the bands given, both ceilings at `ceiling`.
+let private banded (bands: HouseholdConfig.GridBand list) (ceiling: float) : FiTestInputs =
+    { oneCandidate with
+        gridBands = bands
+        gridCeiling = ceiling * 1.0<usdToday>
+        availableCeiling = ceiling * 1.0<usdToday> }
+
+/// The amounts each search's points hold, by search and correlation value, ascending.
+let private pointAmounts (s: SearchOutcome) : float list list =
+    s.searchesByCorrelation |> List.map (fun c -> c.points |> Array.map (fun p -> float p.amount) |> Array.toList)
+
+/// Lives pass in the Available search from `available` (never when None) and in the Total search from `total`.
+let private passesBySearch (available: float option) (total: float option) (request: LifeRequest) : RetirementOutcome =
+    let from =
+        match request.scope.searchKind with
+        | AvailableSearch -> available
+        | TotalSearch -> total
+    match from with
+    | _ when isReplay request -> fine
+    | Some threshold when testedAmount request >= threshold -> fine
+    | _ -> bankrupt
+
 [<Fact>]
 let ``REQ-MC-12.4 the grid's amounts are zero, then for each band its start plus each multiple of its step up to and including its end, then the ceiling, and no other amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Bands of 50 to 200, 100 to 500, then 250; ceiling 1,000. By hand: 0; 50, 100, 150, 200; 300, 400, 500; 750; and
+    // the ceiling 1,000 (the last band's 1,000 is the ceiling itself, not a second amount).
+    let result, _ = run (banded [ bandOf 50.0 (Some 200.0); bandOf 100.0 (Some 500.0); bandOf 250.0 None ] 1000.0) (passesFrom 0.0)
+    check.Equal("the amounts tested", [ [ 0.0; 50.0; 100.0; 150.0; 200.0; 300.0; 400.0; 500.0; 750.0; 1000.0 ] ], amountsSearched result)
 
 [<Fact>]
 let ``REQ-MC-12.4 a band starting at an end that is not a multiple of its own step takes its amounts as that start plus multiples of its step, not as multiples of its step`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Bands of 30 to 100, then 40; ceiling 250. The first band: 30, 60, 90 (120 passes its end of 100). The second
+    // starts at 100: 140, 180, 220 (not 120, 160, 200, 240, the multiples of 40). Then the ceiling.
+    let result, _ = run (banded [ bandOf 30.0 (Some 100.0); bandOf 40.0 None ] 250.0) (passesFrom 0.0)
+    check.Equal("the amounts tested", [ [ 0.0; 30.0; 60.0; 90.0; 140.0; 180.0; 220.0; 250.0 ] ], amountsSearched result)
 
 [<Fact>]
 let ``REQ-MC-12.4 no grid amount but the ceiling lies at or above the ceiling and no amount appears twice, even where a band's end equals or passes the ceiling`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // A band ending at the ceiling (300): 0, 100, 200, then 300 once; the later band gives nothing.
+    let atCeiling, _ = run (banded [ bandOf 100.0 (Some 300.0); bandOf 50.0 None ] 300.0) (passesFrom 0.0)
+    check.Equal("a band ending at the ceiling", [ [ 0.0; 100.0; 200.0; 300.0 ] ], amountsSearched atCeiling)
+    // A band ending past the ceiling (500 against 250): 0, 100, 200, then 250; neither 300 nor the later band's amounts.
+    let past, _ = run (banded [ bandOf 100.0 (Some 500.0); bandOf 50.0 None ] 250.0) (passesFrom 0.0)
+    check.Equal("a band ending past the ceiling", [ [ 0.0; 100.0; 200.0; 250.0 ] ], amountsSearched past)
+    // A band ending below the ceiling whose last step lands on its end and the next band's on the ceiling: no repeat.
+    let landing, _ = run (banded [ bandOf 100.0 (Some 200.0); bandOf 50.0 None ] 300.0) (passesFrom 0.0)
+    check.Equal("steps landing on an end and on the ceiling", [ [ 0.0; 100.0; 200.0; 250.0; 300.0 ] ], amountsSearched landing)
 
 [<Fact>]
 let ``REQ-MC-12.4 with two bands, a candidate that passes at every amount from one inside the second band has as its Requirement the least such second-band amount, not a multiple of the first band's step`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Bands of 100 to 300, then 40; ceiling 500: 0, 100, 200, 300, 340, 380, 420, 460, 500. Lives pass from a tested
+    // amount of 370 in both searches: the least passing amount is 380 (not 400, the first band's next multiple).
+    let result, _ = run (banded [ bandOf 100.0 (Some 300.0); bandOf 40.0 None ] 500.0) (passesFrom 370.0)
+    let r = (mainGroup "A" result |> baselineAt 0).candidateRequirement
+    check.Equal("the Available Requirement", reachable 380.0, r.availableRequirement)
+    check.Equal("the Total Requirement", reachable 380.0, r.totalRequirement)
 
 [<Fact>]
 let ``REQ-MC-12.4 the Available search tests no grid amount above the Available ceiling, while the Total search tests every grid amount to the ceiling`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Steps of 100, the ceiling 300, the Available ceiling 250 (the default Split: 100 available, 300 locked, so both
+    // searches run). The Available search: 0, 100, 200 and its own ceiling 250; the Total search: 0, 100, 200, 300.
+    let inputs = { oneCandidate with availableCeiling = 250.0<usdToday> }
+    let result, stub = run inputs (passesFrom 0.0)
+    let c = mainGroup "A" result |> baselineAt 0
+    check.Equal("the Available search's amounts", [ [ 0.0; 100.0; 200.0; 250.0 ]; [ 0.0; 100.0; 200.0; 250.0 ] ], pointAmounts c.availableSearch)
+    check.Equal("the Total search's amounts", [ [ 0.0; 100.0; 200.0; 300.0 ]; [ 0.0; 100.0; 200.0; 300.0 ] ], pointAmounts c.totalSearch)
+    let availableAsked =
+        stub.Retirements
+        |> List.filter (fun r -> not (isReplay r) && r.scope.searchKind = AvailableSearch)
+        |> List.map testedAmount
+        |> List.max
+    check.Near(250.0, availableAsked)
 
 [<Fact>]
 let ``REQ-MC-12.4 an Available search failing at the Available ceiling reports the Available Requirement unreachable at the Available ceiling, and the candidate keeps its Total Requirement`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The Available ceiling 200, the ceiling 300. Available-search Lives pass only from 300 (above the Available
+    // ceiling), Total-search Lives from 200.
+    let inputs = { oneCandidate with availableCeiling = 200.0<usdToday> }
+    let result, _ = run inputs (passesBySearch (Some 300.0) (Some 200.0))
+    let c = mainGroup "A" result |> baselineAt 0
+    check.Equal("the Available Requirement", Unreachable, c.candidateRequirement.availableRequirement)
+    // The search ran to the Available ceiling and failed there, under each correlation value.
+    let lastPoints = c.availableSearch.searchesByCorrelation |> List.map (fun x -> float (Array.last x.points).amount, (Array.last x.points).passed)
+    check.Equal("the Available search's last point", [ 200.0, false; 200.0, false ], lastPoints)
+    check.Equal("the Total Requirement", reachable 200.0, c.candidateRequirement.totalRequirement)
 
 [<Fact>]
 let ``REQ-MC-12.4 a Total search failing at the ceiling reports the Total Requirement unreachable at the ceiling, and the candidate keeps its Available Requirement`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The ceiling 300; Total-search Lives never pass, Available-search Lives pass from 100.
+    let result, _ = run oneCandidate (passesBySearch (Some 100.0) None)
+    let c = mainGroup "A" result |> baselineAt 0
+    check.Equal("the Total Requirement", Unreachable, c.candidateRequirement.totalRequirement)
+    let lastPoints = c.totalSearch.searchesByCorrelation |> List.map (fun x -> float (Array.last x.points).amount, (Array.last x.points).passed)
+    check.Equal("the Total search's last point", [ 300.0, false; 300.0, false ], lastPoints)
+    check.Equal("the Available Requirement", reachable 100.0, c.candidateRequirement.availableRequirement)
 
 [<Fact>]
 let ``REQ-MC-12.4 where the Projected Split's locked funds are zero, the one search runs to the ceiling and its Requirement is the Available Requirement when at or below the Available ceiling`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Every Life holds 400 available of 400 countable: locked funds zero. The ceiling 300, the Available ceiling 200;
+    // Lives pass from 200, at the Available ceiling itself.
+    let cs = oneCandidate.candidates
+    let inputs = { oneCandidate with availableCeiling = 200.0<usdToday> }
+    let result, stub = runWith inputs (fun _ -> flatRecord cs 400.0 400.0 1.0) (passesFrom 200.0)
+    let r = (mainGroup "A" result |> baselineAt 0).candidateRequirement
+    // One search: its pairs run to the ceiling, wholly available; no Total-search Life is asked for.
+    let asked = [ 0.0, 0.0; 100.0, 0.0; 200.0, 0.0; 300.0, 0.0 ]
+    check.Equal("the one search's pairs, first correlation", asked, pairsAsked AvailableSearch inputs.firstCorrelation stub)
+    check.Equal("the one search's pairs, second correlation", asked, pairsAsked AvailableSearch inputs.secondCorrelation stub)
+    check.Equal("no Total-search Life", [], pairsAsked TotalSearch inputs.firstCorrelation stub)
+    check.Equal("the Available Requirement", reachable 200.0, r.availableRequirement)
+    check.Equal("the Total Requirement", reachable 200.0, r.totalRequirement)
 
 [<Fact>]
 let ``REQ-MC-12.4 where the Projected Split's locked funds are zero and the one search's Requirement is above the Available ceiling, the Available Requirement is unreachable at the Available ceiling and the Total Requirement is that Requirement`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // As above, Lives passing from 300: above the Available ceiling of 200.
+    let cs = oneCandidate.candidates
+    let inputs = { oneCandidate with availableCeiling = 200.0<usdToday> }
+    let result, _ = runWith inputs (fun _ -> flatRecord cs 400.0 400.0 1.0) (passesFrom 300.0)
+    let r = (mainGroup "A" result |> baselineAt 0).candidateRequirement
+    check.Equal("the Available Requirement", Unreachable, r.availableRequirement)
+    check.Equal("the Total Requirement", reachable 300.0, r.totalRequirement)
 
 [<Fact>]
 let ``REQ-MC-12.4 a candidate is reachable when both its Requirements are under both correlation values, and unreachable when either Requirement is unreachable under either value`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Reachable: a position at least both Requirements meets it. Unreachable: no position does, however large.
+    let large: TodayPosition = { availableToday = 1.0e12<usdToday>; countableToday = 1.0e12<usdToday> }
+    let requirementUnder (outcome: LifeRequest -> RetirementOutcome) =
+        let result, _ = run oneCandidate outcome
+        (mainGroup "A" result |> baselineAt 0).candidateRequirement
+    let both = requirementUnder (passesFrom 100.0)
+    check.Equal("both reachable", { availableRequirement = reachable 100.0; totalRequirement = reachable 100.0 }, both)
+    check.True("a position at both Requirements meets a reachable candidate", meets both { availableToday = 100.0<usdToday>; countableToday = 100.0<usdToday> })
+    // The Available search fails everywhere under the second correlation value only.
+    let availableSecond =
+        requirementUnder (fun request ->
+            if request.scope.searchKind = AvailableSearch && request.scope.stockBondCorrelation > 0.0 && not (isReplay request) then bankrupt
+            else passesFrom 100.0 request)
+    check.Equal("the Available Requirement unreachable under +0.3", { availableRequirement = Unreachable; totalRequirement = reachable 100.0 }, availableSecond)
+    check.True("no position meets it", not (meets availableSecond large))
+    // The Total search fails everywhere under the first correlation value only.
+    let totalFirst =
+        requirementUnder (fun request ->
+            if request.scope.searchKind = TotalSearch && request.scope.stockBondCorrelation < 0.0 && not (isReplay request) then bankrupt
+            else passesFrom 100.0 request)
+    check.Equal("the Total Requirement unreachable under −0.3", { availableRequirement = reachable 100.0; totalRequirement = Unreachable }, totalFirst)
+    check.True("no position meets it", not (meets totalFirst large))

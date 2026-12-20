@@ -619,11 +619,11 @@ let ``REQ-MC-7.2 a spousal benefit claimed after the spouse's full retirement ag
     |> check
 
 [<Fact>]
-let ``REQ-MC-7.2 a Person entitled to both who claims own early receives own plus the reduced excess, which is below the larger of own and spousal`` () =
+let ``REQ-MC-7.2 a Person entitled to both who claims own early is paid own reduced at the worker rate plus the excess of half the worker's primary insurance amount over own primary insurance amount, reduced at the spousal rate`` () =
     // Ben (PIA 1,312.30) claims at 62, March 2028: own ⌊1,312.30 × 0.70⌋ = ⌊918.61⌋ = 918. Ann
     // claims at 67, July 2032, so his spousal benefit starts then, 8 months early (0.94444…):
-    // spousal ⌊1,359.15 × 0.94444…⌋ = 1,283; excess ⌊46.85 × 0.94444…⌋ = ⌊44.25⌋ = 44.
-    // Own plus excess 962 < larger of own and spousal 1,283: he receives 962.
+    // excess of half Ann's PIA over his, ⌊(1,359.15 − 1,312.30) × 0.94444…⌋ = ⌊44.25⌋ = 44. He is paid
+    // 918 + 44 = 962 (not the reduced spousal benefit ⌊1,359.15 × 0.94444…⌋ = 1,283, F4-6).
     result {
         let! ann = entitled (claimAt 67 0) annRecord annBorn
         let! ben = entitled (claimAt 62 0) benRecord benBorn
@@ -634,16 +634,17 @@ let ``REQ-MC-7.2 a Person entitled to both who claims own early receives own plu
     |> check
 
 [<Fact>]
-let ``REQ-MC-7.2 a Person entitled to both whose delayed own benefit is below the spousal benefit receives the spousal benefit, which is below own plus the excess`` () =
+let ``REQ-MC-7.2 a Person entitled to both who delays own past full retirement age is paid own with delayed credits plus the unreduced excess of half the worker's primary insurance amount over own primary insurance amount, more than the spousal benefit alone`` () =
     // Ben (PIA 1,312.30) claims at 67 and 1 month, April 2033: own ⌊1,312.30 × (1 + 2/3 %)⌋ =
-    // ⌊1,321.05⌋ = 1,321. Spousal (Ann began August 2027; no reduction after his full retirement
-    // age) ⌊1,359.15⌋ = 1,359; excess ⌊46.85⌋ = 46. Larger of own and spousal 1,359 < own plus
-    // excess 1,367: he receives 1,359.
+    // ⌊1,321.05⌋ = 1,321. The excess (Ann began August 2027; no reduction after his full retirement
+    // age) ⌊1,359.15 − 1,312.30⌋ = ⌊46.85⌋ = 46. He is paid 1,321 + 46 = 1,367, more than the spousal
+    // benefit alone, ⌊1,359.15⌋ = 1,359.
     result {
         let! ann = entitled (claimAt 62 0) annRecord annBorn
         let! ben = entitled (claimAt 67 1) benRecord benBorn
         let! paid = benefit ben ann (month 2033 4)
-        Assert.Equal(1359.0, float paid)
+        Assert.Equal(1367.0, float paid)
+        Assert.True(float paid > 1359.0, $"{paid} is not more than the spousal benefit alone, 1,359")
     }
     |> check
 
@@ -746,4 +747,21 @@ let ``REQ-MC-7.3 the FI test counts payable benefits, so a Life that passes on s
 
 [<Fact>]
 let ``REQ-MC-7.2 a Person who claims own before the worker is entitled has own reduced at the worker rate for own start month, and the excess, from the worker's start month, reduced at the spousal rate for that later month`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Ben's record 1991–2025 at 0.1 × each year's AWI indexes to 7,363.025 a year: AIME ⌊35 × 7,363.025 ÷ 420⌋ =
+    // ⌊613.59⌋ = 613; PIA 0.9 × 613 = 551.70. He claims own at 62 (March 2028, 60 months before his full retirement age,
+    // March 2033): own ⌊551.70 × 0.70⌋ = ⌊386.19⌋ = 386 from March 2028. Ann claims at 67 (July 2032): the excess
+    // 1,359.15 − 551.70 = 807.45 from July 2032, 8 months before his full retirement age, at the spousal rate
+    // (1 − 8 × 25/36 %): ⌊807.45 × 0.94444…⌋ = ⌊762.59⌋ = 762; he is paid 386 + 762 = 1,148. (At the worker rate for
+    // July 2032, 1 − 8 × 5/9 %, ⌊771.56⌋ = 771; at the spousal rate for his own start month, 35%, ⌊524.84⌋ = 524.)
+    result {
+        let! ann = entitled (claimAt 67 0) annRecord annBorn
+        let! ben = entitled (claimAt 62 0) (awiRecord 0.1 [ 1991..2025 ]) benBorn
+        let! march2028 = benefit ben ann (month 2028 3)
+        let! june2032 = benefit ben ann (month 2032 6)
+        let! july2032 = benefit ben ann (month 2032 7)
+        let check = Stubs.Check()
+        check.Equal("his primary insurance amount", "551.70", cents ben.piaAtEligibility)
+        check.Near(386.0, float march2028)
+        check.Near(386.0, float june2032)
+        check.Near(1148.0, float july2032)
+    }

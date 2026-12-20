@@ -486,27 +486,32 @@ let private recordAt (setup: F.Setup) (retirementDate: Month.Month) : Map<int, f
     RM.primaryEarningsRecord fx.ctx r.settings.valueOf retirementDate fx.s |> orFail
 
 [<Fact>]
-let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year equal the REQ-MC-7.10 wages paid before the Retirement Date: base salary less pre-tax plan and HSA contributions plus bonus and vesting proceeds`` () =
-    // (From slice 5.) Retirement Date May 2027: salary 40,000 less 6% pre-tax (2,400) and 4 × 500 to the
-    // primary Person's HSA (2,000), plus an 18,000 March bonus and a 30,000 March vesting: 83,600, under the
-    // wage base.
+let ``REQ-MC-3.19 REQ-MC-7.10 earnings for the Retirement Date's year equal the REQ-MC-7.10 wages paid before the Retirement Date with the employee's pre-tax plan deferrals from salary and bonus added back`` () =
+    let check = Check()
+    // Retirement Date May 2027: salary 40,000 less 6% pre-tax (2,400) and 4 × 500 to the primary Person's HSA (2,000),
+    // plus an 18,000 March bonus less 10% of it pre-tax (1,800) and a 30,000 March vesting: REQ-MC-7.10 wages 81,800.
+    // With the 2,400 and 1,800 added back (F4-7): 86,000, under the wage base.
     let setup =
         young ()
         |> configure (
-            withPlan (fun p -> { p with pretaxDeferralPercent = 0.06 })
+            withPlan (fun p -> { p with pretaxDeferralPercent = 0.06; bonusDeferralPercent = 0.10 })
             >> hsaMonthly 500.0
             >> bonusIn 3
             >> grantVesting (LocalDate(2027, 3, 15))
         )
-    near 83600.0 (float (recordAt setup (m 2027 5)).[2027])
+    check.Near(81800.0, wagesAt setup (m 2027 5))
+    check.Near(86000.0, float (recordAt setup (m 2027 5)).[2027])
 
 [<Fact>]
-let ``REQ-MC-3.19 REQ-MC-7.10 while the Retirement Date's year wages are below the wage base, raising the pre-tax deferral percentage lowers that year's earnings by exactly the extra deferral`` () =
-    // (From slice 5.) Retirement Date May 2027: 6% gives 37,600, 10% gives 36,000; the extra 4% of 40,000 is
-    // 1,600.
-    let at (percent: float) =
-        float (recordAt (young () |> configure (withPlan (fun p -> { p with pretaxDeferralPercent = percent }))) (m 2027 5)).[2027]
-    near 1600.0 (at 0.06 - at 0.10)
+let ``REQ-MC-3.19 REQ-MC-7.10 while the Retirement Date's year wages are below the wage base, raising the pre-tax deferral percentage leaves that year's earnings unchanged`` () =
+    let check = Check()
+    // Retirement Date May 2027: 6% and 10% both record 40,000 (the deferrals added back, F4-7), while the REQ-MC-7.10
+    // wages fall from 37,600 to 36,000.
+    let setupAt (percent: float) = young () |> configure (withPlan (fun p -> { p with pretaxDeferralPercent = percent }))
+    let at (percent: float) = float (recordAt (setupAt percent) (m 2027 5)).[2027]
+    check.Near(1600.0, wagesAt (setupAt 0.06) (m 2027 5) - wagesAt (setupAt 0.10) (m 2027 5))
+    check.Near(40000.0, at 0.06)
+    check.Near(40000.0, at 0.10)
 
 [<Fact>]
 let ``REQ-MC-3.19 REQ-MC-7.10 a Retirement Date of January 1 records zero earnings for its year`` () =
@@ -528,16 +533,59 @@ let ``REQ-MC-3.19 the spouse's record is used exactly as configured, with zero e
 
 [<Fact>]
 let ``REQ-MC-3.19 a bonus paid before the Retirement Date adds its pre-tax deferral back into that year's earnings`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Retirement Date May 2027, no salary deferral: salary 40,000 and an 18,000 March bonus, 20% of it (3,600) deferred
+    // pre-tax. REQ-MC-7.10 wages 54,400; the earnings record 58,000, as with no bonus deferral.
+    let setupAt (bonusPercent: float) =
+        young () |> configure (withPlan (fun p -> { p with pretaxDeferralPercent = 0.0; bonusDeferralPercent = bonusPercent }) >> bonusIn 3)
+    check.Near(54400.0, wagesAt (setupAt 0.20) (m 2027 5))
+    check.Near(58000.0, float (recordAt (setupAt 0.20) (m 2027 5)).[2027])
+    check.Near(58000.0, float (recordAt (setupAt 0.0) (m 2027 5)).[2027])
 
 [<Fact>]
 let ``REQ-MC-3.19 HSA contributions are not added back: while the Retirement Date's year's earnings are below the wage base, raising the HSA contribution lowers them by exactly the extra contribution`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Retirement Date May 2027: 500 a month to the primary Person's HSA records 40,000 − 2,000 = 38,000; 700 a month
+    // records 40,000 − 2,800 = 37,200: lower by the extra 4 × 200 = 800.
+    let at (monthly: float) = float (recordAt (young () |> configure (hsaMonthly monthly)) (m 2027 5)).[2027]
+    check.Near(38000.0, at 500.0)
+    check.Near(800.0, at 500.0 - at 700.0)
 
 [<Fact>]
 let ``REQ-MC-3.19 a Retirement Date's year whose wages are below the wage base but exceed it with the pre-tax deferrals added back records earnings of exactly the wage base`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Retirement Date December 2027: salary January to November 110,000 with 20% deferred pre-tax (22,000), an 18,000
+    // March bonus and an 80,000 March vesting. REQ-MC-7.10 wages 110,000 − 22,000 + 18,000 + 80,000 = 186,000, below
+    // 2027's wage base of 192,300 (MonteCarloRules.md, socialSecurity.wageBase); with the 22,000 added back 208,000,
+    // above it: the record holds 192,300.
+    let vesting80k (c: Configuration) =
+        c
+        |> withEmployment (fun e ->
+            { e with
+                grants =
+                    Some
+                        { outstanding =
+                            [ { grantDate = LocalDate(2025, 3, 15)
+                                valueOnAsOf = usd 80000.0
+                                vestingDate = LocalDate(2027, 3, 15) } ]
+                          annual = None } })
+    let setup = young () |> configure (withPlan (fun p -> { p with pretaxDeferralPercent = 0.20 }) >> bonusIn 3 >> vesting80k)
+    check.Near(186000.0, wagesAt setup (m 2027 12))
+    check.Near(192300.0, float (recordAt setup (m 2027 12)).[2027])
 
 [<Fact>]
 let ``REQ-MC-3.19 REQ-MC-7.10 adding the pre-tax deferrals back to the earnings record leaves the Retirement Date's year's REQ-MC-7.10 taxable wages net of those deferrals, unchanged`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Retirement Date May 2027, 6% pre-tax: the REQ-MC-7.10 wages are 40,000 − 2,400 = 37,600, at the Retirement Date
+    // and still in the year's taxed income at December's settlement; the earnings record 40,000.
+    let setup = young () |> configure (withPlan (fun p -> { p with pretaxDeferralPercent = 0.06 }))
+    check.Near(37600.0, wagesAt setup (m 2027 5))
+    let future = zeroFuture ()
+    let fx = buildOn setup future
+    workTo fx future (m 2027 5)
+    let t = taxStart fx (m 2027 5)
+    let r = retire fx future (m 2027 5) false
+    let months = monthsBetween (m 2027 5) (m 2027 12)
+    let t', _ = retireThrough r PV.nothingPlanned months t fx.s
+    check.Near(37600.0, float t'.income.wages)
+    check.Near(40000.0, float (RM.primaryEarningsRecord fx.ctx r.settings.valueOf (m 2027 5) fx.s |> orFail).[2027])

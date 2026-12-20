@@ -15,6 +15,36 @@ open Tests.Helpers.MonteCarloExemplar
 
 let m (year: int) (month: int) : Month.Month = Month.create year month
 
+/// Assertions numbered in the order a test makes them. With MC_PERTURB=n in the environment the n-th assertion of every
+/// test has its expected value perturbed, so each assertion is seen to fail (s10-seen-to-fail.md). Unset, it does
+/// nothing. Defined here, the first MonteCarlo test file, so the configuration's tests can use it; WorkingLife.Check
+/// names the same type.
+type Check() =
+    let perturbAt =
+        match System.Environment.GetEnvironmentVariable "MC_PERTURB" with
+        | null
+        | "" -> 0
+        | s -> int s
+    let mutable n = 0
+    let next () =
+        n <- n + 1
+        n = perturbAt
+    member _.Near(expected: float, actual: float) =
+        let e = if next () then expected + 1.0 else expected
+        Xunit.Assert.Equal(e, actual, 6)
+    member _.Within(tolerance: float, expected: float, actual: float) =
+        let e = if next () then expected + 10.0 * tolerance + 1.0 else expected
+        Xunit.Assert.InRange(actual, e - tolerance, e + tolerance)
+    member _.Int(expected: int, actual: int) =
+        let e = if next () then expected + 1 else expected
+        Xunit.Assert.Equal(e, actual)
+    member _.True(message: string, condition: bool) =
+        let c = if next () then not condition else condition
+        Xunit.Assert.True(c, message)
+    /// A value compared whole: perturbed, the comparison is negated.
+    member this.Equal<'T when 'T: equality>(label: string, expected: 'T, actual: 'T) =
+        this.True($"{label}: expected %A{expected}; got %A{actual}", (expected = actual))
+
 let household =
     lazy (householdConfig () |> Result.defaultWith (fun e -> failwith (e.ToMessage())))
 

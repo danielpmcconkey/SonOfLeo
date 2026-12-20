@@ -266,4 +266,10 @@ let ``REQ-MC-12.9 REQ-MC-12.1 with candidate months configured, the position che
 
 [<Fact>]
 let ``REQ-MC-12.5 no position meets a candidate whose Available Requirement alone is unreachable, however large its available funds and countable wealth`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The Available Requirement unreachable, the Total Requirement 1,000: no position meets it, from nothing to a
+    // trillion of each; with the Available Requirement reachable at 1,000 the same large position meets it.
+    let availableAlone = { availableRequirement = Unreachable; totalRequirement = Reachable(usd 1000.0) }
+    for p in [ position 0.0 0.0; position 1000.0 1000.0; position 5e6 5e6; position 1e12 1e12 ] do
+        check.True($"%A{p} does not meet it", not (meets availableAlone p))
+    check.True("with both reachable the large position meets it", meets (requirement 1000.0 1000.0) (position 1e12 1e12))

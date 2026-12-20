@@ -804,34 +804,112 @@ let ``REQ-MC-3.1 REQ-MC-12.1 a month given twice in the candidate months fails t
     let problems = edited [ put "test.candidateMonths" "[ 5, 8, 5 ]" ] |> read |> problemsOf
     Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "5", "each month named once") ], problems)
 
+// ----- the grid's bands and the Available ceiling (REQ-MC-12.4, 3.22) -----
+
+type private Check = Stubs.Check
+
+/// The item each problem names.
+let private itemsNamed (problems: MonteCarloError list) : string list =
+    problems
+    |> List.map (fun p ->
+        match p with
+        | HouseholdValueOutOfRange(item, _, _) -> item
+        | HouseholdItemMissing item -> item
+        | other -> $"%A{other}")
+
+/// The items named by the problems a configuration with these grid bands (as JSON) is rejected with.
+let private bandFaults (bands: string) : string list =
+    edited [ put "test.gridBands" bands ] |> read |> problemsOf |> itemsNamed
+
+let private band (step: float) (upTo: float option) : GridBand =
+    { step = step * 1.0<usdToday>; upTo = upTo |> Option.map (fun u -> u * 1.0<usdToday>) }
+
+/// The FI test's inputs from a configuration (the grid's bands and both ceilings as the Run uses them).
+let private fiInputsOf (h: HouseholdConfig) =
+    FiTest.inputsFrom h "current" [] Stubs.ruleOf55Age (Stubs.inventedHistory 1200) |> Result.defaultWith (fun e -> failwith $"{e}")
+
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-12.4 with no grid bands given, the grid steps by $25,000 from zero to $1,000,000 and by $50,000 from $1,000,000 to the ceiling`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The exemplar without test.gridBands; its ceiling is 5,000,000. Expected, by hand: 0, 25,000, …, 1,000,000 (41
+    // amounts), then 1,050,000, …, 4,950,000 (79 amounts), then the ceiling 5,000,000.
+    let h = edited [ remove "test.gridBands" ] |> read |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    let inputs = fiInputsOf h
+    let expected =
+        [ for k in 0..40 -> 25000.0 * float k ] @ [ for k in 1..79 -> 1000000.0 + 50000.0 * float k ] @ [ 5000000.0 ]
+    check.Equal("the bands read", [ band 25000.0 (Some 1000000.0); band 50000.0 None ], (cfg h).test.gridBands)
+    check.Equal("the grid's amounts", expected, Grid.amounts inputs.gridBands inputs.gridCeiling |> Array.map float |> Array.toList)
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-12.4 given grid bands are the values used, replacing the default bands`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Bands of 10,000 to 200,000, then 100,000; the ceiling 500,000: 0, 10,000, …, 200,000, 300,000, 400,000, 500,000.
+    let h =
+        edited [ put "test.gridBands" """[ { "step": 10000, "upTo": 200000 }, { "step": 100000, "upTo": null } ]"""; put "test.gridCeiling" "500000" ]
+        |> read
+        |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+    let inputs = fiInputsOf h
+    check.Equal("the bands read", [ band 10000.0 (Some 200000.0); band 100000.0 None ], (cfg h).test.gridBands)
+    check.Equal("the bands the Run uses", [ band 10000.0 (Some 200000.0); band 100000.0 None ], inputs.gridBands)
+    check.Equal(
+        "the grid's amounts",
+        [ for k in 0..20 -> 10000.0 * float k ] @ [ 300000.0; 400000.0; 500000.0 ],
+        Grid.amounts inputs.gridBands inputs.gridCeiling |> Array.map float |> Array.toList)
 
 [<Fact>]
 let ``REQ-MC-3.22 REQ-MC-12.4 with no Available ceiling given, the Available search's ceiling is the configured ceiling`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // Omitted (and given as null, as the exemplar does) at the exemplar's ceiling of 5,000,000 and at a ceiling of
+    // 4,000,000; given as 2,000,000, it is used.
+    let inputsOf (edits: (System.Text.Json.Nodes.JsonNode -> unit) list) =
+        edited edits |> read |> Result.defaultWith (fun e -> failwith (e.ToMessage())) |> fiInputsOf
+    check.Near(5000000.0, float (inputsOf [ remove "test.availableCeiling" ]).availableCeiling)
+    check.Near(5000000.0, float (inputsOf []).availableCeiling)
+    check.Near(4000000.0, float (inputsOf [ remove "test.availableCeiling"; put "test.gridCeiling" "4000000" ]).availableCeiling)
+    check.Near(2000000.0, float (inputsOf [ put "test.availableCeiling" "2000000" ]).availableCeiling)
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.4 an empty list of grid bands fails the Run before any Life is simulated with an error naming the grid's bands`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    check.Equal("the items named", [ "test.gridBands" ], bandFaults "[]")
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.4 a grid band whose end is not above the end before it, or above zero for the first band, fails the Run before any Life is simulated with an error naming that band`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The first band ending at zero; the second ending at the first's end; the second ending below it.
+    check.Equal("first at zero", [ "test.gridBands[0].upTo" ], bandFaults """[ { "step": 25000, "upTo": 0 }, { "step": 50000, "upTo": null } ]""")
+    check.Equal(
+        "second at the first's end",
+        [ "test.gridBands[1].upTo" ],
+        bandFaults """[ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": 1000000 }, { "step": 100000, "upTo": null } ]""")
+    check.Equal(
+        "second below the first's end",
+        [ "test.gridBands[1].upTo" ],
+        bandFaults """[ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": 900000 }, { "step": 100000, "upTo": null } ]""")
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.4 a last grid band that gives an end fails the Run before any Life is simulated with an error naming the last band`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    check.Equal(
+        "the items named",
+        [ "test.gridBands[1].upTo" ],
+        bandFaults """[ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": 2000000 } ]""")
+    check.Equal("the items named, one band", [ "test.gridBands[0].upTo" ], bandFaults """[ { "step": 25000, "upTo": 1000000 } ]""")
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.4 a grid band before the last that gives no end fails the Run before any Life is simulated with an error naming that band`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    check.Equal(
+        "the items named",
+        [ "test.gridBands[0].upTo" ],
+        bandFaults """[ { "step": 25000, "upTo": null }, { "step": 50000, "upTo": null } ]""")
+    check.Equal(
+        "the items named, the second of three",
+        [ "test.gridBands[1].upTo" ],
+        bandFaults """[ { "step": 25000, "upTo": 1000000 }, { "step": 50000 }, { "step": 100000, "upTo": null } ]""")
 
 [<Fact>]
 let ``REQ-MC-3.1 REQ-MC-12.4 a grid band whose step is zero or less fails the Run before any Life is simulated with an error naming that band's step`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    check.Equal("step zero", [ "test.gridBands[0].step" ], bandFaults """[ { "step": 0, "upTo": 1000000 }, { "step": 50000, "upTo": null } ]""")
+    check.Equal("step below zero", [ "test.gridBands[1].step" ], bandFaults """[ { "step": 25000, "upTo": 1000000 }, { "step": -50000, "upTo": null } ]""")

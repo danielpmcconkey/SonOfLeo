@@ -33,6 +33,7 @@ module StoredReplay = Business.FinancialServices.MonteCarloResults.ReplayResult
 module StoredRetirementLife = Business.FinancialServices.MonteCarloResults.RetirementLife
 module StoredPresentPosition = Business.FinancialServices.MonteCarloResults.PresentPosition
 module StoredPositionCheck = Business.FinancialServices.MonteCarloResults.PositionCheck
+type private Check = Tests.Isolated.MonteCarlo.FiTestStubs.Check
 module StoredHouseholdPath = Business.FinancialServices.MonteCarloResults.HouseholdPath
 module StoredRun = Business.FinancialServices.MonteCarloResults.StoredRun
 
@@ -316,7 +317,9 @@ let ``REQ-MC-14.1 a candidate unreachable under an Assumption Set is reported as
     let stored = { storedRun () with requirements = baseRequirements |> withPair "Historical" c2 None None }
     let html = stored |> write
     let summary = requirementCells "Historical" html |> List.find (fun (m, _, _) -> m = "Aug 2030")
-    Assert.Equal(("Aug 2030", "unreachable", "unreachable"), summary)
+    // Each unreachable Requirement names the ceiling it is unreachable at (F4-2): the exemplar's, $5,000,000, both
+    // searches' (no Available ceiling configured).
+    Assert.Equal(("Aug 2030", "unreachable at $5,000,000", "unreachable at $5,000,000"), summary)
     // The measurements at August 2030: each Requirement's amount cell says unreachable, none gives a dollar amount.
     let amountCells = measurementRows "Historical" "Aug 2030" html |> List.map (fun r -> r.[0], r.[1])
     Assert.Equal<(string * string) list>([ "Available", "unreachable"; "Total", "unreachable" ], amountCells)
@@ -754,7 +757,8 @@ let ``REQ-MC-14.2 an unreachable candidate has no Requirement point on the chart
     Assert.Equal<float list>([ 84.0; 530.0; 976.0 ], markXs "median" html)
     let august = (curveTable html) |> rowFor "Aug 2030"
     Assert.Equal<string list>(
-        [ "unreachable"; "$150,000"; "$210,000"; "$310,000"; "$410,000"; "$470,000"; "unreachable"; "$300,000"; "$420,000"; "$620,000"; "$820,000"; "$940,000" ],
+        // An unreachable Requirement's cell names the ceiling it is unreachable at (F4-2): $5,000,000 for both searches.
+        [ "unreachable at $5,000,000"; "$150,000"; "$210,000"; "$310,000"; "$410,000"; "$470,000"; "unreachable at $5,000,000"; "$300,000"; "$420,000"; "$620,000"; "$820,000"; "$940,000" ],
         august |> List.tail)
 
 [<Fact>]
@@ -1198,6 +1202,15 @@ let private writeConfigured (json: string) : string =
     { reportOf { storedRun () with run = { header () with householdConfig = json } } with household = household }
     |> MonteCarloReportWriter.write
 
+// The report of a stored Run for a household read from the given configuration, the Run holding it as supplied.
+let private writeStoredConfigured (stored: StoredRun.StoredRun) (json: string) : string =
+    let household =
+        match StartState.create Exemplar.asOf Exemplar.persons Exemplar.investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties with
+        | Error problems -> failwith $"{problems}"
+        | Ok s -> json |> MonteCarloHouseholdConverters.readHouseholdConfig s |> orFail
+    { reportOf { stored with run = { stored.run with householdConfig = json } } with household = household }
+    |> MonteCarloReportWriter.write
+
 // Items the reader defaults when the configuration leaves them out.
 let private defaultedItems =
     [ "Share of the bonus deferred to the employer plan"
@@ -1540,6 +1553,22 @@ let private measuredPointOf
       bankruptLives = None
       stressFreeLives = None }
 
+/// A stored grid point holding each Life's outcome: Life n bankrupt when `bankrupt n`, Stress-free when `stressFree n`.
+let private outcomePointOf
+    (scopeId: Guid)
+    (candidate: Month.Month)
+    (search: SearchKind)
+    (amount: float)
+    (lives: int)
+    (bankrupt: int -> bool)
+    (stressFree: int -> bool)
+    : StoredGridPoint.GridPoint =
+    let b = Array.init lives (fun i -> bankrupt (i + 1))
+    let sf = Array.init lives (fun i -> stressFree (i + 1))
+    { measuredPointOf scopeId candidate search amount lives (b |> Array.filter id |> Array.length) (sf |> Array.filter id |> Array.length) with
+        bankruptLives = Some(LifeBits.ofArray b)
+        stressFreeLives = Some(LifeBits.ofArray sf) }
+
 /// The report written from stored grid points, the wrong-way steps read from them as the report's reading does.
 let private writeWithGridPoints (points: StoredGridPoint.GridPoint list) : string =
     let wrongWay = points |> ``convert [GridPoint list] to [WrongWayStepAt list]`` mainScopes |> orFail
@@ -1549,37 +1578,47 @@ let private writeWithGridPoints (points: StoredGridPoint.GridPoint list) : strin
 // 0.0072094, twice the difference's 0.0199474 > 0.005); Stress-free 850 → 840 (se 0.0112916 and 0.0115931, twice the
 // difference's 0.0323666 > 0.01).
 let private withinNoise =
+    // Held per Life, the Lives changing both ways: bankrupt Lives 1 to 50 at $1,400,000 and 51 to 105 at $1,425,000
+    // (55 rise, 50 fall: d = 0.005, the mean of the squares 0.105, paired se √((0.105 − 0.000025) / 1000) = 0.0102457,
+    // twice it 0.0204914 > 0.005); Stress-free Lives 51 to 900 and 106 to 945 (45 rise, 55 fall: d = −0.01, paired se
+    // √((0.1 − 0.0001) / 1000) = 0.0099950, twice it 0.0199900 > 0.01).
     let v = scopeIdOf Main rules deciding corr1
-    [ measuredPointOf v c1 TotalSearch 1400000.0 1000 50 850
-      measuredPointOf v c1 TotalSearch 1425000.0 1000 55 840 ]
+    [ outcomePointOf v c1 TotalSearch 1400000.0 1000 (fun n -> n <= 50) (fun n -> n > 50 && n <= 900)
+      outcomePointOf v c1 TotalSearch 1425000.0 1000 (fun n -> n > 50 && n <= 105) (fun n -> n > 105 && n <= 945) ]
 
 [<Fact>]
-let ``REQ-MC-12.14 the Run's report names every wrong-way step with its candidate, Assumption Set, correlation value, Future set, the two grid amounts, both shares and their standard errors`` () =
-    // Two wrong-way steps, in two scopes, among stored grid points that also hold a step within noise:
-    // - Vanguard, −0.3, July 2030, Available: bankrupt 40 → 80 of 1,000 at $100,000 → $125,000 (Stress-free 850 at
-    //   both): se √(0.04 × 0.96 / 1000) = 0.0061968 and √(0.08 × 0.92 / 1000) = 0.0085790, twice the difference's
-    //   0.0211660 < 0.04.
-    // - J.P. Morgan, +0.3, August 2030, Total: Stress-free 900 of 1,000 at $1,000,000 → 300 of 400 at $1,025,000
-    //   (bankrupt 3%): se 0.0094868 and √(0.75 × 0.25 / 400) = 0.0216506, twice the difference's 0.0472758 < 0.15.
+let ``REQ-MC-12.14 the Run's report names every wrong-way pair with its candidate, Assumption Set, correlation value, Future set, search, the two grid amounts, both shares and their standard errors, and the difference and its standard error`` () =
+    let check = Check()
+    // Two wrong-way pairs, in two scopes, among stored grid points (each holding its Lives' outcomes) that also hold a
+    // pair within noise:
+    // - Vanguard, −0.3, July 2030, Available: bankrupt Lives 1 to 40 → 1 to 80 of 1,000 at $100,000 → $125,000
+    //   (Stress-free Lives 81 to 930 at both): shares' se √(0.04 × 0.96 / 1000) = 0.0061968 and √(0.08 × 0.92 / 1000) =
+    //   0.0085790; d = 0.04, paired se √((0.04 − 0.0016) / 1000) = 0.0061968, twice it < 0.04.
+    // - J.P. Morgan, +0.3, August 2030, Total: at $1,000,000 bankrupt Lives 1 to 30 and Stress-free 31 to 930 of 1,000;
+    //   at $1,025,000 (decided after 400 Lives) bankrupt 1 to 12 and Stress-free 13 to 312. Shares 0.9 (se 0.0094868)
+    //   and 0.75 (se √(0.75 × 0.25 / 400) = 0.0216506). Paired over Lives 1 to 400: Stress-free falls Lives 313 to 400
+    //   (88) and rises Lives 13 to 30 (18): d = −0.175, the mean of the squares 0.265, se = √((0.265 − 0.030625) / 400)
+    //   = 0.0242061.
     let v = scopeIdOf Main rules deciding corr1
     let j = scopeIdOf Main rules jpm corr2
     let points =
-        [ measuredPointOf v c1 AvailableSearch 100000.0 1000 40 850
-          measuredPointOf v c1 AvailableSearch 125000.0 1000 80 850
-          measuredPointOf j c2 TotalSearch 1000000.0 1000 30 900
-          measuredPointOf j c2 TotalSearch 1025000.0 400 12 300 ]
+        [ outcomePointOf v c1 AvailableSearch 100000.0 1000 (fun n -> n <= 40) (fun n -> n > 80 && n <= 930)
+          outcomePointOf v c1 AvailableSearch 125000.0 1000 (fun n -> n <= 80) (fun n -> n > 80 && n <= 930)
+          outcomePointOf j c2 TotalSearch 1000000.0 1000 (fun n -> n <= 30) (fun n -> n > 30 && n <= 930)
+          outcomePointOf j c2 TotalSearch 1025000.0 400 (fun n -> n <= 12) (fun n -> n > 12 && n <= 312) ]
         @ withinNoise
     let section = writeWithGridPoints points |> sectionOf "more-money"
     let rows = (section |> tableWithHeader "Lower amount").rows |> List.sort
-    Assert.Equal<string list list>(
-        [ [ "2030-07"; "Main 2027.1 Vanguard"; "Available"; "-0.3"; "ran out of money (rose)"; "$100,000"; "0.0400 (0.0062)"; "$125,000"; "0.0800 (0.0086)" ]
-          [ "2030-08"; "Main 2027.1 J.P. Morgan"; "Total"; "0.3"; "stress-free (fell)"; "$1,000,000"; "0.9000 (0.0095)"; "$1,025,000"; "0.7500 (0.0217)" ] ]
+    check.Equal(
+        "the wrong-way pairs' rows",
+        [ [ "2030-07"; "Main 2027.1 Vanguard"; "Available"; "-0.3"; "ran out of money (rose)"; "$100,000"; "0.0400 (0.0062)"; "$125,000"; "0.0800 (0.0086)"; "0.0400 (0.0062)" ]
+          [ "2030-08"; "Main 2027.1 J.P. Morgan"; "Total"; "0.3"; "stress-free (fell)"; "$1,000,000"; "0.9000 (0.0095)"; "$1,025,000"; "0.7500 (0.0217)"; "-0.1750 (0.0242)" ] ]
         |> List.sort,
         rows)
-    // The Future set the steps were found on (the grid is searched on the validation set, REQ-MC-12.6): named in the
-    // section, as each step's Future set.
+    // The Future set the pairs were found on (the grid is searched on the validation set, REQ-MC-12.6): named in the
+    // section, as each pair's Future set.
     let text = textOf section
-    Assert.True(text.Contains("validation", StringComparison.OrdinalIgnoreCase), $"the section does not name the Future set: {text}")
+    check.True($"the section does not name the Future set: {text}", text.Contains("validation", StringComparison.OrdinalIgnoreCase))
 
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share moves the right way or within two standard errors of the difference`` () =
@@ -1587,23 +1626,59 @@ let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share mov
     // 1,000 and Stress-free 500 → 850 at $100,000 → $125,000.
     let v = scopeIdOf Main rules deciding corr1
     let points =
-        [ measuredPointOf v c1 AvailableSearch 100000.0 1000 300 500
-          measuredPointOf v c1 AvailableSearch 125000.0 1000 50 850 ]
+        [ outcomePointOf v c1 AvailableSearch 100000.0 1000 (fun n -> n <= 300) (fun n -> n > 300 && n <= 800)
+          outcomePointOf v c1 AvailableSearch 125000.0 1000 (fun n -> n <= 50) (fun n -> n > 50 && n <= 900) ]
         @ withinNoise
     let section = writeWithGridPoints points |> sectionOf "more-money"
     Assert.Equal<string list>(
-        [ "More money never made a month worse: on no pair of neighbouring amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
+        // Every pair, not only neighbours (F4-3): "on no pair of amounts".
+        [ "More money never made a month worse: on no pair of amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
         paragraphsOf section)
     Assert.Equal<Table list>([], tablesOf section)
 
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report says its wrong-way check used the independent error when the stored Run holds no per-Life outcomes, and says nothing of it when it holds them`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The within-noise pair, its points once without their Lives' outcomes (as stored before they were kept) and once
+    // with them.
+    let without = withinNoise |> List.map (fun p -> { p with bankruptLives = None; stressFreeLives = None })
+    let saysIndependent (points: StoredGridPoint.GridPoint list) =
+        writeWithGridPoints points |> sectionOf "more-money" |> paragraphsOf |> List.exists (fun p -> p.Contains "independent standard error")
+    check.True("the report without per-Life outcomes says the independent error was used", saysIndependent without)
+    check.True("the report with per-Life outcomes says nothing of the independent error", not (saysIndependent withinNoise))
 
 [<Fact>]
 let ``REQ-MC-14.1 REQ-MC-12.4 a candidate with only its Available Requirement unreachable is reported with that Requirement unreachable at the Available ceiling, naming the ceiling, beside its Total Requirement amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The exemplar with an Available ceiling of $3,000,000 (the ceiling $5,000,000). The deciding set's August 2030:
+    // the Available Requirement unreachable, the Total $1,350,000.
+    let json =
+        let root = JsonNode.Parse(Exemplar.json ())
+        root.["test"].["availableCeiling"] <- JsonValue.Create 3000000
+        root.ToJsonString()
+    let stored = { storedRun () with requirements = baseRequirements |> withPair deciding c2 None (Some 1350000.0) }
+    let html = writeStoredConfigured stored json
+    let summary = requirementCells "Vanguard (deciding)" html |> List.find (fun (m, _, _) -> m = "Aug 2030")
+    check.Equal("the summary row", ("Aug 2030", "unreachable at $3,000,000", "$1,350,000"), summary)
+    let rows = measurementRows "Vanguard (deciding)" "Aug 2030" html
+    let availableRow = rows |> List.find (fun r -> r.[0] = "Available") |> String.concat " "
+    check.True($"the Available row names the Available ceiling: {availableRow}", availableRow.Contains "Available ceiling" && availableRow.Contains "$3,000,000")
+    check.True("the Total Requirement is measured at its amount", rows |> List.exists (fun r -> r.[0] = "Total" && r.[1] = "$1,350,000"))
 
 [<Fact>]
 let ``REQ-MC-14.7 grid bands and an Available ceiling the configuration omitted are printed at their defaults, marked default`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The exemplar without test.gridBands and test.availableCeiling: the default bands ($25,000 steps to $1,000,000,
+    // then $50,000) and the Available ceiling at the ceiling, $5,000,000.
+    let p = writeConfigured (configurationWithout [ [ "test"; "gridBands" ]; [ "test"; "availableCeiling" ] ]) |> parameters
+    check.Equal("the grid bands", "$25,000 steps up to $1,000,000, then $50,000 steps to the ceiling (default)", p.["Grid bands"])
+    check.Equal("the Available ceiling", "$5,000,000 (default)", p.["Available search's ceiling"])
+    // Given (bands of $10,000 to $200,000, then $100,000; an Available ceiling of $3,000,000), neither is marked.
+    let given =
+        let root = JsonNode.Parse(Exemplar.json ())
+        root.["test"].["gridBands"] <- JsonNode.Parse """[ { "step": 10000, "upTo": 200000 }, { "step": 100000, "upTo": null } ]"""
+        root.["test"].["availableCeiling"] <- JsonValue.Create 3000000
+        root.ToJsonString()
+    let q = writeConfigured given |> parameters
+    check.Equal("the grid bands given", "$10,000 steps up to $200,000, then $100,000 steps to the ceiling", q.["Grid bands"])
+    check.Equal("the Available ceiling given", "$3,000,000", q.["Available search's ceiling"])
