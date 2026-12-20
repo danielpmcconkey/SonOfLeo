@@ -325,8 +325,16 @@ let private ``convert [TestInput] to [TestParameters]`` (problems: Problems) (in
       searchStart = input.searchStart |> Option.map (month "test.searchStart")
       searchEnd = month "test.searchEnd" input.searchEnd
       candidateMonths = input.candidateMonths |> Option.defaultValue [ 1..12 ]
-      gridStep = input.gridStep * 1.0<usdToday>
+      gridBands =
+        match input.gridBands with
+        | None -> HouseholdConfig.defaultGridBands
+        | Some bands ->
+            bands
+            |> List.map (fun b ->
+                ({ step = b.step * 1.0<usdToday>
+                   upTo = b.upTo |> Option.map (fun u -> u * 1.0<usdToday>) }: HouseholdConfig.GridBand))
       gridCeiling = input.gridCeiling * 1.0<usdToday>
+      availableCeiling = input.availableCeiling |> Option.map (fun a -> a * 1.0<usdToday>)
       lives = input.lives
       replays =
         { startMonths = input.replays.startMonths |> List.mapi (fun i m -> month $"test.replays.startMonths[{i}]" m)

@@ -37,8 +37,10 @@ type FiTestInputs =
       currentRulesVersion: string
       alternateRulesVersions: string list
       spouseIncomeConfigured: bool
-      gridStep: float<usdToday>
+      gridBands: GridBand list
       gridCeiling: float<usdToday>
+      // The Available search's ceiling (the ceiling when not configured).
+      availableCeiling: float<usdToday>
       marketHistory: MarketHistory
       replayStartMonths: Month.Month list
       replayMinimumWindowYears: int
@@ -75,8 +77,9 @@ let inputsFrom
               currentRulesVersion = currentRulesVersion
               alternateRulesVersions = alternateRulesVersions
               spouseIncomeConfigured = c.spouseIncome.IsSome
-              gridStep = t.gridStep
+              gridBands = t.gridBands
               gridCeiling = t.gridCeiling
+              availableCeiling = availableCeilingOf t
               marketHistory = history
               replayStartMonths = t.replays.startMonths
               replayMinimumWindowYears = t.replays.minimumWindowYears
@@ -94,7 +97,11 @@ type PointResult =
       failedOnReplay: bool
       livesSimulated: int
       bankruptCount: int
-      stressFreeCount: int }
+      stressFreeCount: int
+      // Each Life's outcome, Lives 1 to livesSimulated (REQ-MC-12.14's paired error); None for a point stored before
+      // they were kept.
+      bankruptLives: LifeBits.LifeBits option
+      stressFreeLives: LifeBits.LifeBits option }
 
 type CorrelationSearch =
     { searchCorrelation: float
@@ -241,7 +248,9 @@ type private Context =
       floor: FailureFloor
       candidates: Month.Month[]
       correlations: float[]
-      amounts: float<usdToday>[]
+      // The grid to the ceiling, and the Available search's grid to its own ceiling.
+      totalAmounts: float<usdToday>[]
+      availableAmounts: float<usdToday>[]
       thresholds: PassRule.Thresholds
       // By candidate index: the start months whose history covers that candidate's window, in configured order.
       replayStarts: Month.Month[][]
@@ -254,6 +263,17 @@ let private searchIndex (search: SearchKind) : int =
     match search with
     | AvailableSearch -> 0
     | TotalSearch -> 1
+
+/// The grid a search runs on at a candidate: the Available search's own, up to the Available ceiling, when the Total
+/// search runs beside it; otherwise (the Total search, or the one search that serves both where the Projected Split's
+/// locked funds are zero) the grid to the ceiling.
+let private amountsOf (ctx: Context) (split: ProjectedSplit) (search: SearchKind) : float<usdToday>[] =
+    match search with
+    | AvailableSearch when searches split |> List.contains TotalSearch -> ctx.availableAmounts
+    | AvailableSearch
+    | TotalSearch -> ctx.totalAmounts
+
+let private gridCountMost (ctx: Context) = max ctx.totalAmounts.Length ctx.availableAmounts.Length
 
 let private describeScope (scope: Scope) : string =
     $"{scope.assumptionSet}, rules {scope.rulesVersion}, {scope.variant}, correlation {scope.stockBondCorrelation}, {scope.searchKind}"
@@ -396,15 +416,14 @@ let private replayTablePhase
     (candidateIndices: int[])
     : Result<ReplayTable * int64, MonteCarloError> =
     let variants = group.searchedVariants |> List.toArray
-    let gridCount = ctx.amounts.Length
     let allPass =
         Array.init variants.Length (fun _ ->
-            Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create gridCount true)))
+            Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create (gridCountMost ctx) true)))
     let items =
         [| for v in 0 .. variants.Length - 1 do
                for k in candidateIndices do
                    for search in searches splits.[k] do
-                       for i in 0 .. gridCount - 1 do
+                       for i in 0 .. (amountsOf ctx splits.[k] search).Length - 1 do
                            v, k, search, i |]
     if items |> Array.forall (fun (_, k, _, _) -> ctx.replayStarts.[k].Length = 0) then
         Ok(createTable allPass, 0L)
@@ -423,7 +442,7 @@ let private replayTablePhase
                           source = Replay starts.[j]
                           n = splits.[k].medianLife
                           candidate = candidate
-                          pair = pair search splits.[k] ctx.amounts.[i]
+                          pair = pair search splits.[k] (amountsOf ctx splits.[k] search).[i]
                           stopAtWindowEnd = true }
                     let key = [| groupIndex; phaseReplayTable; v; k; searchIndex search; i; j |]
                     match retire ctx key request with
@@ -456,7 +475,6 @@ let private scanPhase
     (correlationIndices: int[])
     : Result<(ScanTask * PointResult[])[], MonteCarloError> =
     let variants = group.searchedVariants |> List.toArray
-    let gridCount = ctx.amounts.Length
     let tasks =
         [| for v in 0 .. variants.Length - 1 do
                for c in correlationIndices do
@@ -466,15 +484,17 @@ let private scanPhase
                              correlationIndex = c
                              candidateIndex = k
                              scanSearch = search } |]
-    let results: PointResult option[][] = Array.init tasks.Length (fun _ -> Array.zeroCreate gridCount)
+    let results: PointResult option[][] =
+        tasks |> Array.map (fun task -> Array.zeroCreate (amountsOf ctx splits.[task.candidateIndex] task.scanSearch).Length)
     let work (taskIndex: int) =
         let task = tasks.[taskIndex]
         let k = task.candidateIndex
         let s = searchIndex task.scanSearch
         let candidate = ctx.candidates.[k]
         let scope = group |> retirementScope variants.[task.variantIndex] task.scanSearch ctx.correlations.[task.correlationIndex]
-        for i in gridCount - 1 .. -1 .. 0 do
-            let amount = ctx.amounts.[i]
+        let amounts = amountsOf ctx splits.[k] task.scanSearch
+        for i in amounts.Length - 1 .. -1 .. 0 do
+            let amount = amounts.[i]
             if not (table |> allPass task.variantIndex k s i) then
                 results.[taskIndex].[i] <-
                     Some
@@ -483,9 +503,13 @@ let private scanPhase
                           failedOnReplay = true
                           livesSimulated = 0
                           bankruptCount = 0
-                          stressFreeCount = 0 }
+                          stressFreeCount = 0
+                          bankruptLives = Some LifeBits.empty
+                          stressFreeLives = Some LifeBits.empty }
             else
                 let tested = pair task.scanSearch splits.[k] amount
+                let bankruptBy = Array.zeroCreate ctx.inputs.lives
+                let stressFreeBy = Array.zeroCreate ctx.inputs.lives
                 let rec live (evaluated: int) (bankrupt: int) (stressFree: int) : PointResult option =
                     let n = evaluated + 1
                     let request: LifeRequest =
@@ -499,6 +523,8 @@ let private scanPhase
                     match retire ctx key request with
                     | None -> None
                     | Some outcome ->
+                        bankruptBy.[n - 1] <- outcome.bankruptcy.IsSome
+                        stressFreeBy.[n - 1] <- outcome.stressFree
                         let bankruptNow = bankrupt + (if outcome.bankruptcy.IsSome then 1 else 0)
                         let stressFreeNow = stressFree + (if outcome.stressFree then 1 else 0)
                         match PassRule.decide ctx.thresholds n bankruptNow stressFreeNow with
@@ -510,7 +536,9 @@ let private scanPhase
                                   failedOnReplay = false
                                   livesSimulated = n
                                   bankruptCount = bankruptNow
-                                  stressFreeCount = stressFreeNow }
+                                  stressFreeCount = stressFreeNow
+                                  bankruptLives = Some(LifeBits.ofArray (Array.sub bankruptBy 0 n))
+                                  stressFreeLives = Some(LifeBits.ofArray (Array.sub stressFreeBy 0 n)) }
                 results.[taskIndex].[i] <- live 0 0 0
     runPhase ctx (tasks |> Array.map (fun t -> monthsLived ctx t.candidateIndex)) work
     |> Result.map (fun () -> Array.map2 (fun task (points: PointResult option[]) -> task, points |> Array.map Option.get) tasks results)
@@ -654,7 +682,8 @@ let private context (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: i
       floor = FailureFloor()
       candidates = candidates
       correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
-      amounts = Grid.amounts inputs.gridStep inputs.gridCeiling
+      totalAmounts = Grid.amounts inputs.gridBands inputs.gridCeiling
+      availableAmounts = Grid.amounts inputs.gridBands inputs.availableCeiling
       thresholds = PassRule.thresholds inputs.maxFailureRate inputs.minStressFreeShare inputs.lives
       replayStarts = candidates |> Array.map qualifyingFor
       tallies = inputs.assumptionSets |> List.map (fun set -> set, Array.zeroCreate 4) |> Map.ofList }
@@ -823,8 +852,16 @@ let private talliesOf (ctx: Context) : UnsettledPlans list =
           plans = counts.[2]
           unsettledPlans = counts.[3] })
 
-let private leastPassingOf (ctx: Context) (points: PointResult[]) : float<usdToday> option =
-    (GridSearch.ofDecisions ctx.amounts (points |> Array.map _.passed)).leastPassing
+/// The least passing amount of a search's points (amounts ascending), on the grid that search ran.
+let private leastPassingOf (points: PointResult[]) : float<usdToday> option =
+    (GridSearch.ofDecisions (points |> Array.map _.amount) (points |> Array.map _.passed)).leastPassing
+
+/// The Available Requirement is unreachable above the Available ceiling, also where the one search that serves both
+/// Requirements ran to the ceiling.
+let private withinCeiling (ctx: Context) (search: SearchKind) (least: float<usdToday> option) : float<usdToday> option =
+    match search, least with
+    | AvailableSearch, Some amount when amount > ctx.inputs.availableCeiling -> None
+    | _ -> least
 
 let private pointsOf (search: SearchKind) (scans: (SearchKind * PointResult[]) list) : PointResult[] =
     scans |> List.find (fun (s, _) -> s = search) |> snd
@@ -861,9 +898,9 @@ let private candidateUnit
         | Some(scans: (SearchKind * PointResult[]) list) ->
             // The replays ran once, under the first correlation value: a point that failed on replay there fails here.
             let allPass =
-                Array.init 1 (fun _ -> Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create ctx.amounts.Length true)))
+                Array.init 1 (fun _ -> Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create (gridCountMost ctx) true)))
             for search, points in scans do
-                allPass.[0].[k].[searchIndex search] <- points |> Array.map (fun p -> not p.failedOnReplay)
+                points |> Array.iteri (fun i p -> allPass.[0].[k].[searchIndex search].[i] <- not p.failedOnReplay)
             Ok(createTable allPass, 0L)
     replayTable
     |> Result.bind (fun (table, replayLives) ->
@@ -891,7 +928,7 @@ let private measurementUnit
     let variant = group.searchedVariants.[v]
     let split = state.splits.[k]
     let leastPassing (search: SearchKind) =
-        scansByCorrelation |> List.map (fun scans -> pointsOf search scans |> leastPassingOf ctx)
+        scansByCorrelation |> List.map (fun scans -> pointsOf search scans |> leastPassingOf)
     let reached =
         searches split
         |> List.choose (fun search ->
@@ -949,7 +986,7 @@ let private measurementUnit
             if c = 0 then
                 [ AvailableSearch; TotalSearch ]
                 |> List.map (fun search ->
-                    let byCorrelation = leastPassing (scannedSearch split search)
+                    let byCorrelation = leastPassing (scannedSearch split search) |> List.map (withinCeiling ctx search)
                     search, combine byCorrelation, byCorrelation)
             else
                 []
@@ -1029,7 +1066,9 @@ let private candidateRequirementsOf
     (scansByCorrelation: (SearchKind * PointResult[]) list list)
     : CandidateRequirement =
     let requirement (search: SearchKind) =
-        scansByCorrelation |> List.map (fun scans -> pointsOf (scannedSearch split search) scans |> leastPassingOf ctx) |> combine
+        scansByCorrelation
+        |> List.map (fun scans -> pointsOf (scannedSearch split search) scans |> leastPassingOf |> withinCeiling ctx search)
+        |> combine
     { availableRequirement = requirement AvailableSearch
       totalRequirement = requirement TotalSearch }
 
@@ -1223,10 +1262,13 @@ let private assemble (ctx: Context) (run: UnitsRun) : FiTestResult =
                                         let points = pointsOf scanned scans
                                         { searchCorrelation = ctx.correlations.[c]
                                           points = points
-                                          result = GridSearch.ofDecisions ctx.amounts (points |> Array.map _.passed) })
+                                          result =
+                                            let found = GridSearch.ofDecisions (points |> Array.map _.amount) (points |> Array.map _.passed)
+                                            { found with leastPassing = withinCeiling ctx search found.leastPassing } })
+                                let reachable = searched |> List.forall (fun s -> s.result.leastPassing.IsSome)
                                 let measurement =
                                     match measurements |> List.map (fun m -> m.measured |> List.tryFind (fun s -> s.measuredSearch = scanned)) with
-                                    | Some first :: _ as all when all |> List.forall Option.isSome ->
+                                    | Some first :: _ as all when reachable && all |> List.forall Option.isSome ->
                                         let byC = all |> List.map (fun m -> m.Value.measuredUnder)
                                         Some
                                             { measuredAmount = first.requirementAmount

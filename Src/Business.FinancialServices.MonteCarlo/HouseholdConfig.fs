@@ -230,6 +230,12 @@ type Replays = { startMonths: Month.Month list; minimumWindowYears: int }
 
 type ParameterUncertaintySd = { stocks: float; bonds: float }
 
+/// One band of the Requirement's grid: its step, and the amount up to which it applies (None for the last band, which
+/// runs to the ceiling).
+type GridBand =
+    { step: float<usdToday>
+      upTo: float<usdToday> option }
+
 type TestParameters =
     { maxFailureRate: float
       minStressFreeShare: float
@@ -240,8 +246,10 @@ type TestParameters =
       searchEnd: Month.Month
       // The months of the year (1 to 12) whose first days are candidates.
       candidateMonths: int list
-      gridStep: float<usdToday>
+      gridBands: GridBand list
       gridCeiling: float<usdToday>
+      // The Available search's ceiling; None is the ceiling.
+      availableCeiling: float<usdToday> option
       lives: int
       replays: Replays
       realDiscountRate: float
@@ -284,6 +292,14 @@ type Configuration =
 let defaultBonusDeferralPercent = 0.0
 let defaultVestYears = 3
 let defaultDegreesOfFreedom = 5.0
+
+/// The grid's default bands: $25,000 steps up to $1,000,000, then $50,000 steps to the ceiling.
+let defaultGridBands: GridBand list =
+    [ { step = 25000.0<usdToday>; upTo = Some 1000000.0<usdToday> }
+      { step = 50000.0<usdToday>; upTo = None } ]
+
+/// The Available search's ceiling: the configured one, or the ceiling.
+let availableCeilingOf (t: TestParameters) : float<usdToday> = t.availableCeiling |> Option.defaultValue t.gridCeiling
 let defaultChainedCpiGap = 0.002
 /// The bracket the bracket fill reaches when none is configured: the 12% bracket.
 let defaultBracketFillTopRate = 0.12
@@ -378,6 +394,46 @@ let private nonNegative (item: string) (value: float) =
 
 let private positive (item: string) (value: float) =
     problemUnless (value > 0.0) (fun () -> outOfRange item (text value) "more than zero")
+
+// The grid's bands: not empty; every step above zero; the ends increasing from above zero, given on every band but
+// the last and not on the last; the ceiling at least the first band's step, the Available ceiling at least that and at
+// most the ceiling.
+let private gridBandProblems (t: TestParameters) : MonteCarloError list =
+    let bands = t.gridBands |> List.toArray
+    let last = bands.Length - 1
+    let bandProblems (i: int) (band: GridBand) =
+        let item = $"test.gridBands[{i}]"
+        let previousEnd = if i = 0 then Some 0.0<usdToday> else bands.[i - 1].upTo
+        [ positive $"{item}.step" (float band.step)
+          (match band.upTo with
+           | None when i < last -> [ outOfRange $"{item}.upTo" "none" "an end, which every band but the last gives" ]
+           | Some upTo when i = last -> [ outOfRange $"{item}.upTo" (text (float upTo)) "none: the last band runs to the ceiling" ]
+           | Some upTo ->
+               match previousEnd with
+               | Some before when upTo <= before ->
+                   let expected = if i = 0 then "more than zero" else $"more than the end before it, {text (float before)}"
+                   [ outOfRange $"{item}.upTo" (text (float upTo)) expected ]
+               | _ -> []
+           | None -> []) ]
+        |> List.concat
+    match bands with
+    | [||] -> [ outOfRange "test.gridBands" "empty" "at least one band" ]
+    | _ ->
+        let firstStep = bands.[0].step
+        [ yield! bands |> Array.mapi bandProblems |> List.concat
+          if firstStep > 0.0<usdToday> then
+              yield!
+                  problemUnless (t.gridCeiling >= firstStep) (fun () ->
+                      outOfRange "test.gridCeiling" (text (float t.gridCeiling)) "at least the first grid band's step")
+              match t.availableCeiling with
+              | Some available ->
+                  yield!
+                      problemUnless (available >= firstStep && available <= t.gridCeiling) (fun () ->
+                          outOfRange
+                              "test.availableCeiling"
+                              (text (float available))
+                              "at least the first grid band's step and at most the grid ceiling")
+              | None -> () ]
 
 let private monthOfYear (item: string) (value: int) =
     problemUnless (value >= 1 && value <= 12) (fun () -> outOfRange item (string value) "a month from 1 to 12")
@@ -714,8 +770,7 @@ let private parameterProblems (startState: StartState) (c: Configuration) (searc
            problemUnless anyConfigured (fun () ->
                outOfRange "test.candidateMonths" (String.Join(", ", t.candidateMonths)) "a month the search range holds")
        | _ -> [])
-      positive "test.gridStep" (float t.gridStep)
-      problemUnless (t.gridCeiling >= t.gridStep) (fun () -> outOfRange "test.gridCeiling" (text (float t.gridCeiling)) "at least the grid step")
+      gridBandProblems t
       problemUnless (t.lives > 0) (fun () -> outOfRange "test.lives" (string t.lives) "more than zero")
       problemUnless (t.replays.minimumWindowYears > 0) (fun () ->
           outOfRange "test.replays.minimumWindowYears" (string t.replays.minimumWindowYears) "more than zero")

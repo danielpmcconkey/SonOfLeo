@@ -42,7 +42,14 @@ type MonteCarloReport =
       assumptionSets: AssumptionSet.AssumptionSet list
       projectionSettings: RulesProjection.ProjectionSettings
       failingAbovePassing: FailingAbovePassing list
-      wrongWaySteps: WrongWayStepAt list }
+      wrongWaySteps: WrongWayStepAt list
+      // Whether every grid point that ran Lives holds their outcomes, so the wrong-way check is paired; false for a Run
+      // stored before they were kept, judged with the independent error.
+      perLifeOutcomes: bool }
+
+/// Whether every grid point that ran Lives holds each Life's outcomes.
+let perLifeOutcomesHeld (gridPoints: GridPoint.GridPoint list) : bool =
+    gridPoints |> List.forall (fun p -> p.livesEvaluated = 0 || (p.bankruptLives.IsSome && p.stressFreeLives.IsSome))
 
 type private StoredStartStateJson =
     { asOf: LocalDate
@@ -108,9 +115,9 @@ let ``convert [GridPoint list] to [FailingAbovePassing list]``
     |> convertListOfResultsToResultsList
     |> Result.map (List.choose id >> List.sortBy (fun f -> requirementOrder f.requirement, f.correlation))
 
-/// For each scope, candidate and search: the steps between adjacent grid amounts on which the bankruptcy share rose
-/// or the Stress-free share fell by more than two standard errors of the difference, each amount judged on the Lives
-/// it ran.
+/// For each scope, candidate and search: every pair of grid amounts on which the bankruptcy share rose or the
+/// Stress-free share fell by more than two standard errors of the difference (paired where the points hold per-Life
+/// outcomes, independent where they do not), each amount judged on the Lives it ran.
 let ``convert [GridPoint list] to [WrongWayStepAt list]``
     (scopes: RunScope.RunScope list)
     (gridPoints: GridPoint.GridPoint list)
@@ -121,8 +128,9 @@ let ``convert [GridPoint list] to [WrongWayStepAt list]``
         | None -> Error(ResultsStoredRowInconsistent("grid_point", "its scope is not one of the Run's scopes") :> IAppError)
         | Some scope ->
             let ascending = points |> List.sortBy _.amountToday |> List.toArray
-            let measure (count: GridPoint.GridPoint -> int) : Sanity.ShareAt[] =
-                ascending |> Array.map (fun p -> { at = p.amountToday; count = count p; lives = p.livesEvaluated })
+            let measure (count: GridPoint.GridPoint -> int) (outcomes: GridPoint.GridPoint -> LifeBits.LifeBits option) : Sanity.ShareAt[] =
+                ascending
+                |> Array.map (fun p -> { at = p.amountToday; count = count p; lives = p.livesEvaluated; outcomes = outcomes p })
             let key =
                 { runId = scope.runId
                   kind = scope.kind
@@ -130,7 +138,7 @@ let ``convert [GridPoint list] to [WrongWayStepAt list]``
                   assumptionSet = scope.assumptionSet
                   candidate = candidate
                   search = search }
-            Sanity.wrongWayStepsIn (measure _.bankruptCount) (measure _.stressFreeCount)
+            Sanity.wrongWayStepsIn (measure _.bankruptCount _.bankruptLives) (measure _.stressFreeCount _.stressFreeLives)
             |> List.map (fun step -> { wrongWayRequirement = key; wrongWayCorrelation = scope.correlation; wrongWayStep = step })
             |> Ok
     gridPoints
@@ -168,7 +176,8 @@ let ``convert [StoredRun] to [MonteCarloReport]``
               assumptionSets = usedSets
               projectionSettings = projectionSettings
               failingAbovePassing = failing
-              wrongWaySteps = wrongWay }
+              wrongWaySteps = wrongWay
+              perLifeOutcomes = perLifeOutcomesHeld gridPoints }
     }
 
 // ---- a Run's results → the results store's rows ----
@@ -400,7 +409,9 @@ let ``convert [UnitResult] to [RunRows]``
                               decidedBy = decidedBy inputs.lives p
                               livesEvaluated = p.livesSimulated
                               bankruptCount = p.bankruptCount
-                              stressFreeCount = p.stressFreeCount }
+                              stressFreeCount = p.stressFreeCount
+                              bankruptLives = p.bankruptLives
+                              stressFreeLives = p.stressFreeLives }
                         point))
             Ok { emptyRows with gridPoints = points }
         | FiTest.MeasurementDone o ->
@@ -578,7 +589,9 @@ let ``convert [RunUnit list] to [stored units]``
                               failedOnReplay = (p.decidedBy = ByReplay)
                               livesSimulated = p.livesEvaluated
                               bankruptCount = p.bankruptCount
-                              stressFreeCount = p.stressFreeCount }
+                              stressFreeCount = p.stressFreeCount
+                              bankruptLives = p.bankruptLives
+                              stressFreeLives = p.stressFreeLives }
                         point)
                     |> List.toArray
                 Some(search, asResults))
@@ -653,8 +666,13 @@ type Progress =
       // Each set's Projected Split by candidate, once its first unit is stored.
       splits: ProjectedSplit.ProjectedSplit list
       candidates: ProgressCandidate list
-      // The wrong-way steps among the grid points stored so far.
-      wrongWaySteps: WrongWayStepAt list }
+      // The wrong-way pairs among the grid points stored so far.
+      wrongWaySteps: WrongWayStepAt list
+      // Whether the stored grid points hold per-Life outcomes (the check is paired) or not (independent error).
+      perLifeOutcomes: bool
+      // The ceilings the two searches run to.
+      totalCeiling: float<usdToday>
+      availableCeiling: float<usdToday> }
 
 /// The provisional view of a Run from what it has stored: the hours left by the core's estimate, and each finished
 /// candidate's figures read from its stored grid points and measurements.
@@ -699,12 +717,21 @@ let ``convert [stored progress] to [Progress]``
             Some(float p.bankruptCount / float p.livesEvaluated), Some(float p.stressFreeCount / float p.livesEvaluated)
         else
             None, None
-    let aloneOf (scopeId: Guid) (candidate: Month.Month) (search: SearchKind) =
+    // The Available Requirement is unreachable above the Available ceiling, also where one search served both.
+    let withinCeiling (search: SearchKind) (least: float<usdToday> option) =
+        match search with
+        | AvailableSearch -> least |> Option.filter (fun amount -> amount <= inputs.availableCeiling)
+        | TotalSearch -> least
+    // `search` is the Requirement reported; `scanned` the search whose stored points give it (the Available search's
+    // where one search served both).
+    let aloneOfScanned (scopeId: Guid) (candidate: Month.Month) (search: SearchKind) (scanned: SearchKind) =
         pointsBy
-        |> Map.tryFind (scopeId, candidate, search)
+        |> Map.tryFind (scopeId, candidate, scanned)
         |> Option.map (fun points ->
             let ascending = points |> List.sortBy _.amountToday |> List.toArray
-            let least = (GridSearch.ofDecisions (ascending |> Array.map _.amountToday) (ascending |> Array.map _.passed)).leastPassing
+            let least =
+                (GridSearch.ofDecisions (ascending |> Array.map _.amountToday) (ascending |> Array.map _.passed)).leastPassing
+                |> withinCeiling search
             let atLeast = least |> Option.bind (fun amount -> ascending |> Array.tryFind (fun p -> p.amountToday = amount))
             let lowestPassing = ascending |> Array.tryFind _.passed |> Option.map _.amountToday
             let bankrupt, stressFree = atLeast |> Option.map sharesOf |> Option.defaultValue (None, None)
@@ -717,6 +744,7 @@ let ``convert [stored progress] to [Progress]``
                 | None -> []
                 | Some lowest -> ascending |> Array.filter (fun p -> not p.passed && p.amountToday > lowest) |> Array.map _.amountToday |> Array.toList },
             ascending)
+    let aloneOf (scopeId: Guid) (candidate: Month.Month) (search: SearchKind) = aloneOfScanned scopeId candidate search search
     let storedCandidateUnits =
         all
         |> List.choose (fun (name, key) ->
@@ -750,9 +778,12 @@ let ``convert [stored progress] to [Progress]``
                 if correlationsStored.Length < correlations.Length then
                     []
                 else
-                    searched
+                    [ AvailableSearch; TotalSearch ]
                     |> List.map (fun search ->
-                        let byC = alone |> List.map (fun (c, found) -> c, found |> List.find (fun (s, _) -> s.progressSearch = search))
+                        let scanned = if searched |> List.contains search then search else AvailableSearch
+                        let byC =
+                            correlationsStored
+                            |> List.map (fun c -> c, (aloneOfScanned (scopeOf c) candidate search scanned).Value)
                         let amount = byC |> List.map (fun (_, (s, _)) -> s.leastPassing) |> Requirement.combine
                         let amountToday =
                             match amount with
@@ -806,4 +837,7 @@ let ``convert [stored progress] to [Progress]``
       hoursLeft = hoursLeft
       splits = splits
       candidates = progressCandidates
-      wrongWaySteps = wrongWaySteps }
+      wrongWaySteps = wrongWaySteps
+      perLifeOutcomes = perLifeOutcomesHeld gridPoints
+      totalCeiling = inputs.gridCeiling
+      availableCeiling = inputs.availableCeiling }

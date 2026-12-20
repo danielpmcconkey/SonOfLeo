@@ -5,6 +5,7 @@ open App.Utility.IAppError
 open App.Utility.Json
 open Business.FinancialServices.MonteCarlo
 open Business.FinancialServices.MonteCarlo.Units
+open Business.FinancialServices.MonteCarlo.SharedContracts
 open Business.FinancialServices.MonteCarloResults.ResultsComponent
 open Ui.InterfaceBridge.BoundaryConverters.MonteCarloResultsConverters
 
@@ -20,6 +21,8 @@ type private ProgressSharesJson =
 type private ProgressRequirementJson =
     { search: string
       requirementToday: float option
+      // The ceiling its search ran to; an unreachable Requirement is unreachable at it.
+      ceilingToday: float
       shares: ProgressSharesJson list
       provisional: bool }
 
@@ -73,6 +76,9 @@ type private WrongWayStepJson =
       lowerStandardError: float
       higherShare: float
       higherStandardError: float
+      difference: float
+      differenceStandardError: float
+      paired: bool
       provisional: bool }
 
 type private ProgressJson =
@@ -86,8 +92,10 @@ type private ProgressJson =
       // Each set's Projected Split at every candidate, once the set's first unit is stored.
       projectedSplits: ProgressSetSplitJson list
       candidates: ProgressCandidateJson list
-      // Adjacent grid amounts on which more money gave a worse share beyond sampling noise.
-      wrongWaySteps: WrongWayStepJson list }
+      // Pairs of grid amounts on which more money gave a worse share beyond sampling noise.
+      wrongWaySteps: WrongWayStepJson list
+      // False when the stored grid points hold no per-Life outcomes, so the check used the independent error.
+      wrongWayPaired: bool }
 
 let private dollars (amount: float<usdToday>) = (float amount).ToString("N0", Globalization.CultureInfo.InvariantCulture)
 
@@ -97,6 +105,17 @@ let private share (value: float option) =
 let private amountText (amount: float<usdToday> option) =
     amount |> Option.map (fun a -> "$" + dollars a) |> Option.defaultValue "unreachable"
 
+let private ceilingOf (progress: Progress) (search: SearchKind) =
+    match search with
+    | AvailableSearch -> progress.availableCeiling
+    | TotalSearch -> progress.totalCeiling
+
+// A Requirement, or unreachable at its search's ceiling.
+let private requirementText (progress: Progress) (search: SearchKind) (amount: float<usdToday> option) =
+    match amount with
+    | Some a -> "$" + dollars a
+    | None -> $"unreachable at ${dollars (ceilingOf progress search)}"
+
 let private shareName (share: Sanity.WrongWayShare) =
     match share with
     | Sanity.BankruptcyShare -> "bankruptcy"
@@ -104,12 +123,14 @@ let private shareName (share: Sanity.WrongWayShare) =
 
 let private ratio (v: float) = v.ToString("F4", Globalization.CultureInfo.InvariantCulture)
 
-/// One wrong-way step as a line of text: where, the two amounts, the two shares and their standard errors.
+/// One wrong-way pair as a line of text: where, the two amounts, the two shares and their standard errors, and the
+/// difference and its standard error.
 let wrongWayLine (w: WrongWayStepAt) : string =
     let r = w.wrongWayRequirement
     let s = w.wrongWayStep
     let which = if s.share = Sanity.BankruptcyShare then "bankruptcy share rises" else "Stress-free share falls"
-    $"{scopeKindToString r.kind} {r.rulesVersion} {r.assumptionSet}, {Month.toString r.candidate}, {searchToString r.search}, correlation {w.wrongWayCorrelation}, Validation: {which} from ${dollars s.lowerAmount} to ${dollars s.higherAmount}: {ratio s.lowerShare} (standard error {ratio s.lowerStandardError}) to {ratio s.higherShare} (standard error {ratio s.higherStandardError})"
+    let errorKind = if s.paired then "paired" else "independent"
+    $"{scopeKindToString r.kind} {r.rulesVersion} {r.assumptionSet}, {Month.toString r.candidate}, {searchToString r.search}, correlation {w.wrongWayCorrelation}, Validation: {which} from ${dollars s.lowerAmount} to ${dollars s.higherAmount}: {ratio s.lowerShare} (standard error {ratio s.lowerStandardError}) to {ratio s.higherShare} (standard error {ratio s.higherStandardError}); difference {ratio s.difference} (standard error {ratio s.differenceStandardError}, {errorKind})"
 
 /// The progress view as text, every figure's line marked provisional.
 let toText (progress: Progress) : string =
@@ -145,16 +166,20 @@ let toText (progress: Progress) : string =
                         let source = if s.measured then "measured" else "grid point"
                         $"correlation {s.sharesCorrelation}: bankrupt {share s.sharesBankrupt}, Stress-free {share s.sharesStressFree} ({source})")
                     |> String.concat "; "
-                $"Provisional: {name}, {searchToString r.requirementSearch} Requirement {amountText r.requirementAmount}; {shares}")
+                $"Provisional: {name}, {searchToString r.requirementSearch} Requirement {requirementText progress r.requirementSearch r.requirementAmount}; {shares}")
         split @ alone @ combined
     let splits =
         progress.splits
         |> List.map (fun split ->
             $"Provisional: Projected Split of {scopeKindToString split.kind} {split.rulesVersion} {split.assumptionSet} at {Month.toString split.candidate}: available ${dollars split.availableToday}, locked ${dollars split.lockedToday}")
+    let fallback =
+        if progress.perLifeOutcomes then []
+        else [ "Provisional: more money never worse: the stored grid points hold no per-Life outcomes, so pairs are judged with the independent error" ]
     let wrongWay =
-        match progress.wrongWaySteps with
-        | [] -> [ "Provisional: more money never worse: no wrong-way step" ]
-        | steps -> steps |> List.map (fun w -> "Provisional: more money worse: " + wrongWayLine w)
+        fallback
+        @ match progress.wrongWaySteps with
+          | [] -> [ "Provisional: more money never worse: no wrong-way pair" ]
+          | steps -> steps |> List.map (fun w -> "Provisional: more money worse: " + wrongWayLine w)
     header @ splits @ (progress.candidates |> List.collect candidate) @ wrongWay |> String.concat Environment.NewLine
 
 /// The progress view as JSON, every figure marked provisional, for a script to read.
@@ -209,6 +234,7 @@ let toJson (progress: Progress) : Result<string, IAppError> =
                     |> List.map (fun r ->
                         { search = searchToString r.requirementSearch
                           requirementToday = amount r.requirementAmount
+                          ceilingToday = float (ceilingOf progress r.requirementSearch)
                           shares =
                             r.sharesByCorrelation
                             |> List.map (fun s ->
@@ -237,4 +263,8 @@ let toJson (progress: Progress) : Result<string, IAppError> =
                   lowerStandardError = s.lowerStandardError
                   higherShare = s.higherShare
                   higherStandardError = s.higherStandardError
-                  provisional = true }) }
+                  difference = s.difference
+                  differenceStandardError = s.differenceStandardError
+                  paired = s.paired
+                  provisional = true })
+          wrongWayPaired = progress.perLifeOutcomes }

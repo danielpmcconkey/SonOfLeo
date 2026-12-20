@@ -168,11 +168,18 @@ let private decidingGroup (view: View) = mainGroup view view.deciding
 let private requirementAmount (view: View) (key: RequirementKey) : float<usdToday> option =
     view.requirements.TryFind key |> Option.bind (fun (r: StoredRequirement.Requirement) -> r.amountToday)
 
+/// The ceiling a search runs to: the Available ceiling for the Available search, the grid ceiling for the Total.
+let private ceilingOf (view: View) (search: SearchKind) : float<usdToday> =
+    let t = view.configuration.test
+    match search with
+    | AvailableSearch -> HouseholdConfig.availableCeilingOf t
+    | TotalSearch -> t.gridCeiling
+
 let private requirementText (view: View) (key: RequirementKey) : string =
     match view.requirements.TryFind key with
     | None -> "—"
     | Some { amountToday = Some amount } -> today amount
-    | Some _ -> unreachableText
+    | Some _ -> $"{unreachableText} <span class=\"muted\">at {today (ceilingOf view key.search)}</span>"
 
 let private ageMonthsAt (birth: LocalDate) (month: Month.Month) : int =
     Month.monthsFrom (Month.ofDate birth) month - (if birth.Day > 1 then 1 else 0)
@@ -857,7 +864,8 @@ let private candidateMeasurements (view: View) (group: Group) (month: Month.Mont
                 List.zip (view.correlations |> List.truncate least.Length) (least |> List.truncate view.correlations.Length)
                 |> List.map (fun (c, amount) -> $"{correlationText c}: " + (amount |> Option.map today |> Option.defaultValue "none"))
                 |> String.concat "; "
-            [ [ searchLabel search; unreachableText; $"<td colspan=\"6\" class=\"left\">Even the grid ceiling fails under at least one correlation. Least amount from which every larger amount passes, by correlation: {leastText}</td>" ] ]
+            let ceilingName = match search with | AvailableSearch -> "the Available ceiling" | TotalSearch -> "the grid ceiling"
+            [ [ searchLabel search; unreachableText; $"<td colspan=\"6\" class=\"left\">Unreachable at {ceilingName}, {today (ceilingOf view search)}: it fails under at least one correlation. Least amount from which every larger amount passes, by correlation: {leastText}</td>" ] ]
         | Some { amountToday = Some amount } ->
             [ for c in view.correlations do
                   for set in [ Validation; Test ] do
@@ -1225,6 +1233,13 @@ let private usedSection (view: View) : string =
         match c.employment.grants |> Option.bind _.annual with
         | Some annual -> orDefault [ "employment"; "grants"; "annual"; "vestYears" ] (years (float annual.vestYears))
         | None -> "no annual grant"
+    let gridBandsText =
+        t.gridBands
+        |> List.map (fun band ->
+            match band.upTo with
+            | Some upTo -> $"{today band.step} steps up to {today upTo}"
+            | None -> $"{today band.step} steps to the ceiling")
+        |> String.concat ", then "
     let futureEarningsText =
         let shown =
             match c.socialSecurity.primaryFutureEarnings with
@@ -1239,8 +1254,9 @@ let private usedSection (view: View) : string =
           "Forecasts run", "test.assumptionSets", t.assumptionSets |> List.map encode |> String.concat ", "
           "First candidate month", "test.searchStart", searchStartText
           "Last candidate month", "test.searchEnd", monthText t.searchEnd
-          "Grid step", "test.gridStep", today t.gridStep
-          "Grid ceiling", "test.gridCeiling", today t.gridCeiling
+          "Grid bands", "test.gridBands", orDefault [ "test"; "gridBands" ] gridBandsText
+          "Grid ceiling (Total search)", "test.gridCeiling", today t.gridCeiling
+          "Available search's ceiling", "test.availableCeiling", orDefault [ "test"; "availableCeiling" ] (today (HouseholdConfig.availableCeilingOf t))
           "Simulated futures per set", "test.lives", count t.lives
           "Historical replay start months", "test.replays.startMonths", t.replays.startMonths |> List.map monthText |> String.concat ", "
           "Replay minimum window", "test.replays.minimumWindowYears", years (float t.replays.minimumWindowYears)
@@ -1561,19 +1577,26 @@ let private viewOf (report: MonteCarloReport) : View =
       failing = report.failingAbovePassing |> List.map (fun f -> (f.requirement, f.correlation), f.amountsToday) |> Map.ofList }
 
 /// The report as one self-contained HTML document. Reads only the stored Run, so writing it twice gives the same text.
-// More money never makes a candidate worse: every pair of adjacent grid amounts on which a share moved the wrong way
+// More money never makes a candidate worse: every pair of a search's grid amounts on which a share moved the wrong way
 // beyond sampling noise, from the stored grid points.
 let private sanitySection (view: View) : string =
     let steps = view.report.wrongWaySteps
+    let method =
+        if view.report.perLifeOutcomes then
+            ""
+        else
+            paragraph "This Run was stored without each simulated future's outcome at every amount, so the check compared the two shares with the independent standard error, which names fewer pairs than the paired error."
     let body =
         if steps.IsEmpty then
-            paragraph "More money never made a month worse: on no pair of neighbouring amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)."
+            method
+            + paragraph "More money never made a month worse: on no pair of amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)."
         else
-            paragraph
-                $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of neighbouring amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference). A model in which more money makes things worse is suspect; each is listed below. All are on the {futureSetText Validation} futures, the set the search runs on."
+            method
+            + paragraph
+                $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference, which compares each simulated future at both amounts). A model in which more money makes things worse is suspect; each is listed below. All are on the {futureSetText Validation} futures, the set the search runs on."
             + table
                 "num"
-                [ "Month"; "Set"; "Search"; "Correlation"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)" ]
+                [ "Month"; "Set"; "Search"; "Correlation"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)"; "Difference (standard error)" ]
                 (steps
                  |> List.map (fun w ->
                      let r = w.wrongWayRequirement
@@ -1589,7 +1612,8 @@ let private sanitySection (view: View) : string =
                        dollars (float st.lowerAmount)
                        shareText st.lowerShare st.lowerStandardError
                        dollars (float st.higherAmount)
-                       shareText st.higherShare st.higherStandardError ]))
+                       shareText st.higherShare st.higherStandardError
+                       shareText st.difference st.differenceStandardError ]))
     section "more-money" "More money never worse" body
 
 let write (report: MonteCarloReport) : string =

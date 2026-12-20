@@ -167,6 +167,8 @@ type ReplaysInput = { startMonths: string list; minimumWindowYears: int }
 
 type ParameterUncertaintySdInput = { stocks: float; bonds: float }
 
+type GridBandInput = { step: float; upTo: float option }
+
 type TestInput =
     { maxFailureRate: float
       minStressFreeShare: float
@@ -176,8 +178,9 @@ type TestInput =
       searchStart: string option
       searchEnd: string
       candidateMonths: int list option
-      gridStep: float
+      gridBands: GridBandInput list option
       gridCeiling: float
+      availableCeiling: float option
       lives: int
       replays: ReplaysInput
       realDiscountRate: float
