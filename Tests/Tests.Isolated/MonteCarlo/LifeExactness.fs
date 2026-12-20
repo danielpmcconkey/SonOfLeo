@@ -35,7 +35,10 @@ module AP = Business.FinancialServices.MonteCarlo.AnnualPlan
 // pass 3, zero on 4, positive on 5, zero on 6), so the credit is held at zero from pass 6, where before the iteration
 // went on to a positive credit (speed-pass.md §6); and re-recorded for REQ-MC-9.14 (2026-12-20, third build): the tax
 // on a planned withdrawal's excess and the RMD top-up is now withheld into household cash, so less is reinvested and
-// the plan carries its withholding share (speed-pass.md §9). A change that alters any bit of any result changes it; a change to
+// the plan carries its withholding share (speed-pass.md §9); and re-recorded for the fourth build's rulings
+// (2026-12-20): the plan carries its 59½–65 months and part, the turning-65 year split by months (Q4), the spousal
+// benefit, earnings record, Funded Ratio healthcare and the rule of 55's Roth account changed by Q6, Q7, Q8 and Q11
+// (speed-pass.md §10). A change that alters any bit of any result changes it; a change to
 // what a Life produces on purpose must re-record it, saying why, in speed-pass.md.
 
 // An order-sensitive hash of the bits of every value reachable from the ones added: records, unions, tuples,
@@ -192,4 +195,4 @@ let ``REQ-MC-6.4 three exemplar Retirement Lives give the same bits lived one at
         |> Array.rev
         |> List.ofArray
     Assert.Equal<uint64 list>(inOrder, inParallel)
-    Assert.Equal(0xE9FFF574E110E917UL, combined inOrder)
+    Assert.Equal(0xB60598FDC49022ECUL, combined inOrder)

@@ -368,3 +368,12 @@ The LifeExactness hash changed from `0x3F6C86AF2B5EEBBE` to `0xE9FFF574E110E917`
 tax on a planned withdrawal's excess and on December's RMD top-up into household cash before the rest is reinvested,
 and each plan now carries its withholding share and expected excess; Forced Equity Sales count only the equity the
 bucket rule spends (§1). Every Life that draws beyond its outflows changes. In-order and parallel runs still agree.
+
+## 10. LifeExactness re-recorded for the fourth build's rulings (2026-12-20)
+
+The LifeExactness hash changed from `0xE9FFF574E110E917` to `0xB60598FDC49022EC`, on purpose. Each plan now carries its
+59½–65 months and the 59½–65 part's share of the planned withdrawal (hashed with every plan), and the year the primary
+Person turns 65 is split between the bands by months (Q4). The spousal benefit is own plus the excess (Q6), the earnings
+record adds back pre-tax deferrals (Q7), the Funded Ratio takes healthcare per Person by age and Medicare month (Q8),
+and the rule of 55 reaches the designated Roth account (Q11). Which of these moves which Life's bits was not separated.
+In-order and parallel runs still agree.
