@@ -732,3 +732,309 @@ Notes:
 ### 9.7 Housekeeping
 
 - Apply migration `202612191300` to the results database after merging, with the Migrator `--target results`.
+
+## 10. Third build: more money must never make things worse (branch `montecarlo-build-3`)
+
+Branch `montecarlo-build-3`, made from `montecarlo-build-2` at `6584fff`. `main` was not touched. Everything below is on
+the invented exemplar; no household facts were used.
+
+Dan's answer to §9.6 Q13 was "Automatic W": a defect. The build traced it before fixing anything (`fes-trace.md`, for
+Hobson's review). Hobson's rulings, relayed by Dan, decided the fixes:
+- **C:** not a Forced Equity Sale. Report how often it happens and where the unmirrored bonds sat. Do not fix it.
+- **A and B:** option (b), withholding.
+- **D:** the HSA is outside the test.
+
+### 10.1 The trace, before and after
+
+**Before** (`fes-trace.md`): estimate method, Vanguard, 2033-01, c = −0.3, $8 M, Lives 1–200. Net equity sold in the
+9,198 flagged months of the 195 Lives that failed only through Forced Equity Sales:
+
+| | Code path | Net equity sold | Flagged months |
+|---|---|---|---|
+| A | Planned withdrawal used for outflows; the bucket rule chose stocks (the buckets were exhausted) | $83.2 M | 3,363 |
+| B | December's settlement true-up; the buckets were exhausted | $41.0 M | 290 |
+| C | Bucket rule chose bonds or cash; the account held only stocks, and no tax-deferred account could mirror the trade | $29.3 M | 2,412 |
+| D | The HSA pays medical costs from 65 | $4.3 M | 3,637 |
+| – | Planned withdrawal's excess, sold and reinvested | ≈ $0 net | 9,103 |
+
+**Why A and B grew with wealth.** The buckets are sized from Net Need. They also paid the tax on the large planned and
+RMD withdrawals whose excess went into brokerage stocks. A richer household has larger tax-deferred balances, so it
+pays more tax from the buckets and drains them sooner. Refills happen only at the Peak (REQ-MC-10.3), so the next
+deep drawdown sells stocks.
+
+**C, as Hobson asked.** C appeared in 2,412 of the 9,198 flagged months (26%) and was 19% of the net equity sold. In
+every C month the unmirrored bonds sat in the **brokerage**. It is the only account outside the HSA that can hold bonds
+once no tax-deferred account holds any. After the fixes, C still occurs but no longer counts. In the $3.75 M BlackRock
+trace (the second table below) it appears in 279 months, $1.6 M. The accounts that paid in stocks for the bucket rule's
+bonds or cash were the employer plan (123 months), the brokerage (127) and the IRA (29).
+
+**After the fixes**, same tagging, 400 Lives (Vanguard 2033-01, c = −0.3). Counted paths only:
+
+| Total | Bankrupt | Stress-free | Any Forced Equity Sale | Lives failing only by FES | Counted paths in those Lives |
+|---|---|---|---|---|---|
+| $2 M | .005 | .150 | .282 | 4 | A: brokerage $592k / 51 months, employer plan $96k / 18 |
+| $3 M | .003 | .792 | .077 | 8 | A: brokerage $431k / 42, employer plan $133k / 36 |
+| $4 M | .000 | .963 | .018 | 5 | A: brokerage $499k / 40, employer plan $415k / 90; B: $56k / 2 |
+| $6 M | .000 | 1.000 | .000 | 0 | – |
+| $8 M | .000 | 1.000 | .000 | 0 | – |
+| $12 M | .000 | 1.000 | .000 | 0 | – |
+
+BlackRock 2030-07, c = +0.3, 300 Lives (the hardest case REQ-MC-12.15 found):
+
+| Total | Bankrupt | Stress-free | Any Forced Equity Sale |
+|---|---|---|---|
+| $3 M | .007 | .617 | .290 |
+| $3.75 M | .003 | .783 | .163 |
+| $5 M | .000 | .930 | .050 |
+| $6 M | .000 | .983 | .013 |
+| $8 M | .000 | .997 | .000 |
+
+The Stress-free share now rises with money in both, and no step goes the wrong way. Before the fixes it fell from
+.130 at $4 M to .033 at $8 M. So there is no next cause to name under Dan's rule. What still counts is A and B as the
+ruling intends: the buckets ran dry, in Lives near the bottom of the wealth range. Excluded paths at $3.75 M
+(BlackRock): the planned move ($25.7 M, 2,597 months), the HSA ($0.7 M, 646 months) and C ($1.6 M, 279 months).
+
+### 10.2 Every spec edit
+
+Logged in `spec-edits.md` under "Third build" (F3-1 to F3-6):
+
+| # | Where | Change |
+|---|---|---|
+| F3-1 | §1 Forced Equity Sale | Only equity in the Portfolio less the HSA counts; HSA payments are not Forced Equity Sales (D). |
+| F3-2 | §1 Forced Equity Sale | Only stocks the bucket rule spends because cash and bonds cannot fund the outflow count; unmirrored stocks paid for another class do not (C). A sale because the buckets ran dry counts whatever the wealth. |
+| F3-3 | REQ-MC-12.14 (new) | More money never makes a candidate worse; wrong-way steps beyond two standard errors of the difference are named in the report and `progress`; checked on every Run's stored results. |
+| F3-4 | REQ-MC-12.15 (new) | Ample money passes on the exemplar at 3% of countable wealth, with no Forced Equity Sale except from exhausted buckets. |
+| F3-5 | REQ-MC-9.14 (new) | The tax on a planned withdrawal's excess and on December's RMD top-up is withheld into household cash at the plan's marginal share, (tax − tax without them) / them, held to 0..1. The rest is reinvested. |
+| F3-6 | §1 Forced Equity Sale | The withheld tax and the planned move (its sale and its reinvestment) are left out of the test. |
+
+Readings the test writers took, in `Tests/Tests.Isolated/MonteCarlo/names/f3-names.md`:
+- **F3-S2.** "Two standard errors of the difference" is read as √(se₁² + se₂²), treating the shares as independent.
+  Adjacent amounts share their Futures, so this is the lenient reading; it names fewer steps.
+- **F3-S3.** Only adjacent steps are compared, so slow drift across the grid is not caught.
+- **F3-S4.** "First-year Net Need" is the largest among the candidates tested.
+- **F3-S5.** "Portfolio" is the tested pair.
+- **F3-S6.** The grid is always on the Validation Future set. The report says so in its lead sentence rather than in a
+  column.
+- **S-W1.** The excess is withheld from 59½ to 65 too, as the definition reads.
+- **S-W2.** Under the estimate, the expected excess is the planned withdrawal less the part of the year's need it
+  meets, plus the top-up.
+- **S-W3.** The 0..1 clamp is a guard that no plan reaches; it is tested as a pure function.
+- **S-W4.** Under the projection the share is 0 during the iterations and set once afterwards, so the projection does
+  not feed on its own share.
+- **S-W5.** The planned move is not recorded anywhere a test can see.
+
+Renegotiated tests:
+- **PlanFunding.** The planned-part test now names REQ-MC-9.14 and expects the excess less the tax withheld.
+- **The RMD cash-bucket test.** It now names REQ-MC-9.14 and has a new case. In the old case Social Security met the
+  whole Net Need, so the test proved nothing.
+- **LifeExactness.** The expected hash was re-recorded (`0xE9FFF574E110E917`), because withholding changes every
+  Life's path.
+
+### 10.3 Sanity results
+
+**REQ-MC-12.14 (more money never worse):** implemented in the core (`Sanity.fs`), the report (section "More money
+never worse") and `progress` (text and `--json`). Its tests pass. In the comparison below, wrong-way steps named:
+none under the projection method's grid (the bench printed `Sanity.wrongWayStepsOf` for that run). The estimate's run predates that print, but its full-N Stress-free shares rise at every $1 M step in every set.
+
+**REQ-MC-12.15 (ample money passes):** fails on the exemplar. Both of its tests fail, the second because of how it measures.
+- **Shares.** At $3.75 M, N = 1,000, 19 of 24 configurations pass. All five failures are at candidate 2030-07:
+
+  | Set | Correlation | Stress-free (need ≥ 750) |
+  |---|---|---|
+  | Vanguard | +0.3 | 733 |
+  | J.P. Morgan | −0.3 | 735 |
+  | J.P. Morgan | +0.3 | 717 |
+  | BlackRock | −0.3 | 708 |
+  | BlackRock | +0.3 | 683 |
+
+  Bankruptcies are 1 or 2 per 1,000. A household retiring at 2030-07 has the longest stretch before Social Security
+  and Medicare, so it lives on the most years of bucket draws. The rule stays as written and the failure is recorded,
+  pending Dan's answer on the card.
+- **Sales only from exhausted buckets.** This test fails on its measure, not on the model. It measures household cash,
+  cash and bonds at the **end** of the sale's month. Three amounts land in household cash after the month's funding:
+  - this month's tax withheld from the excess (REQ-MC-9.14);
+  - December's settlement refund;
+  - December's settlement credit.
+
+  In a scratch copy, subtracting those three, 199 of the first 200 sales checked pass, against 189 with only the
+  withheld tax subtracted. The one left (Vanguard −0.3 2030-07, Life 20, March 2039) is an interaction with C:
+  - The planned withdrawal came from the employer plan, which held only stocks.
+  - The bucket rule spent the household's last $2,339 of "bonds" by paying with the plan's stocks, and that could
+    not be mirrored, so the brokerage's bonds stayed where they were.
+  - It then chose stocks for the remaining $3,379, which is the sale.
+
+  In the bucket rule's accounting the buckets were empty; in the holdings $2,339 of bonds remained. The test's body
+  needs the test writer to measure before those arrivals (a renegotiation); the name stands. Question 17 covers it.
+
+### 10.4 The two methods compared, with reachable Requirements
+
+On the invented exemplar: one candidate (2033-01), all four Assumption Sets, both correlation values, N = 1,000, a grid
+from $0 to $6 M in **$250k** steps. The full-N shares at $1–5 M were measured separately on the Total search's pairs.
+The bench logs are not in the repo.
+
+**Requirements** (the larger of the two correlation values'):
+
+| Set | Variant | Available: estimate | Available: projection | Total: estimate | Total: projection |
+|---|---|---|---|---|---|
+| Vanguard | Baseline | $2.75 M | $2.75 M | $3.25 M | $3.50 M |
+| Vanguard | Scheduled Social Security | $2.25 M | $2.50 M | **$2.50 M** | **$3.00 M** |
+| Vanguard | Spouse income | $2.50 M | $2.50 M | $3.00 M | $3.00 M |
+| Vanguard | Parameter uncertainty | $2.75 M | $2.75 M | $3.25 M | $3.50 M |
+| J.P. Morgan | Baseline | $2.75 M | $3.00 M | $3.25 M | $3.50 M |
+| BlackRock | Baseline | $2.75 M | $3.00 M | $3.25 M | $3.50 M |
+| Historical | Baseline | $2.50 M | $2.50 M | $3.00 M | $3.00 M |
+
+Every Requirement is now reachable under both methods.
+- **Most differ by one step or none.** Where they differ, the estimate's is the lower, so it is the favourable side
+  every time.
+- **One moves by two steps, which is an escalation under the brief.** It is the Total Requirement under scheduled
+  Social Security: $2.50 M under the estimate, $3.00 M under the projection, at both correlation values. It is
+  question 16, with §10.4's credit finding: both have the same cause.
+
+**Unsettled plans:**
+
+| Set | Estimate | Projection |
+|---|---|---|
+| Vanguard | 0 of 10.7 M | 1 of 10.4 M |
+| J.P. Morgan | 0 of 2.6 M | 0 of 2.5 M |
+| BlackRock | 0 of 2.6 M | 1 of 2.5 M |
+| Historical | 0 of 2.6 M | 2 of 2.6 M |
+
+**Shares** (each as c = −0.3 / c = +0.3):
+
+| Set | Method | $1 M bankrupt | $2 M bankrupt | $2 M Stress-free | $3 M Stress-free | $4 M Stress-free | $5 M Stress-free |
+|---|---|---|---|---|---|---|---|
+| Vanguard | estimate | .230 / .265 | .003 / .005 | .147 / .148 | .772 / .740 | .962 / .954 | .996 / .994 |
+| Vanguard | projection | .386 / .408 | .008 / .009 | .129 / .130 | .679 / .662 | .939 / .924 | .993 / .987 |
+| J.P. Morgan | estimate | .208 / .228 | .004 / .005 | .129 / .126 | .733 / .708 | .935 / .927 | .988 / .985 |
+| J.P. Morgan | projection | .333 / .353 | .009 / .010 | .120 / .119 | .648 / .636 | .882 / .877 | .977 / .969 |
+| BlackRock | estimate | .193 / .225 | .008 / .009 | .158 / .157 | .709 / .682 | .914 / .908 | .984 / .976 |
+| BlackRock | projection | .297 / .321 | .012 / .013 | .142 / .143 | .620 / .611 | .885 / .867 | .974 / .967 |
+| Historical | estimate | .124 / .169 | .002 / .002 | .092 / .089 | .835 / .807 | .979 / .965 | .999 / .996 |
+| Historical | projection | .249 / .287 | .002 / .002 | .080 / .079 | .806 / .781 | .971 / .959 | .998 / .996 |
+
+Both methods now rise steadily with money. Near the Requirement the estimate is 3 to 9 points more Stress-free at
+$3 M, which is why its Requirements sit a step lower.
+
+**Speed.** Each method ran with 4 threads on a shared machine:
+- estimate: 506,726 Lives in 4,389 s;
+- projection: 494,486 Lives in 4,805 s.
+
+Other jobs were running during the estimate's run, so these times are not a fair comparison; §9.4's single-thread
+measurement (18.3 against 29.6 ms per 40-year Life) still stands.
+
+**The $1 M gap is the ACA premium tax credit.** Vanguard, 2033-01, c = −0.3, 300 Lives, every plan-year before
+Medicare:
+
+| | Estimate | Projection |
+|---|---|---|
+| Plan-years expecting a credit | 2,498 | 1,311 |
+| …of which the year was in fact paid one | 2,184 | 1,272 |
+| Plan-years expecting none | 797 | 1,971 |
+| …that ran 20 or more iterations | – | 735 |
+| Credit expected in all | $86.9 M | $38.3 M |
+| Credit actually paid in December | **$81.3 M** | **$39.6 M** |
+| Bankrupt Lives | 67 | 114 |
+
+The two methods start a year from the same state and settle on different plans. Each plan holds together:
+- **Estimate.** Where the ACA cap holds the planned withdrawal back, its plan expects the credit at the cap (`next`,
+  shared by both methods). Each month's draw is reduced by the credit's share, so income stays under the cliff and
+  December pays the credit.
+- **Projection.** Its projected year crosses the cliff back and forth, so the plan holds the credit at zero (CL-2,
+  §4.4). With no credit share each month draws the full need from the band's order. That puts income past the cliff,
+  and no credit is paid. For example, Life 28 in 2035: the two planned withdrawals are within $729 of each other. The
+  projection's projected ACA income is $111k against a cap of $107k; the estimate's is $105k. The estimate is paid
+  $34.9k of credit that year; the projection is paid none.
+
+The 47 Lives that only the projection bankrupts were paid, on average, $316k of credit under the estimate against
+$132k under the projection. No Life goes bankrupt only under the estimate. Healthcare costs are the same in both.
+
+**Does the estimate err on the favourable side?**
+- **In results, no.** A Life's outcome comes from the credit the December settlement actually pays on the year's actual
+  income, the same rule under both methods. The estimate's Lives are paid the credit they plan for, and only
+  `fundMonth`'s month-by-month draws decide whether they keep it.
+- **In its expectation, yes.** In 314 plan-years (13% of those expecting a credit) it expected a credit that was not
+  paid, $11.3 M in all. The projection did that in 39 years ($1.1 M). When that happens, the year's draws were lower
+  than needed, and December's true-up funds the difference by the order. Money is not created, but the shortfall
+  arrives as one December draw.
+
+Under the brief this is an escalation. It shows in the Requirements: the estimate's sit a step lower than the
+projection's in four of the seven groups, and two steps lower in one (§10.4's table above). Question 16 asks Dan how
+to treat it.
+
+### 10.5 Full-Run hours under the estimate (8 cores)
+
+From `estimate` (REQ-MC-13.2's sample) with the estimate method, a $25k step, a $3.75 M ceiling, N = 1,000, four
+sets, two correlation values and the sensitivities, on this container. As in §9.5:
+- the central figure applies §3.2's 0.82 efficiency on 8 cores;
+- both figures include one alternate rules set (× 8/7).
+
+| Candidates | Sample | ms per Life | Lives (with alternate rules) | Hours, perfect scaling | Hours, central (0.82) | §9.5 (central) |
+|---|---|---|---|---|---|---|
+| All twelve months (84) | 2030-07 | 19.4 | 140 M (160 M) | 108 h | **≈ 131 h** | ≈ 45 h |
+| February, May, August (21) | 2030-05 | 14.8 | 34 M (39 M) | 20 h | **≈ 24 h** | ≈ 11 h |
+
+**Why it is about three times §9.5.** §9.5 was measured while no Requirement was reachable on the exemplar. Two things
+changed:
+- **Lives, about 2.1×.** In §9.5 every amount failed through Forced Equity Sales almost at once. A search decides an
+  amount early once its result can no longer change, and a failure needs only about 251 failed Lives out of 1,000 to
+  be certain. Now the amounts from the Requirement to the ceiling pass, and a pass cannot be certain before at least
+  750 Lives have passed. The amounts just below the Requirement sit near the threshold and run nearly all 1,000.
+  REQ-MC-12.4 requires every grid amount from zero to the ceiling, so none of this can be skipped. The sample's two
+  searches ran 114,553 Lives, about 57,000 each.
+- **Time per Life: mostly noise.** The twelve-month sample measured 19.4 ms, but the Feb/May/Aug sample, run an hour
+  later on the same code, measured 14.8 ms, close to §9.5's 13.8. This container's speed varies. At 14.8 ms, the
+  twelve-month Run would be about 100 h central rather than 131 h.
+
+**The levers.** These are the same as before, with one more:
+- a ceiling close to the expected Requirement (each passing amount above it costs at least 750 Lives);
+- fewer candidate months;
+- a coarser step.
+
+Under Feb/May/Aug the Run still takes about 24 h central, so it would be split over three or four evenings with save
+as you go.
+
+### 10.6 Test results
+
+On `montecarlo-build-3` at `1fc0105`:
+
+| Gate | Result |
+|---|---|
+| Build | 0 warnings, 0 errors |
+| Isolated | 1,829 / 1,831. The two failures are REQ-MC-12.15, as §10.3 says. |
+| Integrated | 1,940 / 1,940 |
+| `Checks/run-all.sh` | 15 pass; traceability skipped (off `main`) |
+
+Every new test was named from the spec before the Src was read, and each was seen to fail first:
+- 12.14 and 12.15 failed until the Src existed;
+- the withholding tests failed until REQ-MC-9.14 was built;
+- the report's Future-set test failed until the sentence named the set.
+
+### 10.7 New questions for Dan
+
+16. **The estimate's credit planning (escalation; on the card).** As §10.4 shows, the estimate plans the ACA credit
+    at the cap and is mostly paid it. The projection's zero-credit hold gives up real credit. The result is
+    Requirements a step lower under the estimate, and two steps lower under scheduled Social Security ($2.50 M
+    against $3.00 M Total). The recommendation is to
+    record this and change neither method. The alternatives are:
+    - hold the estimate's expected credit at zero near the cliff (the least-favourable rule applied to the default);
+    - let the projection plan the credit at the cap (a CL-2 change).
+17. **REQ-MC-12.15 at 2030-07 (on the card).** Five of 24 configurations miss 75% Stress-free by 1.5 to 6.7 points.
+    The recommendation is to keep the rule and record the failure. The alternatives are to loosen the 3% bound for
+    long horizons or to change the bucket or refill policy. Separately, the "exhausted buckets" test needs its
+    measure renegotiated (§10.3). Should a sale like Life 20's count as from exhausted buckets? The bucket rule had
+    spent the bonds, but the holdings still had them because the trade could not be mirrored. The build reads yes,
+    since that follows §1 as edited.
+18. **The top-up's tax is paid through the year's instalments (F3-S9).** December's withholding arrives after the
+    instalments have already paid the top-up's tax from the buckets. The withheld cash then lowers December's refill.
+    A prototype that sizes instalments net of expected withholding moved nothing (BlackRock 2030-07 +0.3 at $3.75 M:
+    .783 both ways). So it is recorded, not changed.
+19. **Lenient readings in REQ-MC-12.14 (F3-S2, F3-S3).** The independent-shares error and adjacent-only comparison
+    both make the check name fewer steps. Is that what you want, or should it use the paired error, or compare every
+    pair?
+
+### 10.8 Housekeeping
+
+- Apply migrations `202612191200` and `202612191300` to the results database after merging, if they are not applied
+  yet (§9.7).
+- No new migration in this build.
