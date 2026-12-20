@@ -90,6 +90,58 @@ let ratioAt (i: Life.RetirementInputs) (c: LifeCase) (pair: TestedPair) (month: 
 /// Σ over j = 1 … n of x^j.
 let geometric (x: float) (n: int) = [ 1..n ] |> List.sumBy (fun j -> Math.Pow(x, float j))
 
+// ----- healthcare in the present value, worked by hand (F4-8) -----
+
+/// x = ((1 + expected inflation)(1 + medical trend) / ((1 + real discount rate)(1 + expected inflation)))^(1/12): a
+/// healthcare amount's growth over the discount for one month, the trend 4.5% and the real rate 2% (expected inflation
+/// cancels).
+let healthOverDiscount = Math.Pow(1.045 / 1.02, 1.0 / 12.0)
+
+/// The exemplar spouse's birthdate.
+let exemplarSpouse = LocalDate(1978, 9, 3)
+
+/// The age on the first day of the month j months after January 2027 (no birthday here falls on the 1st or 2nd).
+let ageAfterJanuary2027 (born: LocalDate) (j: int) : int =
+    let month = m 2027 1 |> Month.addMonths j
+    let y, mo = Month.year month, Month.monthOfYear month
+    y - born.Year - (if mo < born.Month || (mo = born.Month && born.Day > 1) then 1 else 0)
+
+/// The age curve's ratios (MonteCarloRules.md §9.5) for the ages these tests reach; 64 and over 3.000.
+let curveRatio (age: int) : float =
+    match age with
+    | 48 -> 1.635
+    | 49 -> 1.706
+    | 50 -> 1.786
+    | 51 -> 1.865
+    | 52 -> 1.952
+    | 53 -> 2.040
+    | 56 -> 2.333
+    | 57 -> 2.437
+    | 58 -> 2.548
+    | 59 -> 2.603
+    | a when a >= 64 -> 3.0
+    | a -> failwith $"no ratio written down for age {a}"
+
+/// Σ over j = 1 … n of the marketplace premium at an age-21 level, each Person at their age in month j, × x^j.
+let marketplacePv (age21Level: float) (persons: LocalDate list) (n: int) : float =
+    [ 1..n ]
+    |> List.sumBy (fun j ->
+        persons |> List.sumBy (fun born -> age21Level * curveRatio (ageAfterJanuary2027 born j)) |> fun premium -> premium * Math.Pow(healthOverDiscount, float j))
+
+/// Σ over j = a … b of level × x^j.
+let flowPv (level: float) (a: int) (b: int) : float = [ a..b ] |> List.sumBy (fun j -> level * Math.Pow(healthOverDiscount, float j))
+
+/// One Person's healthcare levels.
+let healthLevel (age21: float) (medicare: float) (outOfPocket: float) : FR.PersonHealthLevel =
+    { benchmarkAge21 = age21 * 1.0<usd>; medicare = medicare * 1.0<usd>; outOfPocket = outOfPocket * 1.0<usd> }
+
+/// The present value at January 2027's end of healthcare alone, both Persons' levels given (primary, spouse), on a
+/// Life's own schedule, at expected inflation 3%, real rate 2% and the 4.5% trend.
+let healthPvOn (c: LifeCase) (primary: FR.PersonHealthLevel) (spouse: FR.PersonHealthLevel) (at: Month.Month) : float =
+    let a = FR.annuities (FR.rates 0.03 0.02 0.045 0.0) (scheduleFor c.fx.ctx (m 2027 1) RM.Payable)
+    let levels: FR.Levels = { prices = 1.0<usd/usdToday>; healthcare = [ primary; spouse ]; socialSecurity = [] }
+    float (FR.presentValue a at levels)
+
 /// The default Life (primary Person born 15 January 1970, Horizon 15 January 2030, last month January 2030), retiring
 /// January 2027 with household cash only; nothing else charged unless the configuration says.
 let cashLife (configure: Configuration -> Configuration) (future: Future) (cash: float) =
@@ -202,11 +254,37 @@ let ``REQ-MC-11.1 a fixed nominal Floor Line enters the Funded Ratio at the same
 [<Fact>]
 let ``REQ-MC-11.1 healthcare enters the Funded Ratio at the month's full premium and costs, with no premium tax credit and no income-related surcharge`` () =
     let check = Check()
-    // HEALTHLEVEL-TODO
-    // In a Life: both Persons on the marketplace in 2027 (57 and 48), benchmark 420 at 21, no out-of-pocket; household
-    // cash 900,000 earning 0.3% a month (as the plan's path expects), about 32,400 of interest a year, so the household
-    // receives a credit share each month. January 2027's full premium: 420 × (2.333 + 1.635) × 1.045^(1/12). At zero
-    // expected inflation healthcare grows at 1.045^(1/12) a month, discounted at d = 1.02^(1/12) − 1.
+    // The level, from a Life in which the household pays a surcharge: the primary Person born 10 May 1960 (on Medicare),
+    // supplemental coverage 220 today, a configured salary of 750,000 for 2025 (the lookback year of 2027's tier, the
+    // top one), benchmark 420; January 2027 on a flat Future, × 1.045^(1/12) of medical trend. The level takes Part B
+    // 209.40 and Part D 41.33 (MonteCarloRules.md, 2027) and the supplemental 220 × 1.045^(1/12), without the
+    // surcharges the Life charges; and the age-21 benchmark 420 × 1.045^(1/12) in full.
+    let g1 = Math.Pow(1.045, 1.0 / 12.0)
+    let surcharged =
+        RMT.basic ()
+        |> RMT.primaryBorn (LocalDate(1960, 5, 10))
+        |> RMT.configure (
+            RMT.withHealthcare 420.0 0.0
+            >> fun c -> { c with healthcare = { c.healthcare with supplementalPerPersonMonthlyToday = RMT.today 220.0 } }
+            >> withEmployment (fun e -> { e with baseSalary = salary 750000.0 (LocalDate(2025, 1, 1)) 0.0 })
+        )
+    let fxS = RMT.buildOn surcharged (RMT.zeroFuture ())
+    let rS = RMT.retire fxS (RMT.zeroFuture ()) (m 2027 1) false
+    let paid =
+        RM.personHealthcare fxS.ctx fxS.tables rS.settings.valueOf (m 2027 1) (RMT.taxStart fxS (m 2027 1)) (LocalDate(1960, 5, 10)) (m 2027 1)
+        |> orFail
+    let surcharge = paid.medicare |> Option.map (fun p -> float (p.partBSurcharge + p.partDSurcharge)) |> Option.defaultValue 0.0
+    check.True($"the Life charges a surcharge ({surcharge})", (surcharge > 0.0))
+    let level = FR.personHealthLevel rS (m 2027 1) |> orFail
+    check.Near(209.40 + 41.33 + 220.0 * g1, float level.medicare)
+    check.Near(420.0 * g1, float level.benchmarkAge21)
+    // In a Life: both Persons on the marketplace (the primary Person born 15 January 1970, 56 in January 2027, 57 from
+    // February; the spouse born 3 September 1978, 48, 49 from October 2027), benchmark 420 at 21, no out-of-pocket;
+    // household cash 900,000 earning 0.3% a month (as the plan's path expects), about 32,400 of interest a year, so
+    // the household receives a credit share each month. The Funded Ratio takes each Person's full premium in each month
+    // after January: 420 × 1.045^(1/12) × the age-curve ratio for their age that month (F4-8: by age, where this test
+    // took January's ratios for every month before the fourth build), growing at 1.045^(1/12) a month at zero expected
+    // inflation, discounted at 1.02^(1/12) − 1.
     let future =
         let f = zeroFuture ()
         { f with cash = Array.create f.months 0.003 }
@@ -216,27 +294,7 @@ let ``REQ-MC-11.1 healthcare enters the Funded Ratio at the month's full premium
     let january = traced.months.Head
     check.True("the month's marketplace premium is net of a credit share", (float january.outcome.funded.outflows.creditShare > 0.0))
     let ratio, cash = ratioAt i c (pairOf 900000.0 0.0) (m 2027 1)
-    let h = 420.0 * (2.333 + 1.635) * Math.Pow(1.045, 1.0 / 12.0)
-    let pv = h * geometric (Math.Pow(1.045, 1.0 / 12.0) / Math.Pow(1.02, 1.0 / 12.0)) monthsAfterJanuary2027
-    check.Near(cash / pv, ratioOf ratio)
-
-[<Fact>]
-let ``REQ-MC-11.1 healthcare in the Funded Ratio grows at expected inflation plus the medical trend, with no age-curve change and no switch to Medicare in later months`` () =
-    let check = Check()
-    // The primary Person born 10 June 1962: 64 in January 2027, 65 from July 2027 (Medicare); the spouse 48, 49 from
-    // October. Horizon 69: 10 June 2031, so the last month is June 2031 and 53 months follow January 2027 (the primary
-    // Person claims Social Security at 70 and the spouse at 67, both after it). Benchmark 420; household cash 500,000.
-    // January's full premium 420 × (3.000 + 1.635) × 1.045^(1/12), growing every later month at (1.03)^(1/12) ×
-    // 1.045^(1/12) with expected inflation 3%; discounted at (1.02 × 1.03)^(1/12) − 1.
-    let born1962 = LocalDate(1962, 6, 10)
-    let c =
-        lifeCase (F.setup born1962 |> horizon 69 (m 2030 12) |> RMT.configure (RMT.withHealthcare 420.0 0.0)) (zeroFuture ()) (m 2027 1) (fun fx ->
-            F.putCash fx 500000.0)
-    let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
-    let ratio, cash = ratioAt i c (pairOf 500000.0 0.0) (m 2027 1)
-    let h = 420.0 * (3.000 + 1.635) * Math.Pow(1.045, 1.0 / 12.0)
-    let growthOverDiscount = Math.Pow(1.03 * 1.045, 1.0 / 12.0) / Math.Pow(1.02 * 1.03, 1.0 / 12.0)
-    let pv = h * geometric growthOverDiscount 53
+    let pv = marketplacePv (420.0 * g1) [ F.bornJan1970; exemplarSpouse ] monthsAfterJanuary2027
     check.Near(cash / pv, ratioOf ratio)
 
 [<Fact>]
@@ -429,12 +487,17 @@ let private claimantPv (last: int) (paid: int -> float) =
     let g = Math.Pow(1.03, 1.0 / 12.0)
     let w = Math.Pow(1.03 * 1.0114, 1.0 / 12.0)
     let floor = 3000.0 * geometric (1.0 / (1.0 + d)) last
+    // Healthcare (F4-8): no benchmark, out-of-pocket or supplemental here, but from June 2029 (65 on 10 June 2029,
+    // attained the 9th: month 29 after January 2027) the primary Person's Part B 209.40 and Part D 41.33 at January
+    // 2027's level, growing at expected inflation plus the trend. Before the fourth build the Funded Ratio held
+    // January's healthcare (none) for every month and this term was absent.
+    let medicare = flowPv (209.40 + 41.33) 29 last
     let benefit =
         [ 6..last ]
         |> List.sumBy (fun j ->
             let year = Month.year (m 2027 1 |> Month.addMonths j)
             502.0 * Math.Pow(w, 6.0) * Math.Pow(g, float (j - 6)) * paid year / Math.Pow(1.0 + d, float j))
-    floor - benefit
+    floor + medicare - benefit
 
 [<Fact>]
 let ``REQ-MC-11.1 a Person entitled after the month and before the Horizon enters the Funded Ratio at the benefit their primary insurance amount gives at the month's level`` () =
@@ -544,22 +607,94 @@ let ``REQ-MC-11.1 a not-yet-fixed primary insurance amount's level in the Funded
     check.Near(float (levelOn flat), float (levelOn inflated))
     check.Near(unfixedLevelAt 35 60, float (levelOn inflated))
 
+
+// Persons for the healthcare names: the primary Person born 10 June 1962 (64 in January 2027; 65 on 10 June 2027,
+// attained the 9th, so on Medicare from June 2027, month 5 after January 2027), the Horizon at 69 (10 June 2031: the
+// last month June 2031, month 53). The spouse as the test says.
+let private born1962 = LocalDate(1962, 6, 10)
+
+let private medicareLife (spouseBorn: LocalDate) =
+    lifeCase (F.setup born1962 |> F.withSpouse spouseBorn |> horizon 69 (m 2030 12)) (zeroFuture ()) (m 2027 1) (fun fx -> F.putCash fx 100000.0)
+
 [<Fact>]
 let ``REQ-MC-11.1 before the month a Person's Medicare begins, the Funded Ratio takes that Person's marketplace premium at full price, the month's age-21 benchmark premium times the age-curve ratio for the Person's age in each later month`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The default Life (Horizon January 2030, 36 months after January 2027), neither Person reaching Medicare. Each
+    // Person's age-21 level 400 alone, the other's zero: the primary Person (born 15 January 1970) is 57 from February
+    // 2027, 58 from February 2028, 59 from February 2029 (2.437, 2.548, 2.603); the spouse (born 3 September 1978) 48
+    // to September 2027, then 49, 50 and from October 2029 51 (1.635, 1.706, 1.786, 1.865).
+    let c = cashLife id (zeroFuture ()) 0.0
+    let none = healthLevel 0.0 0.0 0.0
+    check.Within(1e-6, marketplacePv 400.0 [ F.bornJan1970 ] 36, healthPvOn c (healthLevel 400.0 0.0 0.0) none (m 2027 1))
+    check.Within(1e-6, marketplacePv 400.0 [ exemplarSpouse ] 36, healthPvOn c none (healthLevel 400.0 0.0 0.0) (m 2027 1))
+    // At December 2028's end, 13 months left: the primary Person 58 for January 2029, then 59.
+    let fromDecember2028 =
+        [ 24..36 ] |> List.sumBy (fun j -> 400.0 * curveRatio (ageAfterJanuary2027 F.bornJan1970 j) * Math.Pow(healthOverDiscount, float (j - 23)))
+    check.Within(1e-6, fromDecember2028, healthPvOn c (healthLevel 400.0 0.0 0.0) none (m 2028 12))
 
 [<Fact>]
 let ``REQ-MC-11.1 from the month a Person's Medicare begins, the Funded Ratio takes that Person's Part B and Part D premiums with no surcharge and their supplemental coverage, and no marketplace premium`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The primary Person born 10 June 1962: marketplace February to May 2027 (64: 3.000), Medicare from June 2027 to
+    // June 2031 (months 5 to 53). Levels: age-21 400, Medicare (Part B, Part D and supplemental, the level's sum) 300;
+    // the spouse none. At January 2027's end: 400 × 3 × Σ x^j (j = 1 … 4) + 300 × Σ x^j (j = 5 … 53).
+    let c = medicareLife exemplarSpouse
+    let none = healthLevel 0.0 0.0 0.0
+    check.Within(1e-6, flowPv 1200.0 1 4 + flowPv 300.0 5 53, healthPvOn c (healthLevel 400.0 300.0 0.0) none (m 2027 1))
+    // From June 2027's end, all Medicare: 300 × Σ x^j over the 48 months left, whatever the age-21 level.
+    check.Within(1e-6, flowPv 300.0 1 48, healthPvOn c (healthLevel 999.0 300.0 0.0) none (m 2027 6))
+    // The level the Life gives the Medicare months is Part B and Part D with no surcharge, plus supplemental coverage:
+    // in January 2027, 209.40 + 41.33 + 220 × 1.045^(1/12), the supplemental configured at 220.
+    let withSupplemental =
+        lifeCase
+            (F.setup born1962 |> horizon 69 (m 2030 12) |> RMT.configure (fun cfg -> { cfg with healthcare = { cfg.healthcare with supplementalPerPersonMonthlyToday = RMT.today 220.0 } }))
+            (zeroFuture ())
+            (m 2027 1)
+            (fun fx -> F.putCash fx 100000.0)
+    let level = FR.personHealthLevel (retirementOf withSupplemental RM.Payable) (m 2027 1) |> orFail
+    check.Near(209.40 + 41.33 + 220.0 * Math.Pow(1.045, 1.0 / 12.0), float level.medicare)
 
 [<Fact>]
 let ``REQ-MC-11.1 the Funded Ratio moves each Person to Medicare at their own Medicare month: with one Person on Medicare, it holds the other's marketplace premium only until the other's Medicare month`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The primary Person born 10 June 1962 (Medicare from June 2027); the spouse born 20 November 1963 (65 on 20
+    // November 2028: Medicare from November 2028). Both levels: age-21 400, Medicare 300. At December 2027's end (42
+    // months left, to June 2031) the primary Person is on Medicare: 300 × Σ x^j (j = 1 … 42); the spouse (64: 3.000) on
+    // the marketplace January to October 2028, 1,200 × Σ x^j (j = 1 … 10), then Medicare, 300 × Σ x^j (j = 11 … 42).
+    let c = medicareLife (LocalDate(1963, 11, 20))
+    let both = healthLevel 400.0 300.0 0.0
+    let expected = flowPv 300.0 1 42 + flowPv 1200.0 1 10 + flowPv 300.0 11 42
+    check.Within(1e-6, expected, healthPvOn c both both (m 2027 12))
+    // The spouse alone: her marketplace premium stops at her own Medicare month, not at the primary Person's.
+    check.Within(1e-6, flowPv 1200.0 1 10 + flowPv 300.0 11 42, healthPvOn c (healthLevel 0.0 0.0 0.0) both (m 2027 12))
 
 [<Fact>]
 let ``REQ-MC-11.1 the Funded Ratio takes each Person's out-of-pocket costs in every month to the Horizon, before and after their Medicare month`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // The primary Person born 10 June 1962 (Medicare from June 2027), the Horizon June 2031: out-of-pocket 100 a month
+    // for the primary Person and 50 for the spouse, nothing else: 150 × Σ x^j (j = 1 … 53) at January 2027's end, and
+    // 150 × Σ x^j (j = 1 … 48) at June 2027's.
+    let c = medicareLife exemplarSpouse
+    check.Within(1e-6, flowPv 150.0 1 53, healthPvOn c (healthLevel 0.0 0.0 100.0) (healthLevel 0.0 0.0 50.0) (m 2027 1))
+    check.Within(1e-6, flowPv 150.0 1 48, healthPvOn c (healthLevel 0.0 0.0 100.0) (healthLevel 0.0 0.0 50.0) (m 2027 6))
 
 [<Fact>]
 let ``REQ-MC-11.1 a premium a Person does not pay yet enters the Funded Ratio at the level the Life's rules give it in the month, grown from there at expected inflation plus the medical trend`` () =
-    Assert.Fail "placeholder: not yet written"
+    let check = Check()
+    // A Life: the primary Person born 10 June 1962 on the marketplace in January 2027, on Medicare from June 2027 (not
+    // yet paid in January); the spouse (born 3 September 1978) on the marketplace throughout. Benchmark 420, no
+    // out-of-pocket or supplemental; household cash 500,000; judged at expected inflation 3%. At January 2027's end the
+    // Medicare months (5 to 53) enter at January 2027's Part B 209.40 and Part D 41.33, grown at x a month (not at the
+    // rules data's later years' premiums); the marketplace months at 420 × 1.045^(1/12) × each Person's ratio.
+    let c =
+        lifeCase (F.setup born1962 |> horizon 69 (m 2030 12) |> RMT.configure (RMT.withHealthcare 420.0 0.0)) (zeroFuture ()) (m 2027 1) (fun fx ->
+            F.putCash fx 500000.0)
+    let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
+    let ratio, cash = ratioAt i c (pairOf 500000.0 0.0) (m 2027 1)
+    let level21 = 420.0 * Math.Pow(1.045, 1.0 / 12.0)
+    let pv = marketplacePv level21 [ born1962 ] 4 + flowPv (209.40 + 41.33) 5 53 + marketplacePv level21 [ exemplarSpouse ] 53
+    check.Near(cash / pv, ratioOf ratio)
+    // The Medicare level at January 2027 is the Life's rules' for that month, though the primary Person pays none yet.
+    let r = retirementOf c RM.Payable
+    let january = FR.personHealthLevel r (m 2027 1) |> orFail
+    check.Near(209.40 + 41.33, float january.medicare)
