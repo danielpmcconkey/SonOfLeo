@@ -209,7 +209,9 @@ Used exactly as defined here throughout this spec.
     counted or dropped. (2026-12-14)
 - **REQ-MC-2.6** A taxable line's cost basis is its reported cost basis. A taxable line with no
   reported cost basis fails the Run before any Life is simulated, naming the account and
-  Security. Its holding period comes
+  Security, except a line that maps to cash, whose cost basis is then its market value: a
+  money-market fund holds its price, and institutions report no basis for it. (Hobson,
+  2026-12-20, on the first real-data validate.) Its holding period comes
   from its reported lots when the Start State has them. Without lots, shares held at the start are
   treated as held long-term from twelve months after the as-of date.
 - **REQ-MC-2.7** A Roth account's contribution basis is the account's contribution basis in the

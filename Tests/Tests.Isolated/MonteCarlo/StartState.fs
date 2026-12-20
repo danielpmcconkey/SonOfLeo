@@ -227,6 +227,23 @@ let ``REQ-MC-2.6 a taxable line with no reported cost basis fails the Run before
         [ HouseholdTaxableLineWithoutCostBasis("Example Individual Brokerage", "Example International Index Fund") ],
         problems)
 
+[<Fact>]
+let ``REQ-MC-2.6 a taxable cash line with no reported cost basis does not fail the Run and takes its market value as its basis`` () =
+    let startState =
+        investmentAccounts
+        |> withLine "Example Joint Brokerage" "Example Money Market Fund" (fun l -> { l with reportedCostBasis = None })
+        |> startStateWithAccounts
+    result {
+        let! h = exemplarJson |> readOn startState
+        let basis =
+            (theAccount "Example Joint Brokerage" h).lines
+            |> List.find (fun l -> l.line.securityName = "Example Money Market Fund")
+            |> _.line.reportedCostBasis
+        Assert.Equal<float<usdToday> option>(Some 20000.0<usdToday>, basis)
+        return ()
+    }
+    |> railroadWrapper
+
 [<Theory>]
 [<InlineData("TaxDeferred")>]
 [<InlineData("Roth")>]

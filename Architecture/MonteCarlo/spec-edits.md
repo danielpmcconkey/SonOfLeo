@@ -273,3 +273,9 @@ Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
 | F4-C8 | F4-S5: the existing 59½–65 funding test cannot tell the old and new need apart. | No change; the new need name covers the difference. |
 | F4-C9 | The projection's household cash counts only what is there at the plan's start. | Least-favourable reading kept: the projection's figure, a larger need. |
 | F4-C10 | F4-S1 (Available ceiling validation) and F4-S2 (each grid ends at its own ceiling) have no names; they are tested only indirectly. | Names owed at the next naming step (from the spec, before Src). Recorded in build-report §11. |
+
+## First real-data validate (2026-12-20, Hobson, local)
+
+| # | Spec | Edit |
+|---|---|---|
+| V-1 | REQ-MC-2.6 | A taxable line that maps to cash and has no reported cost basis no longer fails the Run; its cost basis is its market value. A money-market fund holds its price and institutions report no basis for it, so the real Start State failed on a brokerage sweep fund. Test: "REQ-MC-2.6 a taxable cash line with no reported cost basis does not fail the Run and takes its market value as its basis". |

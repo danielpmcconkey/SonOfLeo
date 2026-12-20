@@ -505,12 +505,16 @@ let private classifyAccount
             account.lines
             |> List.map (fun line ->
                 match line |> classify c.assetClassMapping with
+                | Some Cash when account.taxTreatment = TaxTreatment.Taxable && line.reportedCostBasis.IsNone ->
+                    // REQ-MC-2.6: a taxable cash line with no reported basis takes its market value as its basis.
+                    Ok { line = { line with reportedCostBasis = Some line.marketValue }; assetClass = Cash }
                 | Some assetClass -> Ok { line = line; assetClass = assetClass }
                 | None -> Error(HouseholdLineUnmapped(account.accountName, line.securityName)))
         let basisProblems =
             if account.taxTreatment = TaxTreatment.Taxable then
                 account.lines
-                |> List.filter (fun line -> line.reportedCostBasis.IsNone)
+                |> List.filter (fun line ->
+                    line.reportedCostBasis.IsNone && (line |> classify c.assetClassMapping) <> Some Cash)
                 |> List.map (fun line -> HouseholdTaxableLineWithoutCostBasis(account.accountName, line.securityName))
             else
                 []
