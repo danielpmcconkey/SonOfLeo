@@ -361,3 +361,10 @@ result, and every benchmark Life is unchanged. `fullyRelaxedFrom` stays 80 (`spe
 **The unsettled counts are stored** (2026-12-19, slice 14 fixer ruling AR-4): the Run writes them, per Assumption Set,
 to the results store's `unsettled_plans` table (a new results migration) and the report's Run facts give one line,
 "Unsettled plans", with each set's count. The paragraph above saying they are not in the report is superseded.
+
+## 9. LifeExactness re-recorded for REQ-MC-9.14 (third build, 2026-12-20)
+
+The LifeExactness hash changed from `0x3F6C86AF2B5EEBBE` to `0xE9FFF574E110E917`, on purpose. REQ-MC-9.14 withholds the
+tax on a planned withdrawal's excess and on December's RMD top-up into household cash before the rest is reinvested,
+and each plan now carries its withholding share and expected excess; Forced Equity Sales count only the equity the
+bucket rule spends (§1). Every Life that draws beyond its outflows changes. In-order and parallel runs still agree.

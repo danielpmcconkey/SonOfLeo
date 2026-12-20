@@ -1573,7 +1573,7 @@ let private sanitySection (view: View) : string =
                 $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of neighbouring amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference). A model in which more money makes things worse is suspect; each is listed below."
             + table
                 "num"
-                [ "Month"; "Set"; "Search"; "Correlation"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)" ]
+                [ "Month"; "Set"; "Search"; "Correlation"; "Future set"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)" ]
                 (steps
                  |> List.map (fun w ->
                      let r = w.wrongWayRequirement
@@ -1584,7 +1584,8 @@ let private sanitySection (view: View) : string =
                      [ encode (Month.toString r.candidate)
                        encode $"{scopeKindToString r.kind} {r.rulesVersion} {r.assumptionSet}"
                        encode (searchToString r.search)
-                       encode (string w.wrongWayCorrelation)
+                       encode (correlationText w.wrongWayCorrelation)
+                       encode (futureSetText Validation)
                        (if st.share = Sanity.BankruptcyShare then "ran out of money (rose)" else "stress-free (fell)")
                        dollars (float st.lowerAmount)
                        shareText st.lowerShare st.lowerStandardError
