@@ -1041,7 +1041,8 @@ amounts that the spec gives "in today's dollars" carry the suffix `Today`):
             "correlations": [ -0.3, 0.3 ], "decidingAssumptionSet": "Vanguard",
             "assumptionSets": [ "Vanguard", "J.P. Morgan", "BlackRock", "Historical" ],
             "searchStart": "YYYY-MM", "searchEnd": "YYYY-MM",
-            "gridStep": 25000, "gridCeiling": 5000000, "lives": 1000,
+            "gridBands": [ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": null } ],
+            "gridCeiling": 5000000, "availableCeiling": null, "lives": 1000,
             "replays": { "startMonths": [ "1966-01" ], "minimumWindowYears": 30 },
             "realDiscountRate": 0.02, "withdrawalTaxRate": 0.15,
             "drawdownDepth": 0.2, "fundedRatioMinimum": 1.0,
@@ -1250,7 +1251,9 @@ result is x_N, and N = 1 gives x₁ for every p (AR-20). Tests pin p = 0, p = 1 
    Then, before any scan, build every splice and simulate every qualifying replay at every
    (candidate, search, grid amount) into a preallocated immutable replay table (AR-5); during this
    phase a replay Life stops at its window's end (I-16).
-5. **Grid** (I-3a): gₖ = k × step for k × step < ceiling, then the ceiling, in today's dollars.
+5. **Grid** (I-3a): zero, then each band's start plus each multiple of its step up to its end and below the
+   ceiling, then the ceiling, in today's dollars (fourth build, F4-1). Each search ends at its own ceiling: the
+   Available search at the Available ceiling, which defaults to the ceiling (F4-2).
    Available search pairs (g, L*); Total search pairs g × (A*, L*)/(A* + L*) (I-4).
 6. **Scan every task of both correlations** (§11.3), reading replays from the table: each scope's
    least passing amount Lᶜ and failing-above-passing list.
