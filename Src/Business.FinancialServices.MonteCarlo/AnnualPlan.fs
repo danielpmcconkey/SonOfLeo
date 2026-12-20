@@ -61,11 +61,23 @@ type Plan =
       taxDeferredStillPlanned: float<usd>[]
       projectedIncome: TaxYearIncome
       projectedTax: YearTax
+      projectedYearEnd: TaxState
+      expectedExcess: float<usd>
+      withholdingShare: float
       iterations: int }
 
+/// expectedExcess is what the plan expects its planned withdrawal to draw beyond the outflows it funds, plus
+/// December's RMD top-up; withholdingShare is the share of each withheld for the year's tax (withholdingShareOf), set
+/// once the plan is solved.
+///
 /// A solved plan, and whether it settled: converged within the iteration limit, or, unsettled, taken from its last
 /// iterations (solvePaced).
 type Solved = { plan: Plan; settled: bool }
+
+/// The share withheld from a planned withdrawal's excess and the RMD top-up: the year's tax less the tax without
+/// them, over them; none when nothing is expected; held to [0, 1].
+let withholdingShareOf (taxWith: float<usd>) (taxWithout: float<usd>) (expected: float<usd>) : float =
+    if expected <= 0.0<usd> then 0.0 else min 1.0 (max 0.0 (float ((taxWith - taxWithout) / expected)))
 
 let private planIndex (plan: Plan) (month: Month.Month) : int =
     min (plan.projectedMonths - 1) (max 0 (Month.monthsFrom plan.start month))
@@ -106,7 +118,8 @@ let valuesFor (plan: Plan) (month: Month.Month) (t: TaxState) : PlanValues =
             monthlyPart plan.plannedWithdrawal plan.taxDeferredFirstMonths
       capRoom = tighterRoom aca bracket
       taxInstalment = instalment plan.taxEstimate plan.start
-      creditShare = plan.expectedCredit / float plan.months }
+      creditShare = plan.expectedCredit / float plan.months
+      withholdingShare = plan.withholdingShare }
 
 /// The plan as MonthSequence reads it for a month.
 let monthPlan (plan: Plan) (month: Month.Month) : MonthPlan =
@@ -328,6 +341,7 @@ type private Projection =
       brokerageGainShare: float[]
       refillGains: float<usd>
       yearEnd: TaxState
+      expectedExcess: float<usd>
       acaStillPlanned: float<usd>[]
       taxDeferredStillPlanned: float<usd>[] }
 
@@ -410,6 +424,7 @@ let makeWith
             if conversion > 0.0<usd> then snd (convertToRoth projected t p) else t
         let sold = Array.zeroCreate projectedMonths
         let gainShare = Array.zeroCreate projectedMonths
+        let mutable excess = 0.0<usd>
         let rec go (k: int) (need: float<usd>) (outflows: float<usd>) (refillGains: float<usd>) (tk: TaxState) =
             if k = projectedMonths then
                 Ok(need, outflows, refillGains, tk)
@@ -423,6 +438,11 @@ let makeWith
                 | Error e -> Error e
                 | Ok(outcome, next) ->
                     let f = outcome.funded
+                    excess <-
+                        excess
+                        + f.funded.reinvested
+                        + f.funded.withheld
+                        + (outcome.december |> Option.map _.rmdTopUp.total |> Option.defaultValue 0.0<usd>)
                     if bands[k] <> BeforeFiftyNineAndAHalf && f.funded.brokerageProceeds > 0.0<usd> then
                         sold[k] <- f.funded.brokerageProceeds
                         let share = float ((f.funded.shortTermGain + f.funded.longTermGain) / f.funded.brokerageProceeds)
@@ -460,6 +480,7 @@ let makeWith
                   brokerageGainShare = gainShare
                   refillGains = refillGains
                   yearEnd = tEnd
+                  expectedExcess = excess
                   acaStillPlanned = stillPlanned acaAtYearEnd acaAfterGrowth acaUnplanned
                   taxDeferredStillPlanned = stillPlanned taxDeferredAtYearEnd taxDeferredAfterGrowth taxDeferredUnplanned }
         }
@@ -639,6 +660,8 @@ let makeWith
                   brokerageGainShare = Array.create projectedMonths gainShare
                   refillGains = refillGainsST + refillGainsLT
                   yearEnd = yearEnd
+                  // What the planned withdrawal draws beyond the part of the year's need it meets, and the top-up.
+                  expectedExcess = max 0.0<usd> (plan.plannedWithdrawal - max 0.0<usd> (share taxDeferredFirstMonths)) + topUp
                   acaStillPlanned = acaStill
                   taxDeferredStillPlanned = taxDeferredStill }
 
@@ -694,6 +717,9 @@ let makeWith
           taxDeferredStillPlanned = Array.zeroCreate projectedMonths
           projectedIncome = t.income
           projectedTax = noTax
+          projectedYearEnd = t
+          expectedExcess = 0.0<usd>
+          withholdingShare = 0.0
           iterations = 0 }
 
     // One iteration: project under the plan's values, then solve the next values from what the projection measured.
@@ -791,7 +817,9 @@ let makeWith
             acaStillPlanned = m.acaStillPlanned
             taxDeferredStillPlanned = m.taxDeferredStillPlanned
             projectedIncome = m.income
-            projectedTax = m.tax })
+            projectedTax = m.tax
+            projectedYearEnd = m.yearEnd
+            expectedExcess = m.expectedExcess })
 
     result {
         let! cap = AcaCap.capFor r t
@@ -801,7 +829,21 @@ let makeWith
             | PlanMethod.Projection -> project
             | PlanMethod.Estimate -> estimate cap rmds
         let step (plan: Plan) = measure plan |> Result.bind (next cap rmds plan)
-        return! solver step (initial cap rmds)
+        let! solved = solver step (initial cap rmds)
+        let p = solved.plan
+        if p.expectedExcess <= 0.0<usd> then
+            return solved
+        else
+            // One more tax calculation: the projected year without the expected excess and top-up.
+            let income = p.projectedYearEnd.income
+            let without =
+                { p.projectedYearEnd with
+                    income =
+                        { income with
+                            taxDeferredDistributions = max 0.0<usd> (income.taxDeferredDistributions - p.expectedExcess) } }
+            let! taxWithout = yearTax projected.settings without
+            let share = withholdingShareOf p.projectedTax.lifeTax taxWithout.lifeTax p.expectedExcess
+            return { solved with plan = { p with withholdingShare = share } }
     }
 
 /// The Life's solver: solvePaced, paced by the damped withdrawal and relaxed from relaxedFrom and fullyRelaxedFrom.

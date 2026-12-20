@@ -261,7 +261,8 @@ let private reportOf (stored: StoredRun.StoredRun) : MonteCarloReport =
       alternateRules = []
       assumptionSets = exemplarSets.Value
       projectionSettings = projectionSettings.Value
-      failingAbovePassing = [] }
+      failingAbovePassing = []
+      wrongWaySteps = [] }
 
 let private write (stored: StoredRun.StoredRun) : string = stored |> reportOf |> MonteCarloReportWriter.write
 

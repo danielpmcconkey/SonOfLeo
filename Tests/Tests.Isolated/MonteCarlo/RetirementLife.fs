@@ -1440,23 +1440,21 @@ let private saleIn (t: Life.Traced) (month: Month.Month) =
 
 [<Fact>]
 let ``REQ-MC-9.14 every month's excess and December's RMD top-up in one plan year are withheld from at the same share, the plan's withholding share`` () =
-    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld, Rmd.TopUp.withheld"
-    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
-    // // rmdMoveCase on a zero Future, lived through 2038: January's plan sets the share; each month's withheld tax is that
-    // // share of its excess (withheld plus what is reinvested), and December's top-up has the same share withheld.
-    // let check = Check()
-    // let c = rmdCase (floorOf 2000.0 >> noBuckets) (zeroFuture ()) (fun fx -> rmdMoney fx; F.putCash fx 500000.0)
-    // let t = traceWith (cut c (m 2038 12)) c (pairOf 1200000.0 0.0)
-    // let share = (t.months.Head.plan |> Option.get).withholdingShare
-    // check.True($"the plan's share is above 0 and below 1 ({share})", share > 0.0 && share < 1.0)
-    // for r in t.months do
-    //     let f = r.outcome.funded.funded
-    //     let excess = float (f.withheld + f.reinvested)
-    //     check.True($"an excess in {Month.toString r.month}", excess > 0.0)
-    //     check.Within(0.01, share * excess, float f.withheld)
-    // let top = (List.last t.months).outcome.december.Value.rmdTopUp
-    // check.True("December tops up an RMD", float top.total > 0.0)
-    // check.Within(0.01, share * float top.total, float top.withheld)
+    // rmdMoveCase on a zero Future, lived through 2038: January's plan sets the share; each month's withheld tax is that
+    // share of its excess (withheld plus what is reinvested), and December's top-up has the same share withheld.
+    let check = Check()
+    let c = rmdCase (floorOf 2000.0 >> noBuckets) (zeroFuture ()) (fun fx -> rmdMoney fx; F.putCash fx 500000.0)
+    let t = traceWith (cut c (m 2038 12)) c (pairOf 1200000.0 0.0)
+    let share = (t.months.Head.plan |> Option.get).withholdingShare
+    check.True($"the plan's share is above 0 and below 1 ({share})", share > 0.0 && share < 1.0)
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        let excess = float (f.withheld + f.reinvested)
+        check.True($"an excess in {Month.toString r.month}", excess > 0.0)
+        check.Within(0.01, share * excess, float f.withheld)
+    let top = (List.last t.months).outcome.december.Value.rmdTopUp
+    check.True("December tops up an RMD", float top.total > 0.0)
+    check.Within(0.01, share * float top.total, float top.withheld)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth whose outflows household cash meets, a planned part's excess sold from stocks, its withheld tax and its reinvestment in brokerage stocks are not a Forced Equity Sale`` () =

@@ -56,7 +56,7 @@ let decemberBeforeSettlement
     let tables = r.settings.tables
     let atPeak = tables.atPeak[Month.monthsFrom tables.firstMonth month]
     result {
-        let! top, t = rmdTopUp r month t s
+        let! top, t = rmdTopUpWithholding (plan.beforeFunding t).withholdingShare r month t s
         if atPeak then
             let! targets =
                 match plan.refillTargets with

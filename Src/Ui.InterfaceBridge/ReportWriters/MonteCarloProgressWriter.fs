@@ -58,6 +58,23 @@ type private ProgressCandidateJson =
       byCorrelation: ProgressCorrelationJson list
       requirements: ProgressRequirementJson list }
 
+type private WrongWayStepJson =
+    { kind: string
+      rulesVersion: string
+      assumptionSet: string
+      candidate: string
+      search: string
+      correlation: float
+      futureSet: string
+      share: string
+      lowerAmountToday: float
+      higherAmountToday: float
+      lowerShare: float
+      lowerStandardError: float
+      higherShare: float
+      higherStandardError: float
+      provisional: bool }
+
 type private ProgressJson =
     { runId: Guid
       complete: bool
@@ -68,7 +85,9 @@ type private ProgressJson =
       provisional: bool
       // Each set's Projected Split at every candidate, once the set's first unit is stored.
       projectedSplits: ProgressSetSplitJson list
-      candidates: ProgressCandidateJson list }
+      candidates: ProgressCandidateJson list
+      // Adjacent grid amounts on which more money gave a worse share beyond sampling noise.
+      wrongWaySteps: WrongWayStepJson list }
 
 let private dollars (amount: float<usdToday>) = (float amount).ToString("N0", Globalization.CultureInfo.InvariantCulture)
 
@@ -77,6 +96,20 @@ let private share (value: float option) =
 
 let private amountText (amount: float<usdToday> option) =
     amount |> Option.map (fun a -> "$" + dollars a) |> Option.defaultValue "unreachable"
+
+let private shareName (share: Sanity.WrongWayShare) =
+    match share with
+    | Sanity.BankruptcyShare -> "bankruptcy"
+    | Sanity.StressFreeShare -> "stressFree"
+
+let private ratio (v: float) = v.ToString("F4", Globalization.CultureInfo.InvariantCulture)
+
+/// One wrong-way step as a line of text: where, the two amounts, the two shares and their standard errors.
+let wrongWayLine (w: WrongWayStepAt) : string =
+    let r = w.wrongWayRequirement
+    let s = w.wrongWayStep
+    let which = if s.share = Sanity.BankruptcyShare then "bankruptcy share rises" else "Stress-free share falls"
+    $"{scopeKindToString r.kind} {r.rulesVersion} {r.assumptionSet}, {Month.toString r.candidate}, {searchToString r.search}, correlation {w.wrongWayCorrelation}, Validation: {which} from ${dollars s.lowerAmount} to ${dollars s.higherAmount}: {ratio s.lowerShare} (standard error {ratio s.lowerStandardError}) to {ratio s.higherShare} (standard error {ratio s.higherStandardError})"
 
 /// The progress view as text, every figure's line marked provisional.
 let toText (progress: Progress) : string =
@@ -118,7 +151,11 @@ let toText (progress: Progress) : string =
         progress.splits
         |> List.map (fun split ->
             $"Provisional: Projected Split of {scopeKindToString split.kind} {split.rulesVersion} {split.assumptionSet} at {Month.toString split.candidate}: available ${dollars split.availableToday}, locked ${dollars split.lockedToday}")
-    header @ splits @ (progress.candidates |> List.collect candidate) |> String.concat Environment.NewLine
+    let wrongWay =
+        match progress.wrongWaySteps with
+        | [] -> [ "Provisional: more money never worse: no wrong-way step" ]
+        | steps -> steps |> List.map (fun w -> "Provisional: more money worse: " + wrongWayLine w)
+    header @ splits @ (progress.candidates |> List.collect candidate) @ wrongWay |> String.concat Environment.NewLine
 
 /// The progress view as JSON, every figure marked provisional, for a script to read.
 let toJson (progress: Progress) : Result<string, IAppError> =
@@ -180,4 +217,24 @@ let toJson (progress: Progress) : Result<string, IAppError> =
                                   stressFreeShare = s.sharesStressFree
                                   fromMeasurement = s.measured
                                   provisional = true })
-                          provisional = true }) }) }
+                          provisional = true }) })
+          wrongWaySteps =
+            progress.wrongWaySteps
+            |> List.map (fun w ->
+                let r = w.wrongWayRequirement
+                let s = w.wrongWayStep
+                { kind = scopeKindToString r.kind
+                  rulesVersion = r.rulesVersion
+                  assumptionSet = r.assumptionSet
+                  candidate = Month.toString r.candidate
+                  search = searchToString r.search
+                  correlation = w.wrongWayCorrelation
+                  futureSet = "Validation"
+                  share = shareName s.share
+                  lowerAmountToday = float s.lowerAmount
+                  higherAmountToday = float s.higherAmount
+                  lowerShare = s.lowerShare
+                  lowerStandardError = s.lowerStandardError
+                  higherShare = s.higherShare
+                  higherStandardError = s.higherStandardError
+                  provisional = true }) }

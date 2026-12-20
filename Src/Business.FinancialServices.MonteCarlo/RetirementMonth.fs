@@ -656,14 +656,19 @@ let step
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// December's RMD top-up: whatever of each tax-deferred account's minimum the year's withdrawals have not met is
-/// distributed, taxed in the year and reinvested in the brokerage.
-let rmdTopUp (r: Retirement) (month: Month.Month) (t: TaxState) (s: LifeState) : Result<Rmd.TopUp * TaxState, MonteCarloError> =
+/// distributed, taxed in the year, the plan's withholding share of it withheld into household cash and the rest
+/// reinvested in the brokerage.
+let rmdTopUpWithholding (withholdingShare: float) (r: Retirement) (month: Month.Month) (t: TaxState) (s: LifeState) : Result<Rmd.TopUp * TaxState, MonteCarloError> =
     let tables = tablesOf r
     let atPeak = tables.atPeak[Month.monthsFrom tables.firstMonth month]
-    Rmd.topUp (ctxOf r) r.settings.retirementDate month atPeak t.priorDecember31 t.withdrawnByAccount s
+    Rmd.topUpWithholding withholdingShare (ctxOf r) r.settings.retirementDate month atPeak t.priorDecember31 t.withdrawnByAccount s
     |> Result.map (fun top ->
         let byAccount = top.distributions |> List.map (fun d -> d.account, d.distributed)
         top, recordDistributions byAccount t)
+
+/// December's RMD top-up with nothing withheld.
+let rmdTopUp (r: Retirement) (month: Month.Month) (t: TaxState) (s: LifeState) : Result<Rmd.TopUp * TaxState, MonteCarloError> =
+    rmdTopUpWithholding 0.0 r month t s
 
 /// December's tax settlement (after the RMD top-up and any refill).
 let settle

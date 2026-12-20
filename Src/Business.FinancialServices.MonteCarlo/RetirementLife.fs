@@ -115,8 +115,8 @@ let private bankruptIn (o: MonthOutcome) : bool =
 let private equityTraded (o: MonthOutcome) : float<usd> * float<usd> =
     let f = o.funded.funded
     match o.settlement |> Option.bind _.funded with
-    | Some settled -> f.stocksSold + settled.stocksSold, f.stocksBought + settled.stocksBought
-    | None -> f.stocksSold, f.stocksBought
+    | Some settled -> f.forcedStocksSold + settled.forcedStocksSold, 0.0<usd>
+    | None -> f.forcedStocksSold, 0.0<usd>
 
 let private portfolio (s: LifeState) : float<usd> =
     let mutable total = householdCash s

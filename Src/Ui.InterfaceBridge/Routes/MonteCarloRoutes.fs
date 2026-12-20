@@ -732,9 +732,11 @@ let progress (runId: Guid) (asJson: bool) : Result<string, IAppError> =
             let! points = runId |> StoredGridPoint.fetchByRunId context
             let! splits = runId |> StoredSplit.fetchByRunId context
             let! measures = runId |> StoredMeasure.fetchByRunId context
-            return header, units, points, splits, measures
+            let! scopes = runId |> StoredScope.fetchByRunId context
+            let! wrongWay = points |> ``convert [GridPoint list] to [WrongWayStepAt list]`` scopes
+            return header, units, points, splits, measures, wrongWay
         })
-    |> Result.bind (fun (header, units, points, splits, measures) ->
+    |> Result.bind (fun (header, units, points, splits, measures, wrongWay) ->
         sourcesOf header
         |> Result.bind prepare
         |> Result.bind (fun prepared ->
@@ -742,7 +744,7 @@ let progress (runId: Guid) (asJson: bool) : Result<string, IAppError> =
                 match header.status with
                 | Ended(RunCompleted, _) -> true
                 | _ -> false
-            let view = ``convert [stored progress] to [Progress]`` runId complete prepared.fiTestInputs units points splits measures
+            let view = ``convert [stored progress] to [Progress]`` runId complete prepared.fiTestInputs units points splits measures wrongWay
             if asJson then MonteCarloProgressWriter.toJson view else Ok(MonteCarloProgressWriter.toText view)))
 
 /// report: the stored Run's report, from stored content only.

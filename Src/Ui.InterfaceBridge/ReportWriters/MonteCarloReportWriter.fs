@@ -1561,6 +1561,37 @@ let private viewOf (report: MonteCarloReport) : View =
       failing = report.failingAbovePassing |> List.map (fun f -> (f.requirement, f.correlation), f.amountsToday) |> Map.ofList }
 
 /// The report as one self-contained HTML document. Reads only the stored Run, so writing it twice gives the same text.
+// More money never makes a candidate worse: every pair of adjacent grid amounts on which a share moved the wrong way
+// beyond sampling noise, from the stored grid points.
+let private sanitySection (view: View) : string =
+    let steps = view.report.wrongWaySteps
+    let body =
+        if steps.IsEmpty then
+            paragraph "More money never made a month worse: on no pair of neighbouring amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)."
+        else
+            paragraph
+                $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of neighbouring amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference). A model in which more money makes things worse is suspect; each is listed below."
+            + table
+                "num"
+                [ "Month"; "Set"; "Search"; "Correlation"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)" ]
+                (steps
+                 |> List.map (fun w ->
+                     let r = w.wrongWayRequirement
+                     let st = w.wrongWayStep
+                     let shareText (p: float) (se: float) =
+                         let f (v: float) = v.ToString("F4", Globalization.CultureInfo.InvariantCulture)
+                         $"{f p} ({f se})"
+                     [ encode (Month.toString r.candidate)
+                       encode $"{scopeKindToString r.kind} {r.rulesVersion} {r.assumptionSet}"
+                       encode (searchToString r.search)
+                       encode (string w.wrongWayCorrelation)
+                       (if st.share = Sanity.BankruptcyShare then "ran out of money (rose)" else "stress-free (fell)")
+                       dollars (float st.lowerAmount)
+                       shareText st.lowerShare st.lowerStandardError
+                       dollars (float st.higherAmount)
+                       shareText st.higherShare st.higherStandardError ]))
+    section "more-money" "More money never worse" body
+
 let write (report: MonteCarloReport) : string =
     let view = viewOf report
     let head =
@@ -1586,6 +1617,7 @@ let write (report: MonteCarloReport) : string =
           requirementsSection view
           sensitivitiesSection view
           approximationSection view
+          sanitySection view
           portfolioSection view
           usedSection view
           filledSection view ]

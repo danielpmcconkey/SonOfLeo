@@ -72,16 +72,19 @@ type Distribution =
 
 /// December's top-up. Each distribution is taken as the account's stocks (an equal value exchanged from stocks into
 /// what it sells instead, inside tax-deferred accounts, where it holds too few) and reinvested as brokerage stocks, so
-/// the household's mix is unchanged.
+/// the household's mix is unchanged, except the tax withheld from it into household cash (withheld).
 type TopUp =
     { distributions: Distribution list
       total: float<usd>
+      withheld: float<usd>
       stocksSold: float<usd>
       stocksBought: float<usd> }
 
 /// Distributes, from each tax-deferred account whose owner has reached the first RMD year, whatever of its minimum
-/// the year's withdrawals from it have not met. Arrays are by account index.
-let topUp
+/// the year's withdrawals from it have not met, withholding `withholdingShare` of each distribution into household
+/// cash for the year's tax and reinvesting the rest. Arrays are by account index.
+let topUpWithholding
+    (withholdingShare: float)
     (ctx: Context)
     (retirementDate: Month.Month)
     (month: Month.Month)
@@ -140,7 +143,9 @@ let topUp
             let shortfall = minimum - withdrawnThisYear[a]
             let distributed =
                 if shortfall > 0.0<usd> then takeAsStocks a (min shortfall (accountBalance a s)) else 0.0<usd>
-            reinvest distributed
+            let withheld = distributed * min 1.0 (max 0.0 withholdingShare)
+            setHouseholdCash (householdCash s + withheld) s
+            reinvest (distributed - withheld)
             { account = a
               minimum = minimum
               withdrawnThisYear = withdrawnThisYear[a]
@@ -149,5 +154,10 @@ let topUp
     |> Result.map (fun distributions ->
         { distributions = distributions
           total = distributions |> List.sumBy _.distributed
+          withheld = distributions |> List.sumBy (fun d -> d.distributed * min 1.0 (max 0.0 withholdingShare))
           stocksSold = stocksSold
           stocksBought = stocksBought })
+
+/// December's top-up with nothing withheld.
+let topUp (ctx: Context) (retirementDate: Month.Month) (month: Month.Month) (atPeak: bool) (priorDecember31: float<usd>[]) (withdrawnThisYear: float<usd>[]) (s: LifeState) : Result<TopUp, MonteCarloError> =
+    topUpWithholding 0.0 ctx retirementDate month atPeak priorDecember31 withdrawnThisYear s

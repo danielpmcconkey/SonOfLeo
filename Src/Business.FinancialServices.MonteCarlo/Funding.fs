@@ -51,6 +51,11 @@ type RothWithdrawn = { account: int; split: RothSplit }
 
 /// What the month's funding did; the state holds the result. withdrawnByAccount counts every withdrawal from each
 /// account, planned or not. stocksSold and stocksBought count equity across the Portfolio, exchanges included.
+/// forcedStocksSold is the equity the bucket rule spent to fund outflows: stocks it chose because the cash and bond
+/// buckets could not fund them, as sold or as mirrored. The HSA's payments, stocks an account paid for another class
+/// the bucket rule spent, and the planned withdrawal's excess (sold, withheld, reinvested) are not in it.
+/// reinvested is what the excess bought in the brokerage; withheld is the tax withheld from the excess into household
+/// cash.
 /// There is no early-distribution base: the order never takes a withdrawal that carries additional tax, so the year's
 /// tax inputs take it as zero.
 type FundedMonth =
@@ -59,6 +64,7 @@ type FundedMonth =
       householdCashUsed: float<usd>
       plannedWithdrawalTaken: float<usd>
       reinvested: float<usd>
+      withheld: float<usd>
       withdrawnByAccount: float<usd>[]
       taxDeferredDistributions: float<usd>
       rothWithdrawals: RothWithdrawn list
@@ -71,6 +77,7 @@ type FundedMonth =
       exchanges: Exchange list
       stocksSold: float<usd>
       stocksBought: float<usd>
+      forcedStocksSold: float<usd>
       orderExhausted: bool
       unfunded: float<usd>
       bankrupt: bool
@@ -123,6 +130,9 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
     let mutable need = max 0.0<usd> inputs.outflows
     let mutable stocksSold = 0.0<usd>
     let mutable stocksBought = 0.0<usd>
+    let mutable forcedStocksSold = 0.0<usd>
+    // False while the planned withdrawal's excess is drawn: a self-funded move, not funding outflows.
+    let mutable fundingOutflows = true
     let mutable taxDeferred = 0.0<usd>
     let sales = ResizeArray<BrokerageSale.Sale>()
     let exchanges = ResizeArray<Exchange>()
@@ -161,12 +171,16 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             let sold = sellClass account r.sold r.amount
             total <- total + sold
             if r.sold = Stocks then stocksSold <- stocksSold + sold
+            if fundingOutflows && r.sold = Stocks && r.spent = Stocks then
+                forcedStocksSold <- forcedStocksSold + sold
             if r.sold <> r.spent then
                 let holders =
                     exchangeOrder.Force()
                     |> List.map (fun a -> a, accountClassHolding s a r.spent)
                 for target, part in AssetClassReduction.exchanges holders sold do
                     exchange target r.spent r.sold part
+                    if fundingOutflows && r.spent = Stocks then
+                        forcedStocksSold <- forcedStocksSold + part
         withdrawn[account] <- withdrawn[account] + total
         total
 
@@ -325,14 +339,18 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                     let forOutflows = min amount (need - plannedUsed)
                     let used = if forOutflows > 0.0<usd> then min forOutflows (withdraw account forOutflows) else 0.0<usd>
                     let rest = amount - used
+                    fundingOutflows <- false
                     let extra = if rest > 0.0<usd> then withdrawSpending account [ Stocks, rest ] else 0.0<usd>
+                    fundingOutflows <- true
                     plannedUsed <- plannedUsed + used
                     plannedLeft <- plannedLeft - used - extra
                     planned <- planned + used + extra
             taxDeferred <- taxDeferred + planned
             need <- need - plannedUsed
             let excess = planned - plannedUsed
-            reinvest excess
+            let withheld = if excess > 0.0<usd> then excess * min 1.0 (max 0.0 inputs.plan.withholdingShare) else 0.0<usd>
+            setHouseholdCash (householdCash s + withheld) s
+            reinvest (excess - withheld)
 
             let ruleOf55 = TaxDeferredOrder.ruleOf55Plan ctx retirementDate
             let ruleOf55Available = available |> List.filter (fun a -> Some a = ruleOf55)
@@ -364,7 +382,8 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                   hsaWithdrawals = hsaWithdrawals
                   householdCashUsed = cashUsed
                   plannedWithdrawalTaken = planned
-                  reinvested = excess
+                  reinvested = excess - withheld
+                  withheld = withheld
                   withdrawnByAccount = withdrawn
                   taxDeferredDistributions = taxDeferred
                   rothWithdrawals = roth
@@ -377,6 +396,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                   exchanges = List.ofSeq exchanges
                   stocksSold = stocksSold
                   stocksBought = stocksBought
+                  forcedStocksSold = forcedStocksSold
                   orderExhausted = exhaustedDrawn > 0.0<usd>
                   unfunded = unfunded
                   bankrupt = unfunded > unfundedTolerance

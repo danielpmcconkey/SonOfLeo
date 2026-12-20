@@ -100,6 +100,7 @@
     <Compile Include="Scopes.fs" />
     <Compile Include="UnitOrder.fs" />
     <Compile Include="FiTest.fs" />
+    <Compile Include="Sanity.fs" />
     <Compile Include="Estimate.fs" />
   </ItemGroup>
 

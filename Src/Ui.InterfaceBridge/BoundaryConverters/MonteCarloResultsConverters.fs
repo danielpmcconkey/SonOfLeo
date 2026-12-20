@@ -26,6 +26,13 @@ type FailingAbovePassing =
       correlation: float
       amountsToday: float<usdToday> list }
 
+/// A wrong-way step (more money, a worse share beyond noise) of one search, under one correlation, on the
+/// Validation set the grid is searched on.
+type WrongWayStepAt =
+    { wrongWayRequirement: RequirementKey
+      wrongWayCorrelation: float
+      wrongWayStep: Sanity.WrongWayStep }
+
 /// A stored Run as the report reads it: the stored rows, and the stored inputs read back as the Run read them.
 type MonteCarloReport =
     { stored: StoredRun.StoredRun
@@ -34,7 +41,8 @@ type MonteCarloReport =
       alternateRules: RulesData.RulesData list
       assumptionSets: AssumptionSet.AssumptionSet list
       projectionSettings: RulesProjection.ProjectionSettings
-      failingAbovePassing: FailingAbovePassing list }
+      failingAbovePassing: FailingAbovePassing list
+      wrongWaySteps: WrongWayStepAt list }
 
 type private StoredStartStateJson =
     { asOf: LocalDate
@@ -100,6 +108,37 @@ let ``convert [GridPoint list] to [FailingAbovePassing list]``
     |> convertListOfResultsToResultsList
     |> Result.map (List.choose id >> List.sortBy (fun f -> requirementOrder f.requirement, f.correlation))
 
+/// For each scope, candidate and search: the steps between adjacent grid amounts on which the bankruptcy share rose
+/// or the Stress-free share fell by more than two standard errors of the difference, each amount judged on the Lives
+/// it ran.
+let ``convert [GridPoint list] to [WrongWayStepAt list]``
+    (scopes: RunScope.RunScope list)
+    (gridPoints: GridPoint.GridPoint list)
+    : Result<WrongWayStepAt list, IAppError> =
+    let scopeById = scopes |> List.map (fun scope -> scope.scopeId, scope) |> Map.ofList
+    let stepsIn ((scopeId: Guid, candidate: Month.Month, search: SearchKind), points: GridPoint.GridPoint list) =
+        match scopeById.TryFind scopeId with
+        | None -> Error(ResultsStoredRowInconsistent("grid_point", "its scope is not one of the Run's scopes") :> IAppError)
+        | Some scope ->
+            let ascending = points |> List.sortBy _.amountToday |> List.toArray
+            let measure (count: GridPoint.GridPoint -> int) : Sanity.ShareAt[] =
+                ascending |> Array.map (fun p -> { at = p.amountToday; count = count p; lives = p.livesEvaluated })
+            let key =
+                { runId = scope.runId
+                  kind = scope.kind
+                  rulesVersion = scope.rulesVersion
+                  assumptionSet = scope.assumptionSet
+                  candidate = candidate
+                  search = search }
+            Sanity.wrongWayStepsIn (measure _.bankruptCount) (measure _.stressFreeCount)
+            |> List.map (fun step -> { wrongWayRequirement = key; wrongWayCorrelation = scope.correlation; wrongWayStep = step })
+            |> Ok
+    gridPoints
+    |> List.groupBy (fun p -> p.scopeId, p.candidate, p.search)
+    |> List.map stepsIn
+    |> convertListOfResultsToResultsList
+    |> Result.map (List.concat >> List.sortBy (fun w -> requirementOrder w.wrongWayRequirement, w.wrongWayCorrelation, w.wrongWayStep.lowerAmount))
+
 /// The report's reading of a stored Run. The grid points are read only for the failing amounts above a passing one.
 let ``convert [StoredRun] to [MonteCarloReport]``
     (gridPoints: GridPoint.GridPoint list)
@@ -119,6 +158,7 @@ let ``convert [StoredRun] to [MonteCarloReport]``
             RulesProjection.settings rulesData (Some economy.chainedCpiGap) economy.realWageDifferential economy.medicalTrendOverCpi
             |> Result.mapError toAppError
         let! failing = gridPoints |> ``convert [GridPoint list] to [FailingAbovePassing list]`` stored.scopes
+        let! wrongWay = gridPoints |> ``convert [GridPoint list] to [WrongWayStepAt list]`` stored.scopes
         let usedSets = (configuration household).test.assumptionSets |> List.choose (fun name -> allSets |> AssumptionSet.tryFind name)
         return
             { stored = stored
@@ -127,7 +167,8 @@ let ``convert [StoredRun] to [MonteCarloReport]``
               alternateRules = alternateRules
               assumptionSets = usedSets
               projectionSettings = projectionSettings
-              failingAbovePassing = failing }
+              failingAbovePassing = failing
+              wrongWaySteps = wrongWay }
     }
 
 // ---- a Run's results → the results store's rows ----
@@ -611,7 +652,9 @@ type Progress =
       hoursLeft: float option
       // Each set's Projected Split by candidate, once its first unit is stored.
       splits: ProjectedSplit.ProjectedSplit list
-      candidates: ProgressCandidate list }
+      candidates: ProgressCandidate list
+      // The wrong-way steps among the grid points stored so far.
+      wrongWaySteps: WrongWayStepAt list }
 
 /// The provisional view of a Run from what it has stored: the hours left by the core's estimate, and each finished
 /// candidate's figures read from its stored grid points and measurements.
@@ -623,6 +666,7 @@ let ``convert [stored progress] to [Progress]``
     (gridPoints: GridPoint.GridPoint list)
     (splits: ProjectedSplit.ProjectedSplit list)
     (measures: RequirementMeasure.RequirementMeasure list)
+    (wrongWaySteps: WrongWayStepAt list)
     : Progress =
     let groups = FiTest.groupsOfRun inputs |> List.toArray
     let candidates = inputs.candidates |> List.toArray
@@ -761,4 +805,5 @@ let ``convert [stored progress] to [Progress]``
       secondsPerLife = secondsPerLife
       hoursLeft = hoursLeft
       splits = splits
-      candidates = progressCandidates }
+      candidates = progressCandidates
+      wrongWaySteps = wrongWaySteps }
