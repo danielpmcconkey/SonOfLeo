@@ -812,12 +812,39 @@ let ``REQ-MC-9.2 under the estimate, a month's unplanned tax-deferred withdrawal
     check.Within(2.0, 2000.0, float (funded.taxDeferredDistributions - funded.plannedWithdrawalTaken))
     check.Within(2.0, 750.0, float funded.brokerageProceeds)
 
-// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+// REQ-MC-9.14 withholding (third build, second test pass): named before Src was read (names/f3-names.md).
 
 [<Fact>]
 let ``REQ-MC-9.14 under the estimate, the withholding share is the year's estimated tax less the estimated tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, no benefit; the bracket fill to the 10% bracket: W = 25,600 + 48,600 = 74,200 (deductions
+    // // 33,200 + 2 × 1,700 + 2 × 6,000), the year's only income. Floor 2,000 a month, no household cash: the need is
+    // // 12 × (2,000 + M) + T, M January's Medicare premiums for both (read from January's outflows with nothing planned,
+    // // the same every month on the zero path) and T the year's tax on W, tax(74,200) = 2,560 + 3.49% × (74,200 −
+    // // 25,500) = 4,259.63. The planned withdrawal meets the need; the expected excess E is W − need, and there is no
+    // // RMD. The share is (tax(W) − tax(W − E)) / E, about 0.099 — not the average rate tax(W) / W (0.057).
+    // let check = Check()
+    // let c = caseAt (retirees () |> estimating |> floorOf 2000.0 |> RMT.configure (bracketRate 0.10)) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    // let medicare = float (RMT.outflowsIn c.r (m 2027 1) PV.nothingPlanned c.t).medicarePremiums
+    // let withdrawal = 74200.0
+    // let tax = ordinaryTax2027 2 withdrawal
+    // let need = 12.0 * (2000.0 + medicare) + tax
+    // let excess = withdrawal - need
+    // let expected = (tax - ordinaryTax2027 2 need) / excess
+    // let p = planOf c
+    // check.Within(1.0, withdrawal, w p)
+    // check.Within(1.0, tax, float p.taxEstimate)
+    // check.Within(0.0005, expected, p.withholdingShare)
 
 [<Fact>]
 let ``REQ-MC-9.14 under the estimate, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 20,000 a month, IRA 2,000,000: the year's need is far above the bracket fill, so the
+    // // planned withdrawal (positive, taxed) is all used by the outflows; no RMD. The share is 0.
+    // let check = Check()
+    // let c = caseAt (retirees () |> estimating |> floorOf 20000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 2000000.0)
+    // let p = planOf c
+    // check.True($"a taxed planned withdrawal ({w p}, tax {p.taxEstimate})", w p > 0.0 && float p.taxEstimate > 0.0)
+    // check.Near(0.0, p.withholdingShare)

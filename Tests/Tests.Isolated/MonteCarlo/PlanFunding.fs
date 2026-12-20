@@ -285,24 +285,124 @@ let ``REQ-MC-9.7 before 59½ in a marketplace year, the rule-of-55 employer plan
     check.Within(0.5, 5560.0, float o.funded.funded.taxDeferredDistributions)
     check.Within(0.5, total - 5560.0, 300000.0 - F.basisOf c.fx rothIra)
 
-// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+// ---------------------------------------------------------------------------------------------
+// REQ-MC-9.14 — the tax withheld from a planned withdrawal's excess and from December's RMD top-up
+// ---------------------------------------------------------------------------------------------
+//
+// The plan is AnnualPlan.make's, its withholding share then set to an invented 0.25 so that the month's funding is
+// tested apart from how the share is computed (AnnualPlan.fs and AnnualPlanEstimate.fs test that). Excess, withheld
+// tax and the rest are worked from the planned part (W / 12, read from the plan, the input to the funding under test)
+// and the month's outflows (read from the month's own record, as the tests above do).
+
+// Needs AnnualPlan.Plan.withholdingShare; uncomment with the tests below.
+// let private share = 0.25
+//
+// let private withShare (p: AP.Plan) = { p with withholdingShare = share }
 
 [<Fact>]
 let ``REQ-MC-9.14 from 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 1,000; IRA 1,000,000, an empty brokerage, no household cash. January's planned part
+    // // W / 12 less January's outflows is the excess: a quarter of it is left in household cash, three quarters bought
+    // // into the brokerage.
+    // let check = Check()
+    // let c = caseAt (retirees () |> floorOf 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    // let p = planOf c |> withShare
+    // let o = liveMonth c p (m 2027 1) c.t
+    // let excess = w p / 12.0 - float o.funded.outflows.total
+    // check.True($"January has an excess ({excess})", excess > 1000.0)
+    // check.Within(0.01, share * excess, float o.funded.funded.withheld)
+    // check.Within(0.01, share * excess, RMT.cash c.fx)
+    // check.Within(0.01, (1.0 - share) * excess, F.bal c.fx brokerage)
 
 [<Fact>]
 let ``REQ-MC-9.14 between 59½ and 65, of a month's planned part beyond its outflows, the plan's withholding share of that excess is withheld into household cash and only the rest is reinvested in the brokerage`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Between 59½ and 65, Floor 1,000; IRA 1,000,000, an empty brokerage. The plan, made with no household cash, takes
+    // // the year's need in twelve parts; 5,000 of household cash then arrives unforeseen and meets January's outflows,
+    // // so January's whole planned part is excess: a quarter of it stays in household cash (5,000 − outflows + the
+    // // quarter), three quarters are bought into the brokerage.
+    // let check = Check()
+    // let c = caseAt (persons middle F.exemplarSpouseBorn |> floorOf 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    // let p = planOf c |> withShare
+    // F.putCash c.fx 5000.0
+    // let o = liveMonth c p (m 2027 1) c.t
+    // let part = w p / 12.0
+    // let outflows = float o.funded.outflows.total
+    // check.True($"household cash meets January's outflows ({outflows})", outflows < 5000.0 && part > 0.0)
+    // check.Within(0.01, share * part, float o.funded.funded.withheld)
+    // check.Within(0.01, 5000.0 - outflows + share * part, RMT.cash c.fx)
+    // check.Within(0.01, (1.0 - share) * part, F.bal c.fx brokerage)
 
 [<Fact>]
 let ``REQ-MC-9.14 a month whose planned part is wholly used by its outflows withholds nothing: household cash keeps no withheld tax and nothing is reinvested`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 20,000: January's outflows exceed its planned part (W / 12), the rest drawn beyond it.
+    // // Nothing is withheld, household cash stays empty and the brokerage (empty) buys nothing.
+    // let check = Check()
+    // let c = caseAt (retirees () |> floorOf 20000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 2000000.0)
+    // let p = planOf c |> withShare
+    // let o = liveMonth c p (m 2027 1) c.t
+    // check.True("January's outflows exceed its planned part", float o.funded.outflows.total > w p / 12.0 && w p > 0.0)
+    // check.Near(0.0, float o.funded.funded.withheld)
+    // check.Near(0.0, RMT.cash c.fx)
+    // check.Near(0.0, F.bal c.fx brokerage)
 
 [<Fact>]
 let ``REQ-MC-9.14 of a month's planned part that exceeds its outflows, only the excess is withheld from: the withheld tax is the share times the planned part less the outflows, not the share times the whole planned part`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 1,000; IRA 1,000,000. 1,000 of household cash arrives after the plan: it meets 1,000 of
+    // // January's outflows, the planned part the rest; the excess is W / 12 − (outflows − 1,000), and a quarter of that
+    // // is withheld. Household cash ends holding the withheld tax alone.
+    // let check = Check()
+    // let c = caseAt (retirees () |> floorOf 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    // let p = planOf c |> withShare
+    // F.putCash c.fx 1000.0
+    // let o = liveMonth c p (m 2027 1) c.t
+    // let outflows = float o.funded.outflows.total
+    // let excess = w p / 12.0 - (outflows - 1000.0)
+    // check.True($"household cash meets part of the outflows ({outflows}) and the planned part the rest", outflows > 1000.0 && excess > 0.0)
+    // check.Within(0.01, share * excess, float o.funded.funded.withheld)
+    // check.Within(0.01, share * excess, RMT.cash c.fx)
+    // check.Within(0.01, (1.0 - share) * excess, F.bal c.fx brokerage)
 
 [<Fact>]
 let ``REQ-MC-9.14 the withheld tax is part of the month's tax-deferred distribution, not added to it: the distribution is the planned part, whatever the withholding share`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 1,000; IRA 1,000,000. January distributes its planned part W / 12 and no more: the IRA
+    // // falls by W / 12, and the year's tax-deferred income rises by it.
+    // let check = Check()
+    // let c = caseAt (retirees () |> floorOf 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    // let p = planOf c |> withShare
+    // let o = liveMonth c p (m 2027 1) c.t
+    // let part = w p / 12.0
+    // check.True("something is withheld", float o.funded.funded.withheld > 0.0)
+    // check.Within(0.01, part, float o.funded.funded.taxDeferredDistributions)
+    // check.Within(0.01, 1000000.0 - part, F.bal c.fx ira)
+
+[<Fact>]
+let ``REQ-MC-9.14 of December's RMD top-up, the plan's withholding share is withheld into household cash and only the rest is bought into the brokerage, adding only that rest to cost basis`` () =
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld, Rmd.TopUp.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // 2038: the primary Person (born 10 May 1990) is under 59½, so nothing is planned from tax-deferred accounts; the
+    // // spouse (born 15 January 1963) reaches 75, her IRA's prior December 31 balance 2,460,000: RMD 2,460,000 / 24.6 =
+    // // 100,000, all of it December's top-up. Household cash 1,000,000 funds every outflow of the year, so the brokerage
+    // // (empty) only receives the top-up's rest: 75,000 of stocks, cost basis 75,000; 25,000 is withheld.
+    // let check = Check()
+    // let setup = persons (NodaTime.LocalDate(1990, 5, 10)) spouseEligible2025
+    // let c =
+    //     caseAt setup (m 2027 1) (fun fx ->
+    //         F.put fx spouseIra Stocks 2460000.0
+    //         F.putCash fx 1000000.0)
+    // let p = planAt c flat (m 2038 1) (januaryState c 2038 1) |> withShare
+    // let outcomes, _ = liveYear c p (januaryState c 2038 1)
+    // let top = (List.last outcomes).december.Value.rmdTopUp
+    // check.Within(0.01, 100000.0, float top.total)
+    // check.Within(0.01, 25000.0, float top.withheld)
+    // check.Within(0.01, 75000.0, F.bal c.fx brokerage)
+    // check.Within(0.01, 75000.0, RMT.basisIn c.fx brokerage Stocks)

@@ -1417,28 +1417,135 @@ let ``REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown th
     check.True($"never below K = 1 (lowest {t.outcome.lowestFundedRatio})", t.outcome.lowestFundedRatio >= 1.0)
     check.True("Stress-free", t.outcome.stressFree)
 
-// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+// ---------------------------------------------------------------------------------------------
+// REQ-MC-9.14 and §1 Forced Equity Sale: the planned move (excess or RMD top-up sold, tax withheld, rest reinvested)
+// ---------------------------------------------------------------------------------------------
+// Named before Src was read (names/f3-names.md). Both Persons 65 or older (seniors, 2027; rmdCase, 2038, both 75 and
+// so taking RMDs), no buckets, stocks falling 30% in December 2026 and staying there: every month is deeper in Drawdown
+// than the 20% depth. From 65 the plan fills the bracket, so each month's planned part runs beyond its outflows; that
+// excess is sold from the IRA's stocks and reinvested (REQ-MC-9.5).
+
+let private plannedMoveCase (money: F.Fx -> unit) =
+    seniors (floorOf 1000.0 >> noBuckets) (stocksAt [ 0, -0.30 ]) (fun fx ->
+        F.put fx F.acctRolloverIra Stocks 1000000.0
+        money fx)
+
+let private rmdMoveCase () =
+    rmdCase (floorOf 2000.0 >> noBuckets) (stocksAt [ 0, -0.30 ]) (fun fx ->
+        rmdMoney fx
+        F.putCash fx 500000.0)
+
+let private saleIn (t: Life.Traced) (month: Month.Month) =
+    t.outcome.forcedEquitySales |> List.tryFind (fun s -> s.month = month) |> Option.map (fun s -> float s.amount)
 
 [<Fact>]
 let ``REQ-MC-9.14 every month's excess and December's RMD top-up in one plan year are withheld from at the same share, the plan's withholding share`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld, Rmd.TopUp.withheld"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // rmdMoveCase on a zero Future, lived through 2038: January's plan sets the share; each month's withheld tax is that
+    // // share of its excess (withheld plus what is reinvested), and December's top-up has the same share withheld.
+    // let check = Check()
+    // let c = rmdCase (floorOf 2000.0 >> noBuckets) (zeroFuture ()) (fun fx -> rmdMoney fx; F.putCash fx 500000.0)
+    // let t = traceWith (cut c (m 2038 12)) c (pairOf 1200000.0 0.0)
+    // let share = (t.months.Head.plan |> Option.get).withholdingShare
+    // check.True($"the plan's share is above 0 and below 1 ({share})", share > 0.0 && share < 1.0)
+    // for r in t.months do
+    //     let f = r.outcome.funded.funded
+    //     let excess = float (f.withheld + f.reinvested)
+    //     check.True($"an excess in {Month.toString r.month}", excess > 0.0)
+    //     check.Within(0.01, share * excess, float f.withheld)
+    // let top = (List.last t.months).outcome.december.Value.rmdTopUp
+    // check.True("December tops up an RMD", float top.total > 0.0)
+    // check.Within(0.01, share * float top.total, float top.withheld)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth whose outflows household cash meets, a planned part's excess sold from stocks, its withheld tax and its reinvestment in brokerage stocks are not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+    // plannedMoveCase with household cash 300,000, which meets every month's outflows: the whole planned part is excess,
+    // sold from the IRA's stocks; nothing else is sold. No month is a Forced Equity Sale.
+    let check = Check()
+    let c = plannedMoveCase (fun fx -> F.putCash fx 300000.0)
+    let t = traceWith (cut c (m 2027 6)) c (pairOf 1300000.0 0.0)
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        check.True($"household cash meets the outflows in {Month.toString r.month}", float f.householdCashUsed >= float r.outcome.funded.outflows.total - 0.01)
+        // The IRA holds only stocks: what it pays is stocks sold.
+        check.True($"the planned part is taken from the IRA and reinvested in {Month.toString r.month}", float f.plannedWithdrawalTaken > 1000.0 && float f.reinvested > 0.0)
+        check.True($"no Forced Equity Sale in {Month.toString r.month}", r.forcedEquitySale.IsNone)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 in a month deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, the planned move's reinvestment in brokerage stocks does not net against the stocks the bucket rule spends: the Forced Equity Sale's amount is the bucket rule's stocks alone`` () =
-    Assert.Fail "placeholder: not yet written"
+    // plannedMoveCase with no household cash, cash or bonds: each month's planned part first funds what household cash
+    // (only the tax withheld in earlier months) leaves of the outflows, the bucket rule spending the IRA's stocks, and
+    // the rest is the planned move. The Forced Equity Sale is the outflows less household cash used (all of them in
+    // January, when household cash is empty): neither the planned move's sale nor its reinvestment moves it.
+    let check = Check()
+    let c = plannedMoveCase ignore
+    let t = traceWith (cut c (m 2027 3)) c (pairOf 1000000.0 0.0)
+    let january = t.months.Head.outcome.funded
+    check.True("in January the bucket rule spends stocks for all the outflows", float january.funded.householdCashUsed = 0.0 && float january.outflows.total > 1000.0)
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        let bucketStocks = float r.outcome.funded.outflows.total - float f.householdCashUsed
+        check.True($"a planned move is reinvested in {Month.toString r.month}", float f.reinvested > 0.0)
+        check.Within(0.01, bucketStocks, saleIn t r.month |> Option.defaultValue 0.0)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth, an RMD top-up sold from stocks, its withheld tax and its reinvestment in the brokerage are not a Forced Equity Sale`` () =
-    Assert.Fail "placeholder: not yet written"
+    // rmdMoveCase through December 2038: household cash 500,000 meets every outflow and December tops up the spouse's
+    // RMD, sold from the spouse's IRA's stocks. December is not a Forced Equity Sale.
+    let check = Check()
+    let c = rmdMoveCase ()
+    let t = traceWith (cut c (m 2038 12)) c (pairOf 1200000.0 0.0)
+    let december = List.last t.months
+    let top = december.outcome.december.Value.rmdTopUp
+    // The IRAs hold only stocks: the top-up is stocks sold.
+    check.True("December tops up an RMD", float top.total > 0.0)
+    check.True("no Forced Equity Sale in December 2038", december.forcedEquitySale.IsNone)
+    check.Int(0, t.outcome.forcedEquitySales.Length)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 in a December deeper in Drawdown than the configured depth with the cash and bond buckets exhausted, stocks sold to fund the true-up beyond the tax withheld and paid are a Forced Equity Sale of that amount`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Both 65 or older (seniors), no buckets, IRA stocks 1,000,000; household cash 400,000 that earns 100% in February
+    // 2027, which January's plan did not foresee; a Floor of 54,900 (outflows about 60,900 a month with Medicare and
+    // the instalment). Household cash, with the tax withheld from each month's excess, meets every month's outflows to
+    // December (about 800,000 − 13 × 60,900 ≈ 8,300 left before any withholding, more with it), then December's
+    // true-up (the tax on about 339,000 of unforeseen interest, about 56,400) takes what household cash has left and
+    // sells the brokerage's stocks (the reinvested excess) for the rest. December's Forced Equity Sale is
+    // that rest, the true-up less household cash used for it; no earlier month has one.
+    let check = Check()
+    let future =
+        let f = stocksAt [ 0, -0.30 ]
+        { f with cash = Array.init f.months (fun i -> if i = at 2027 2 then 1.0 else 0.0) }
+    let c =
+        seniors (floorOf 54900.0 >> noBuckets) future (fun fx ->
+            F.put fx F.acctRolloverIra Stocks 1000000.0
+            F.putCash fx 400000.0)
+    let t = traceWith (cut c (m 2027 12)) c (pairOf 1400000.0 0.0)
+    let december = t.months |> List.find (fun r -> r.month = m 2027 12)
+    let settlement = december.outcome.settlement.Value
+    let settled = settlement.funded.Value
+    let beyondCash = float settlement.trueUp - float settled.householdCashUsed
+    for r in t.months do
+        check.True($"household cash meets the outflows of {Month.toString r.month}", float r.outcome.funded.funded.householdCashUsed >= float r.outcome.funded.outflows.total - 0.01)
+    check.True($"the true-up ({settlement.trueUp}) is beyond household cash ({settled.householdCashUsed})", beyondCash > 1000.0)
+    check.True("December's sale alone is recorded", (t.outcome.forcedEquitySales |> List.map _.month = [ m 2027 12 ]))
+    check.Within(0.01, beyondCash, saleIn t (m 2027 12) |> Option.defaultValue 0.0)
 
 [<Fact>]
 let ``REQ-MC-9.14 REQ-MC-11.1 a Life whose only equity sales in months deeper in Drawdown than the configured depth are planned moves (excess or RMD top-up, withheld tax, reinvestment), not bankrupt and with Funded Ratio never below K, is Stress-free`` () =
-    Assert.Fail "placeholder: not yet written"
+    // rmdMoveCase lived to the Horizon (its last month January 2040): every month sells the planned part's excess from stocks, December
+    // 2038 also the RMD top-up; household cash meets every outflow.
+    let check = Check()
+    let c = rmdMoveCase ()
+    let t = trace c (pairOf 1200000.0 0.0)
+    for r in t.months do
+        let f = r.outcome.funded.funded
+        check.True($"household cash meets the outflows of {Month.toString r.month}", float f.householdCashUsed >= float r.outcome.funded.outflows.total - 0.01)
+        // The IRAs hold only stocks: what they pay is stocks sold.
+        check.True($"a planned excess is taken and reinvested in {Month.toString r.month}", float f.plannedWithdrawalTaken > 0.0 && float f.reinvested > 0.0)
+    let december = t.months |> List.find (fun r -> r.month = m 2038 12)
+    check.True("December 2038 tops up an RMD", float december.outcome.december.Value.rmdTopUp.total > 0.0)
+    check.True("not bankrupt", t.outcome.bankruptcy.IsNone)
+    check.True($"never below K = 1 (lowest {t.outcome.lowestFundedRatio})", t.outcome.lowestFundedRatio >= 1.0)
+    check.True("Stress-free", t.outcome.stressFree)

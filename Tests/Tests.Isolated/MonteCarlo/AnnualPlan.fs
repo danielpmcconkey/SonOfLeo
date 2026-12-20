@@ -1502,20 +1502,65 @@ let ``REQ-MC-7.2 a Person first eligible in the rules data's first cost-of-livin
     let pia = SocialSecurity.piaInMonth ctx.rules valueOf 2000 (usd 1000.0) (m 2027 1) |> orFail
     check.Near(byHand, float pia)
 
-// REQ-MC-9.14 withholding (third build, second test pass): committed as failing placeholders before Src was read.
+// REQ-MC-9.14 withholding (third build, second test pass): named before Src was read (names/f3-names.md).
+
+/// The household planning by the projection.
+let private projecting (setup: F.Setup) = setup |> RMT.configure (fun c -> { c with policy = { c.policy with planMethod = Projection } })
+
+let private floor20000 = RMT.configure (RMT.withFloor [ RMT.fixedLine "Example living" 20000.0 ])
 
 [<Fact>]
 let ``REQ-MC-9.14 under the projection, the withholding share is the year's projected tax less the projected tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, no benefit; rent 3,000 a month (36,000 a year of ordinary income, no rental expense or
+    // // depreciation); the bracket fill to the 10% bracket: W + 36,000 − 48,600 (deductions 33,200 + 2 × 1,700 + 2 ×
+    // // 6,000) = 25,600, so W = 38,200. Household cash 200,000 and a Floor of 1,000 a month: household cash meets every
+    // // month's outflows, so every month's planned part is all excess (withheld cash only adds to household cash) and the
+    // // expected excess E is W; no RMD. The year's tax is tax(74,200) = 2,560 + 3.49% × (74,200 − 25,500) = 4,259.63;
+    // // without the excess, tax(36,000) = 3.49% × (36,000 − 25,500) = 366.45. The share is (4,259.63 − 366.45) / 38,200
+    // // = 0.10192 — not the year's tax over W (0.1115) nor over all income (0.0574).
+    // let check = Check()
+    // let c =
+    //     caseAt (retirees () |> projecting |> RMT.configure (withRent 3000.0 >> bracketRate 0.10 >> RMT.withFloor [ RMT.fixedLine "Example living" 1000.0 ])) (m 2027 1) (fun fx ->
+    //         F.put fx ira Stocks 1000000.0
+    //         F.putCash fx 200000.0)
+    // let withdrawal = 74200.0 - 36000.0
+    // let tax = ordinaryTax2027 2 74200.0
+    // let expected = (tax - ordinaryTax2027 2 36000.0) / withdrawal
+    // let p = planOf c
+    // check.Within(1.0, withdrawal, w p)
+    // check.Within(1.0, tax, float p.taxEstimate)
+    // check.Within(0.0005, expected, p.withholdingShare)
 
 [<Fact>]
 let ``REQ-MC-9.14 under the projection, a plan expecting no planned withdrawal beyond the outflows and no RMD top-up has a withholding share of zero`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.Plan.withholdingShare"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Both 65 or older, Floor 20,000 a month, IRA 2,000,000: every month's outflows exceed its planned part, so the
+    // // planned withdrawal (positive, taxed) is all used by the outflows; no RMD. The share is 0.
+    // let check = Check()
+    // let c = caseAt (retirees () |> projecting |> floor20000) (m 2027 1) (fun fx -> F.put fx ira Stocks 2000000.0)
+    // let p = planOf c
+    // check.True($"a taxed planned withdrawal ({w p}, tax {p.taxEstimate})", w p > 0.0 && float p.taxEstimate > 0.0)
+    // check.Near(0.0, p.withholdingShare)
 
 [<Fact>]
 let ``REQ-MC-9.14 a marginal tax greater than the expected excess and top-up gives a withholding share of exactly 1`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.withholdingShareOf"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Tax 1,500 with the excess and top-up, 0 without, on 1,000 expected: 1.5 is held at 1. Just inside, 999 gives
+    // // 0.999.
+    // let check = Check()
+    // check.Near(1.0, AP.withholdingShareOf (usd 1500.0) (usd 0.0) (usd 1000.0))
+    // check.Near(0.999, AP.withholdingShareOf (usd 999.0) (usd 0.0) (usd 1000.0))
 
 [<Fact>]
 let ``REQ-MC-9.14 a marginal tax below zero gives a withholding share of exactly 0`` () =
-    Assert.Fail "placeholder: not yet written"
+    Assert.Fail "needs Src: AnnualPlan.withholdingShareOf"
+    // The body to switch on once Src has it (delete the line above, uncomment the lines below):
+    // // Tax 400 with the excess and top-up, 500 without, on 1,000 expected: −0.1 is held at 0. Just inside, 1 gives
+    // // 0.001.
+    // let check = Check()
+    // check.Near(0.0, AP.withholdingShareOf (usd 400.0) (usd 500.0) (usd 1000.0))
+    // check.Near(0.001, AP.withholdingShareOf (usd 501.0) (usd 500.0) (usd 1000.0))

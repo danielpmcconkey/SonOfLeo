@@ -74,3 +74,82 @@ Rounds 1–5 over the two tests that pass on 51b889f:
 | the expected count of verdicts + 1 (10 Lives) | every candidate passes | `Expected: 25 / Actual: 24` |
 
 | the Life lived here given an available amount 1% higher than the runner's (10 Lives) | sales only from exhausted buckets | `Assert.Equal() Failure: Collections differ / Expected: [{ month = Month 24453 amount = 21.67408034 }, …` (the check that the Life lived here is the runner's) |
+
+# REQ-MC-9.14 withholding — seen to fail
+
+Against the Src at 981b73d. The thirteen placeholder bodies need fields Src does not have yet, so they were compiled
+and run against a **scratch Src** (never committed; `git checkout -- Src` after, `git status` clean under `Src/`) that
+added `AnnualPlan.Plan.withholdingShare`, `PlanValues.withholdingShare` (filled by `valuesFor`),
+`FundedMonth.withheld`, `Rmd.TopUp.withheld` and `AnnualPlan.withholdingShareOf`, with switches:
+
+- `SCRATCH_ON`: the funding withholds share × excess into household cash and reinvests the rest; December's top-up
+  likewise (applied after `Rmd.topUp`, from the month's plan values);
+- `SCRATCH_FES`: the planned move's sale and its reinvestment are both taken out of `stocksSold` / `stocksBought`;
+- `SCRATCH_SOLD_ONLY`: only the planned move's sale is taken out (the half-done exclusion);
+- `SCRATCH_TOPUP_FES`: December's top-up (after withholding) is added to the month's equity traded;
+- `SCRATCH_SHARE=x`: every plan's share set to x (the scratch computes no marginal tax).
+
+## Unperturbed
+
+| Test (short) | Clean Src (981b73d) | Scratch, fields only (share 0, nothing withheld) | Scratch ON + FES fix, share 0.25 |
+|---|---|---|---|
+| from 65, share of excess withheld | needs Src | `Range: (2457.2176 - 2457.2376) Actual: 0` | passes |
+| 59½–65, share of excess withheld | needs Src | `Range: (249.99 - 250.01) Actual: 0` | passes |
+| wholly used: nothing withheld | needs Src | passes (nothing withheld) | passes |
+| only the excess withheld from | needs Src | `Range: (2707.2176 - 2707.2376) Actual: 0` | passes |
+| withheld tax inside the distribution | needs Src | `something is withheld` | passes |
+| RMD top-up withheld, rest bought | needs Src | `Range: (24999.99 - 25000.01) Actual: 0` | passes |
+| same share every month and top-up | needs Src | `the plan's share is above 0 and below 1 (0)` | passes (share 0.25) |
+| estimate share = marginal | needs Src | `Range: (0.098524 - 0.099524) Actual: 0` | `… Actual: 0.25` (no scratch marginal) |
+| projection share = marginal (rent case) | needs Src | `Range: (0.101416 - 0.102416) Actual: 0` | not run at 0.25 |
+| estimate share 0 with nothing expected | needs Src | passes | `Expected: 0 … Actual: 0.25` |
+| projection share 0 with nothing expected | needs Src | passes | `Expected: 0 … Actual: 0.25` |
+| clamp to 1 | needs Src | passes (scratch function clamps) | passes |
+| clamp to 0 | needs Src | passes | passes |
+| planned move not a sale (monthly) | passes | passes | passes |
+| reinvestment does not net | passes | passes | passes |
+| top-up not a sale | passes | passes | passes |
+| true-up beyond withheld is a sale | passes | passes | passes |
+| planned moves only: Stress-free | passes | passes | passes |
+
+The share figures (W 74,200 / 38,200, T 4,259.63) were seen to match the plan on the scratch Src (the first two
+assertions of each share test pass there); the share itself can only pass once Src computes it.
+
+## Src perturbations (the Forced Equity Sale names that pass today)
+
+| Perturbation (share 0.25) | Test | Failure |
+|---|---|---|
+| `SCRATCH_ON` without `SCRATCH_FES` (withheld tax counted as equity sold) | planned move not a sale | `no Forced Equity Sale in 2027-01` |
+| same | reinvestment does not net | `Range: (2868.2522 - 2868.2722) Actual: 5325.4898` |
+| same | top-up not a sale | `no Forced Equity Sale in December 2038` (December's excess) |
+| same | true-up beyond withheld | `December's sale alone is recorded` |
+| same | planned moves only: Stress-free | `Stress-free` |
+| `SCRATCH_SOLD_ONLY` (sale out, reinvestment left in) | reinvestment does not net | `Range: (2868.2522 - 2868.2722) Actual: 0` |
+| same | true-up beyond withheld | `December's sale alone is recorded` |
+| `SCRATCH_TOPUP_FES` with `SCRATCH_FES` (the top-up counted) | top-up not a sale | `no Forced Equity Sale in December 2038` |
+| same | planned moves only: Stress-free | `Stress-free` |
+
+## MC_PERTURB rounds (scratch ON + FES fix, share 0.25)
+
+Rounds 1–8 over all eighteen, then the last rounds of each looping test: every assertion failed in its own round, and
+the round after a test's last assertion passed (e.g. round 5 for the four-assertion PlanFunding tests, round 4 for the
+top-up-not-a-sale test, round 8 for the reinvestment test, round 55 for the Stress-free test). Examples:
+
+| Test | Round | Failure |
+|---|---|---|
+| from 65, share of excess withheld | 2 | `Range: (2458.3176 - 2458.3376) Actual: 2457.2276` |
+| from 65, share of excess withheld | 4 | `Range: (7372.7728 - 7372.7928) Actual: 7371.6828` (brokerage) |
+| RMD top-up withheld | 1 / 3 / 4 | `Actual: 100000` / `Actual: 75000` (brokerage) / `Actual: 75000` (basis) |
+| withheld tax inside the distribution | 3 | `Range: (987303.917 - 987303.937) Actual: 987302.827` (the IRA) |
+| estimate share = marginal | 1 / 2 | `Range: (74210 - 74212) Actual: 74200` / `Range: (4269.63 - 4271.63) Actual: 4259.63` |
+| projection share = marginal (rent case, fields-only scratch) | 1 / 2 | `Actual: 38200` / `Actual: 4259.63` |
+| clamp to 1 | 1 / 2 | `Expected: 2 … Actual: 1` / `Expected: 1.999 … Actual: 0.999` |
+| clamp to 0 | 1 / 2 | `Expected: 1 … Actual: 0` / `Expected: 1.001 … Actual: 0.001` |
+| reinvestment does not net | 1 / 3 / 7 | `… all the outflows` / `Range: (2869.352 - 2869.372) Actual: 2868.262` / `Range: (1.09 - 1.11) Actual: 0` (a month with no sale) |
+| true-up beyond withheld | 13 / 14 / 15 | `the true-up (…) is beyond household cash (…)` / `December's sale alone is recorded` / `Range: (8080.935 - 8080.955) Actual: 8079.845` |
+| same share | 26 / 27 | `December tops up an RMD` / `Range: (3049.870 - 3049.890) Actual: 3048.780` |
+| planned moves only: Stress-free | 51 / 52 / 53 / 54 | `December 2038 tops up an RMD` / `not bankrupt` / `never below K = 1 (lowest Infinity)` / `Stress-free` |
+
+Note on the last: the Stress-free case's lowest Funded Ratio is reported as Infinity (the Life counted fully funded in
+every month; why was not traced). The K clause holds trivially there; the name's claim is the Forced Equity Sale
+clause, which the Src perturbations above show failing.

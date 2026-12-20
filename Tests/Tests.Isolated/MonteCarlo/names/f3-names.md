@@ -219,7 +219,7 @@ placeholders (`Assert.Fail "placeholder: not yet written"`).
 | `REQ-MC-9.14 a month whose planned part is wholly used by its outflows withholds nothing: household cash keeps no withheld tax and nothing is reinvested` | PlanFunding.fs |
 | `REQ-MC-9.14 of a month's planned part that exceeds its outflows, only the excess is withheld from: the withheld tax is the share times the planned part less the outflows, not the share times the whole planned part` | PlanFunding.fs |
 | `REQ-MC-9.14 the withheld tax is part of the month's tax-deferred distribution, not added to it: the distribution is the planned part, whatever the withholding share` | PlanFunding.fs |
-| `REQ-MC-9.14 of December's RMD top-up, the plan's withholding share is withheld into household cash and only the rest is bought into the brokerage, adding only that rest to cost basis` | RmdConversion.fs |
+| `REQ-MC-9.14 of December's RMD top-up, the plan's withholding share is withheld into household cash and only the rest is bought into the brokerage, adding only that rest to cost basis` | PlanFunding.fs (moved at step 10 from RmdConversion.fs, which compiles before AnnualPlan.fs's harness) |
 | `REQ-MC-9.14 every month's excess and December's RMD top-up in one plan year are withheld from at the same share, the plan's withholding share` | RetirementLife.fs |
 | `REQ-MC-9.14 under the estimate, the withholding share is the year's estimated tax less the estimated tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up` | AnnualPlanEstimate.fs |
 | `REQ-MC-9.14 under the projection, the withholding share is the year's projected tax less the projected tax of the same year without the plan's expected excess and RMD top-up, divided by that expected excess and top-up` | AnnualPlan.fs |
@@ -262,3 +262,119 @@ Clauses deliberately left unnamed:
 - "A December true-up beyond what was withheld and paid is funded by the order as any outflow is": the funding is
   REQ-MC-7.9's, already tested; only its Forced Equity Sale consequence is named here.
 - The *Why* and the rejected options: not behaviour.
+
+## Step 9, REQ-MC-9.14 (Src read at 981b73d)
+
+Read: `Funding.fundMonth` (the planned part, `withdrawSpending`, `reinvest`), `Rmd.topUp`, `RetirementMonth.rmdTopUp`,
+`MonthSequence.decemberBeforeSettlement`, `AnnualPlan` (`Plan`, `valuesFor`, `monthPlan`, `makeWith`'s shape),
+`PlanValues`, `ForcedEquitySale.judge`, `RetirementLife.equityTraded` and `live`. Nothing suggests a committed name is
+aimed wrong. What the reading changed in *how*, not *what*:
+
+- Today the excess is sold from stocks and the same amount bought in the brokerage, so the planned move nets to zero
+  in `equityTraded`, and December's top-up is not in the test at all. The planned-move Forced Equity Sale names
+  therefore pass on today's Src; they are there to fail an implementation that withholds without taking the move out
+  of the test (seen: below). The "both sides" name's case is the one where a half-done exclusion (the sale taken out,
+  the reinvestment left in) makes the reinvestment net against the bucket rule's stocks.
+- A planned-move test cannot use `stocksSold > 0` to show the excess was sold from stocks: a correct implementation
+  may well leave the planned move out of `stocksSold`. The tests show it instead by construction (the IRAs hold only
+  stocks) and by `plannedWithdrawalTaken` / `reinvested` / `rmdTopUp.total`.
+- The RMD name moved to PlanFunding.fs: the share has to reach December through the plan, and AnnualPlan.fs's harness
+  (`planAt`, `liveYear`) compiles after RmdConversion.fs.
+
+## Step 10, REQ-MC-9.14: what is written, and how each stands on the Src at 981b73d
+
+| Name (short) | File | On 981b73d |
+|---|---|---|
+| from 65, share of the excess withheld into household cash, rest reinvested | PlanFunding.fs | **placeholder**, fails "needs Src: AnnualPlan.Plan.withholdingShare, Funding.FundedMonth.withheld" |
+| between 59½ and 65, likewise | PlanFunding.fs | **placeholder**, same |
+| planned part wholly used by outflows: nothing withheld | PlanFunding.fs | **placeholder**, same |
+| only the excess is withheld from | PlanFunding.fs | **placeholder**, same |
+| the withheld tax is inside the distribution | PlanFunding.fs | **placeholder**, same |
+| December's RMD top-up: share withheld, rest bought, basis only the rest | PlanFunding.fs | **placeholder**, also `Rmd.TopUp.withheld` |
+| the same share every month and on the top-up | RetirementLife.fs | **placeholder**, all three fields |
+| the estimate's share is the marginal tax on the expected excess and top-up | AnnualPlanEstimate.fs | **placeholder**, `withholdingShare` |
+| the estimate's share is zero with nothing expected | AnnualPlanEstimate.fs | **placeholder**, `withholdingShare` |
+| the projection's share is the marginal tax on the expected excess and top-up | AnnualPlan.fs | **placeholder**, `withholdingShare` |
+| the projection's share is zero with nothing expected | AnnualPlan.fs | **placeholder**, `withholdingShare` |
+| a marginal tax above the expected amount gives exactly 1 | AnnualPlan.fs | **placeholder**, `AnnualPlan.withholdingShareOf` |
+| a negative marginal tax gives exactly 0 | AnnualPlan.fs | **placeholder**, `AnnualPlan.withholdingShareOf` |
+| excess sold, tax withheld, rest reinvested in a deep Drawdown: not a Forced Equity Sale | RetirementLife.fs | passes (the move nets to zero today) |
+| the reinvestment does not net against the bucket rule's stocks | RetirementLife.fs | passes (net = outflows today) |
+| December's RMD top-up in a deep Drawdown: not a Forced Equity Sale | RetirementLife.fs | passes (the top-up is outside the test today) |
+| true-up beyond the withheld tax, buckets exhausted: a Forced Equity Sale of that amount | RetirementLife.fs | passes (the settlement's sale counts today) |
+| a Life whose only deep-Drawdown sales are planned moves is Stress-free | RetirementLife.fs | passes |
+
+Every placeholder's full body is in the test file, commented, under its `Assert.Fail "needs Src: …"` line: delete that
+line and uncomment the body (and, in PlanFunding.fs, the `share` / `withShare` helpers above them). Each body was
+compiled and run against a scratch Src carrying the fields (reverted; `git status` clean under `Src/`): see
+f3-seen-to-fail.md.
+
+### The expected shares (AnnualPlan.fs, AnnualPlanEstimate.fs), by hand
+
+Both 65 or older, no benefit, the bracket fill to the 10% bracket (W = 74,200), Floor 2,000 a month, no household
+cash, IRA 1,000,000; M January's Medicare premiums for both (read from January's outflows with nothing planned). Tax by
+`ordinaryTax2027` (MonteCarloRules.md, 2027: federal and North Carolina): T = tax(74,200) = 4,259.63. Need = 12 ×
+(2,000 + M) + T; the expected excess E = W − need; no RMD. Share = (T − tax(need)) / E ≈ 0.0990 (against the average
+rate 0.057). The same figures under both methods: under the projection each month's planned part W / 12 less its
+outflows 2,000 + M + T / 12 is its excess.
+
+## Needs from Src (REQ-MC-9.14)
+
+None exists at 981b73d. Names as the brief gave them, plus one pure function for the clamp:
+
+1. `AnnualPlan.Plan.withholdingShare: float` — the plan's share, 0..1, 0 when nothing is expected beyond the outflows.
+   It must reach the month's funding and December's top-up from the plan (the tests set it on the plan record and
+   read it through `AnnualPlan.monthPlan`, e.g. by a `PlanValues.withholdingShare` that `valuesFor` fills).
+2. `Funding.FundedMonth.withheld: float<usd>` — the tax withheld that month from the planned excess. The tests take
+   **`FundedMonth.reinvested` to be what is bought into the brokerage (the excess less the withheld tax)**, so that
+   withheld + reinvested is the month's excess; if the developer keeps `reinvested` as the whole excess, the "same
+   share" body must read the excess as `reinvested` alone.
+3. `Rmd.TopUp.withheld: float<usd>` — the tax withheld from December's top-up.
+4. `AnnualPlan.withholdingShareOf (taxWith: float<usd>) (taxWithout: float<usd>) (expected: float<usd>) : float` —
+   (taxWith − taxWithout) / expected held to [0, 1], 0 when expected is 0. Any pure function that is the plan's own
+   share calculation will do; the two clamp names need one, since no plan the tests can build reaches either bound
+   (S-W3).
+
+Tests outside this pass that will need the developer's hand when REQ-MC-9.14 lands (not edited here):
+
+- record constructions that gain a field: `AnnualPlan.fs` `scriptedStart` (`{ planOf c with … }` is fine, but any full
+  `Plan`, `PlanValues`, `FundedMonth` or `TopUp` literal in the tests will not compile);
+- `PlanFunding.REQ-MC-9.5 from 65, a month's planned part beyond its outflows is reinvested in the brokerage, raising its
+  balance by the excess` and `RmdConversion.REQ-MC-9.9 the part of a December distribution beyond the year's outflows is
+  bought into the brokerage, adding its amount to cost basis`: both assert the whole excess / distribution is bought.
+  Under REQ-MC-9.14 only the rest is, whenever the plan's share is above 0. They pass a share of 0 only if the plan
+  they use (or, for `Rmd.topUp` called directly, its default) has none; otherwise they should become "the rest".
+- `AssetClassReduction.REQ-MC-9.5 REQ-MC-10.4 … the excess taken from the account's stocks and reinvested as brokerage
+  stocks, leaving the household's stocks unchanged` (`reinvested` 2,000, brokerage stocks 2,000): true only at share 0.
+- `RetirementLife.REQ-MC-7.1 a required minimum distribution topped up in December counts toward the cash bucket that
+  December's refill fills`: its expected cash bucket (target − true-up) counts household cash, which now also holds the
+  withheld tax.
+- **LifeExactness**: REQ-MC-9.14 changes what a Life does under both plan methods (cash withheld, less bought, a
+  different Forced Equity Sale record), so the recorded hash will change. Not edited; it is the developer's to re-record
+  under REQ-MC-13.3.
+
+## Spec findings (REQ-MC-9.14)
+
+- **S-W1 Which bands withhold.** REQ-MC-9.14 defines the excess as "what a planned withdrawal draws beyond the month's
+  outflows (its excess, REQ-MC-9.5)". REQ-MC-9.2 *Funding a month* reinvests a 59½-to-65 month's unused planned part
+  too. The names take the definition, not the citation: the 59½–65 excess is withheld from as well (the stricter
+  reading; one name, PlanFunding.fs). If Hobson means from 65 only, that name flips to "withholds nothing".
+- **S-W2 What "expected excess" is under the estimate.** The estimate has no months, only the year's need met first by
+  the planned withdrawal. The tests read the expected excess as W − (the part of the year's need the planned withdrawal
+  meets) and the expected top-up as the RMD the plan distributes in December (REQ-MC-9.2 *How the estimate computes
+  these*). Under the projection, as the sum of the projected months' excesses and December's projected top-up. Worth a
+  sentence in the spec.
+- **S-W3 The clamp is unreachable from a plan, as far as the tests can see.** Removing income cannot raise the year's
+  tax under these rules (no credit is part of "tax"), so a share below 0 needs a tax calculation with a cliff; above 1
+  needs a marginal rate over 100%. Neither arises in the rules data. Tested as a pure function; the spec's clamp is a
+  guard, and the names say so by naming a marginal tax, not a household.
+- **S-W4 The projection meets itself.** Under `projection` the plan runs the Life's own rules, REQ-MC-9.14 included:
+  the projected months withhold at the plan's share, which the projection is computing. Withholding moves cash, not
+  income, so the year's tax should not depend on it; but the expected excess can (withheld cash pays later months'
+  outflows first, so later planned parts carry more excess). The share should be fixed from the previous iteration, and
+  the spec does not say which. The tests' case (household cash zero, months alike) is insensitive to it only to the
+  extent the withheld cash does not change later months' excess; it does, slightly, so the projection test's 0.0005
+  tolerance may need Hobson's reading. Flagged, not assumed.
+- **S-W5 The planned move's sale is not observable as "stocks sold" any more.** §1 leaves the move out "on both sides";
+  nothing records it elsewhere. A Life record of the planned move's stock sale and purchase (or of `withheld`, which
+  this pass asks for) is the only way a test can show the move happened in a deep Drawdown without reading internals.
