@@ -711,38 +711,27 @@ let private turning65 (floor: float) (lump: float) =
         >> RMT.withLumpSums [ RMT.lumpSum lump (m 2027 6) Portfolio ]
     )
 
-[<Fact>]
-let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the 59½-to-65 months' need when that exceeds the bracket fill`` () =
-    // June's need: a Lump Sum of 200,000, the Floor 1,000, both Persons' Medicare premiums M (June's outflows less
-    // the Lump Sum and Floor, read from the month's outflows with nothing planned), and the instalment of the year's
-    // tax, a seventh of it. W is taken in seven equal parts, June to December (both bands draw tax-deferred accounts
-    // first); June's need beyond its part is drawn from the IRA unplanned, and July to December each take their part
-    // (the excess reinvested). The year's tax-deferred income is so June's need plus six parts, 13W/7, and
-    // W = 201,000 + M + tax(13W/7)/7, tax for two spouses 65 or older, solved by hand (about 213,508). The bracket
-    // fill (152,366.07) is less.
-    let check = Check()
-    let c = caseAt (turning65 1000.0 200000.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
-    let june = RMT.outflowsIn c.r (m 2027 6) PV.nothingPlanned c.t
-    let medicare = float june.medicarePremiums
-    let expected = fixedPoint (fun x -> 201000.0 + medicare + ordinaryTax2027 2 (13.0 * x / 7.0) / 7.0) 200000.0
-    check.Within(1.0, expected, w (planOf c))
+/// The year's 59½–65 and from-65 parts of a plan's planned withdrawal.
+let parts (p: AP.Plan) = float (AP.middlePartOf p), w p - float (AP.middlePartOf p)
+
+/// Retired January 2027; the primary Person born 10 June 1962 (59½–65 January to June, from 65 July to December; on
+/// the marketplace to May, on Medicare from June); the exemplar spouse on the marketplace all year, so the year is a
+/// marketplace year and the ACA room is 85,560. No benchmark premium is configured; the Floor is the test's.
+let private turning65OnMarketplace (floor: float) =
+    persons turns65InJuly F.exemplarSpouseBorn
+    |> RMT.configure (noPrimaryBenefit >> RMT.withFloor [ RMT.fixedLine "Example living" floor ])
 
 [<Fact>]
-let ``REQ-MC-9.2 in the year the primary Person reaches 65, the planned withdrawal is the bracket fill when that exceeds the 59½-to-65 months' need`` () =
-    // June's need is small (Floor 1,000, no Lump Sum). The bracket fill: ordinary taxable income 104,050 at AGI X with
-    // deductions 33,200 + 3,400 + 2 × (6,000 − 6% × (X − 150,000)): 1.12X − 66,600 = 104,050, X = 152,366.07.
+let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 on the marketplace, a 59½-to-65 share of the need above the ACA room gives a 59½-to-65 part of exactly the room and a from-65 part of zero`` () =
+    // Floor 20,000 a month: the year's need is over 240,000, so the 59½-to-65 share (6 of 12 months) is over 120,000,
+    // above the room 85,560. The 59½-to-65 part is the room; nothing is left for the from-65 part.
     let check = Check()
-    let c = caseAt (turning65 1000.0 0.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
-    check.Within(1.0, 170650.0 / 1.12, w (planOf c))
-
-[<Fact>]
-let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 on the marketplace, the planned withdrawal is cut to the ACA room when the larger of need and bracket fill exceeds it`` () =
-    // Retired January 2027; the primary Person born 10 June 1962, on the marketplace to May; the exemplar spouse on it
-    // all year. The bracket fill (one spouse 65 by year end: 104,050 + 40,900 = 144,950) exceeds the cap 85,560.
-    let check = Check()
-    let setup = persons turns65InJuly F.exemplarSpouseBorn |> RMT.configure noPrimaryBenefit |> floorThousand
-    let c = caseAt setup (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
-    check.Within(1.0, cap2027, w (planOf c))
+    let c = caseAt (turning65OnMarketplace 20000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    let middle, fromSixtyFive = parts p
+    check.True($"the 59½-to-65 share of the need ({float p.expectedRequiredOutflows / 2.0}) is above the room", float p.expectedRequiredOutflows / 2.0 > cap2027)
+    check.Within(1.0, cap2027, middle)
+    check.Within(1.0, 0.0, fromSixtyFive)
 
 // =============================================================================
 // REQ-MC-9.2 — solving
@@ -1557,22 +1546,90 @@ let ``REQ-MC-9.14 a marginal tax below zero gives a withholding share of exactly
     check.Near(0.0, AP.withholdingShareOf (usd 400.0) (usd 500.0) (usd 1000.0))
     check.Near(0.001, AP.withholdingShareOf (usd 501.0) (usd 500.0) (usd 1000.0))
 
+/// Both Persons' Medicare premiums in the months given, from each month's outflows with nothing planned.
+let private medicareIn (c: Case) (months: Month.Month list) =
+    months |> List.sumBy (fun month -> float (RMT.outflowsIn c.r month PV.nothingPlanned c.t).medicarePremiums)
+
 [<Fact>]
 let ``REQ-MC-9.2 under the projection, in the year the primary Person reaches 65, the 59½-to-65 part of the planned withdrawal is the year's need times the months before 65 over the plan's months, within the ACA room`` () =
-    Assert.Fail "placeholder: not yet written"
+    // (a) Retired June 2027 (turning65: June 59½–65, July to December from 65, no one on the marketplace); a Lump Sum
+    // of 200,000 in June, the Floor 1,000 a month, both Persons' Medicare premiums M, and the tax estimate T paid in
+    // seven instalments; no household cash, no HSA. The need is 207,000 + ΣM + T, and the 59½-to-65 part is 1/7 of it
+    // (one month of seven), not June's own outflows (over 200,000).
+    let check = Check()
+    let c = caseAt (turning65 1000.0 200000.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    let need = 207000.0 + medicareIn c (RMT.monthsBetween (m 2027 6) (m 2027 12)) + float p.taxEstimate
+    check.Within(2.0, need / 7.0, float (AP.middlePartOf p))
+    // (b) Retired January 2027 on the marketplace (room 85,560), the Floor 1,000: the need is 12,000 + the primary
+    // Person's Medicare premiums from June + T, and the 59½-to-65 part is 6/12 of it, below the room, so not held.
+    let c = caseAt (turning65OnMarketplace 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    let need = 12000.0 + medicareIn c (monthsOf 2027) + float p.taxEstimate
+    check.True("the share is below the room", need / 2.0 < cap2027)
+    check.Within(2.0, need * 6.0 / 12.0, float (AP.middlePartOf p))
 
 [<Fact>]
 let ``REQ-MC-9.2 under the projection, the year's need split between the bands is the projected months' required outflows less what household cash and the HSA paid of them`` () =
-    Assert.Fail "placeholder: not yet written"
+    // turning65 retired June 2027 (1 of 7 months 59½–65), with household cash 30,000 and an HSA of 100,000 at the plan's
+    // start. The year lived as planned (the Life's Future is the plan's flat path) gives each month's required outflows,
+    // and what the HSA paid. In the projection household cash pays its 30,000 and no more: nothing is withheld into it
+    // there, the withholding share being set only once the plan is solved (REQ-MC-9.14), though the year lived pays
+    // more from it. The 59½-to-65 part is 1/7 of Σoutflows − 30,000 − ΣHSA.
+    let check = Check()
+    let c =
+        caseAt (turning65 1000.0 200000.0) (m 2027 6) (fun fx ->
+            F.put fx ira Stocks 1000000.0
+            F.put fx hsaAccount Cash 100000.0
+            F.putCash fx 30000.0)
+    let p = planOf c
+    let outcomes, _ = liveYear c p c.t
+    let outflows = outcomes |> List.sumBy (fun o -> float o.funded.outflows.total)
+    let cash = outcomes |> List.sumBy (fun o -> float o.funded.funded.householdCashUsed)
+    let hsa = outcomes |> List.sumBy (fun o -> o.funded.funded.hsaWithdrawals |> List.sumBy (fun (_, h) -> float (h.paysOutOfPocket + h.paysMedicare)))
+    check.True($"household cash paid its 30,000 ({cash})", cash >= 30000.0 - 0.01)
+    check.True($"the HSA paid ({hsa})", hsa > 0.0)
+    check.Within(2.0, (outflows - 30000.0 - hsa) / 7.0, float (AP.middlePartOf p))
 
 [<Fact>]
 let ``REQ-MC-9.2 REQ-MC-9.5 under the projection, in the year the primary Person reaches 65, the from-65 part is what fills the bracket beyond the 59½-to-65 part, and zero when that part alone reaches the bracket's top`` () =
-    Assert.Fail "placeholder: not yet written"
+    // turning65 retired June 2027, both Persons 65 or older by year end. (a) No Lump Sum: the 59½-to-65 part (a
+    // seventh of a small need) leaves the bracket unfilled; the bracket fill is 104,050 of ordinary taxable income at
+    // AGI X with deductions 33,200 + 3,400 + 2 × (6,000 − 6% × (X − 150,000)): X = 170,650 / 1.12 = 152,366.07, so the
+    // from-65 part is 152,366.07 less the 59½-to-65 part.
+    let check = Check()
+    let c = caseAt (turning65 1000.0 0.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let middle, fromSixtyFive = parts (planOf c)
+    check.True($"a 59½-to-65 part ({middle})", middle > 0.0)
+    check.Within(1.0, 170650.0 / 1.12 - middle, fromSixtyFive)
+    // (b) A Lump Sum of 1,500,000 in June: a seventh of the need is over 214,000, past AGI 152,366.07 alone; the
+    // from-65 part is zero and the planned withdrawal is the 59½-to-65 part.
+    let c = caseAt (turning65 1000.0 1500000.0) (m 2027 6) (fun fx -> F.put fx ira Stocks 3000000.0)
+    let middle, fromSixtyFive = parts (planOf c)
+    check.True($"the 59½-to-65 part ({middle}) reaches the bracket's top", middle > 170650.0 / 1.12)
+    check.Within(1.0, 0.0, fromSixtyFive)
 
 [<Fact>]
 let ``REQ-MC-9.2 in the year the primary Person reaches 65, the 59½-to-65 part is taken in equal monthly parts over the months before 65 only, and the from-65 part in equal monthly parts over the months from 65 only`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Retired January 2027 on the marketplace (turning65OnMarketplace, Floor 1,000): January to June are 59½–65, July
+    // to December from 65. Each of January to June takes a sixth of the 59½-to-65 part, each of July to December a
+    // sixth of the from-65 part; the two differ, so no month takes the other band's part.
+    let check = Check()
+    let c = caseAt (turning65OnMarketplace 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let p = planOf c
+    let middle, fromSixtyFive = parts p
+    check.True($"the parts differ ({middle}, {fromSixtyFive})", abs (middle - fromSixtyFive) > 1000.0)
+    for month in 1..12 do
+        let part = float (AP.valuesFor p (m 2027 month) c.t).plannedWithdrawal
+        check.Within(0.01, (if month <= 6 then middle / 6.0 else fromSixtyFive / 6.0), part)
 
 [<Fact>]
 let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 with the spouse on the marketplace, the from-65 part is held to the ACA room the 59½-to-65 part leaves`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Retired January 2027 (turning65OnMarketplace, Floor 1,000); one spouse 65 by year end, so the bracket fill is
+    // 104,050 + 40,900 = 144,950, beyond the room 85,560. The 59½-to-65 part (half of a small need) is below the room;
+    // the from-65 part is the room it leaves, 85,560 less that part, not the fill beyond it.
+    let check = Check()
+    let c = caseAt (turning65OnMarketplace 1000.0) (m 2027 1) (fun fx -> F.put fx ira Stocks 1000000.0)
+    let middle, fromSixtyFive = parts (planOf c)
+    check.True($"a 59½-to-65 part below the room ({middle})", middle > 0.0 && middle < cap2027)
+    check.Within(1.0, cap2027 - middle, fromSixtyFive)
