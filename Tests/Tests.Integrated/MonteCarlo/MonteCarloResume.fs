@@ -117,6 +117,16 @@ module Resume =
                 [ { name = "@run_id"; value = UniqueId runId } ]
                 ExactlyOne)
 
+    /// Clears the per-Life outcomes of a stored Run's grid points with plain SQL, as a Run stored before they were kept
+    /// holds none (REQ-MC-12.14's fallback).
+    let clearLifeOutcomes (runId: Guid) =
+        within true (fun t ->
+            executeResultsNonQuery
+                t
+                "update montecarlo.grid_point set bankrupt_lives = null, stress_free_lives = null where scope_id in (select scope_id from montecarlo.run_scope where run_id = @run_id);"
+                [ { name = "@run_id"; value = UniqueId runId } ]
+                AnyQuantityIsAcceptable)
+
     /// Every row of every table of the results database, as a digest per table: two digests are equal only if every
     /// row is.
     let databaseDigest () : (string * int64 * string) list =
@@ -715,11 +725,14 @@ module Resume =
 
     // ---- more money never worse (REQ-MC-12.14), worked here from the stored grid points ----
 
-    /// A wrong-way step among a stored Run's grid points, found by REQ-MC-12.14's own formula: on adjacent amounts of
-    /// one scope (kind, rules set, Assumption Set, correlation value), candidate and search, the bankruptcy share rising
-    /// or the Stress-free share falling by more than two standard errors of the difference, √(se₁² + se₂²), each share
-    /// and its standard error √(p(1 − p)/n) over the n Lives its point ran. A point that ran no Life (failed on a replay)
-    /// has no share: the pairs beside it are not compared.
+    /// A wrong-way pair among a stored Run's grid points, found by REQ-MC-12.14's own formula (F4-3): on any two amounts
+    /// of one scope (kind, rules set, Assumption Set, correlation value), candidate and search, the bankruptcy share
+    /// rising or the Stress-free share falling by more than two standard errors of the difference, each share and its
+    /// standard error √(p(1 − p)/n) over the n Lives its point ran. The difference is paired where both points hold
+    /// per-Life outcomes: the mean over Lives 1 to the smaller count of each Life's outcome at the higher amount less its
+    /// outcome at the lower, its standard error √((mean of squares − squared mean)/m); otherwise the two shares'
+    /// difference with the independent error √(se₁² + se₂²). A point that ran no Life (failed on a replay) has no share:
+    /// no pair with it is compared.
     type WrongWayFound =
         { wwKind: ScopeKind
           wwRules: string
@@ -733,26 +746,41 @@ module Resume =
           wwLowerShare: float
           wwLowerError: float
           wwHigherShare: float
-          wwHigherError: float }
+          wwHigherError: float
+          // The higher amount's outcome less the lower's, and its standard error; paired or independent.
+          wwDifference: float
+          wwDifferenceError: float
+          wwPaired: bool }
 
-    /// Every adjacent pair of a stored Run's grid amounts that both ran Lives, each share's move: (the pair as a step,
-    /// how far the share moved the wrong way, positive when worse).
-    let private adjacentMoves (runId: Guid) : (WrongWayFound * float) list =
+    /// The paired difference over Lives 1 to m (higher less lower) and its standard error, worked Life by Life.
+    let private pairedOver (lower: LifeBits.LifeBits) (higher: LifeBits.LifeBits) (m: int) : float * float =
+        let each = [ for n in 1..m -> (if LifeBits.get higher n then 1.0 else 0.0) - (if LifeBits.get lower n then 1.0 else 0.0) ]
+        let mean = List.average each
+        let squares = each |> List.averageBy (fun d -> d * d)
+        mean, sqrt (max 0.0 (squares - mean * mean) / float m)
+
+    /// Every pair of a stored Run's grid amounts (of one scope, candidate and search) that both ran Lives, each share's
+    /// move: (the pair, how far the share moved the wrong way, positive when worse).
+    let private pairMoves (runId: Guid) : (WrongWayFound * float) list =
         let scopes = (stored runId).scopes |> List.map (fun s -> s.scopeId, s) |> Map.ofList
         storedGridPoints runId
         |> List.groupBy (fun g -> g.scopeId, g.candidate, g.search)
         |> List.collect (fun ((scopeId, candidate, search), points) ->
             let scope = scopes.[scopeId]
-            points
-            |> List.sortBy _.amountToday
-            |> List.pairwise
+            let ascending = points |> List.sortBy _.amountToday
+            [ for i in 0 .. ascending.Length - 2 do
+                  for j in i + 1 .. ascending.Length - 1 -> ascending.[i], ascending.[j] ]
             |> List.filter (fun (lo, hi) -> lo.livesEvaluated > 0 && hi.livesEvaluated > 0)
             |> List.collect (fun (lo, hi) ->
                 let share (count: int) (p: GridPoint.GridPoint) = float count / float p.livesEvaluated
                 let error (q: float) (p: GridPoint.GridPoint) = sqrt (q * (1.0 - q) / float p.livesEvaluated)
-                [ true, share lo.bankruptCount lo, share hi.bankruptCount hi
-                  false, share lo.stressFreeCount lo, share hi.stressFreeCount hi ]
-                |> List.map (fun (bankruptcy, pLo, pHi) ->
+                [ true, share lo.bankruptCount lo, share hi.bankruptCount hi, lo.bankruptLives, hi.bankruptLives
+                  false, share lo.stressFreeCount lo, share hi.stressFreeCount hi, lo.stressFreeLives, hi.stressFreeLives ]
+                |> List.map (fun (bankruptcy, pLo, pHi, livesLo, livesHi) ->
+                    let difference, differenceError, paired =
+                        match livesLo, livesHi with
+                        | Some a, Some b -> let d, e = pairedOver a b (min lo.livesEvaluated hi.livesEvaluated) in d, e, true
+                        | _ -> pHi - pLo, sqrt (error pLo lo ** 2.0 + error pHi hi ** 2.0), false
                     let found =
                         { wwKind = scope.kind
                           wwRules = scope.rulesVersion
@@ -766,29 +794,32 @@ module Resume =
                           wwLowerShare = pLo
                           wwLowerError = error pLo lo
                           wwHigherShare = pHi
-                          wwHigherError = error pHi hi }
-                    found, (if bankruptcy then pHi - pLo else pLo - pHi))))
+                          wwHigherError = error pHi hi
+                          wwDifference = difference
+                          wwDifferenceError = differenceError
+                          wwPaired = paired }
+                    found, (if bankruptcy then difference else -difference))))
 
     let wrongWayFound (runId: Guid) : WrongWayFound list =
-        adjacentMoves runId
-        |> List.filter (fun (w, worse) -> worse > 2.0 * sqrt (w.wwLowerError * w.wwLowerError + w.wwHigherError * w.wwHigherError))
-        |> List.map fst
+        pairMoves runId |> List.filter (fun (w, worse) -> worse > 2.0 * w.wwDifferenceError) |> List.map fst
 
-    /// The adjacent pairs whose shares moved the wrong way by any amount, with how far.
+    /// The pairs whose shares moved the wrong way by any amount, with how far.
     let wrongDirectionMoves (runId: Guid) : (WrongWayFound * float) list =
-        adjacentMoves runId |> List.filter (fun (_, worse) -> worse > 0.0)
+        pairMoves runId |> List.filter (fun (_, worse) -> worse > 0.0)
 
     let private invariant = Globalization.CultureInfo.InvariantCulture
     let private ratio (v: float) = v.ToString("F4", invariant)
     let private wholeDollars (v: float) = v.ToString("N0", invariant)
 
-    /// A step as the printed progress words it (REQ-MC-13.7: marked provisional).
+    /// A pair as the printed progress words it (REQ-MC-13.7: marked provisional), the difference and its standard error
+    /// last, saying which error it is.
     let progressLineOf (w: WrongWayFound) : string =
         let which = if w.wwBankruptcy then "bankruptcy share rises" else "Stress-free share falls"
-        $"Provisional: more money worse: {scopeKindToString w.wwKind} {w.wwRules} {w.wwSet}, {Month.toString w.wwCandidate}, {searchToString w.wwSearch}, correlation {w.wwCorrelation}, Validation: {which} from ${wholeDollars w.wwLower} to ${wholeDollars w.wwHigher}: {ratio w.wwLowerShare} (standard error {ratio w.wwLowerError}) to {ratio w.wwHigherShare} (standard error {ratio w.wwHigherError})"
+        let errorKind = if w.wwPaired then "paired" else "independent"
+        $"Provisional: more money worse: {scopeKindToString w.wwKind} {w.wwRules} {w.wwSet}, {Month.toString w.wwCandidate}, {searchToString w.wwSearch}, correlation {w.wwCorrelation}, Validation: {which} from ${wholeDollars w.wwLower} to ${wholeDollars w.wwHigher}: {ratio w.wwLowerShare} (standard error {ratio w.wwLowerError}) to {ratio w.wwHigherShare} (standard error {ratio w.wwHigherError}); difference {ratio w.wwDifference} (standard error {ratio w.wwDifferenceError}, {errorKind})"
 
-    /// A step as the report's table gives it: month, set, search, correlation, share, the lower amount and its share
-    /// (standard error), the higher amount and its share (standard error).
+    /// A pair as the report's table gives it: month, set, search, correlation, share, the lower amount and its share
+    /// (standard error), the higher amount and its share (standard error), the difference (standard error).
     let reportRowOf (w: WrongWayFound) : string list =
         [ Month.toString w.wwCandidate
           $"{scopeKindToString w.wwKind} {w.wwRules} {w.wwSet}"
@@ -798,7 +829,8 @@ module Resume =
           "$" + wholeDollars w.wwLower
           $"{ratio w.wwLowerShare} ({ratio w.wwLowerError})"
           "$" + wholeDollars w.wwHigher
-          $"{ratio w.wwHigherShare} ({ratio w.wwHigherError})" ]
+          $"{ratio w.wwHigherShare} ({ratio w.wwHigherError})"
+          $"{ratio w.wwDifference} ({ratio w.wwDifferenceError})" ]
 
     /// The rows of the report's "More money never worse" table (none when it has no table).
     let moreMoneyRows (html: string) : string list list =
@@ -833,7 +865,7 @@ module Resume =
             | "bankruptcy" -> "bankruptcy share rises"
             | "stressFree" -> "Stress-free share falls"
             | other -> failwith $"a share named {other}"
-        $"""Provisional: more money worse: {field "kind"} {field "rulesVersion"} {field "assumptionSet"}, {field "candidate"}, {field "search"}, correlation {x.["correlation"].GetValue<float>()}, {field "futureSet"}: {which} from ${dollars "lowerAmountToday"} to ${dollars "higherAmountToday"}: {ratio "lowerShare"} (standard error {ratio "lowerStandardError"}) to {ratio "higherShare"} (standard error {ratio "higherStandardError"})"""
+        $"""Provisional: more money worse: {field "kind"} {field "rulesVersion"} {field "assumptionSet"}, {field "candidate"}, {field "search"}, correlation {x.["correlation"].GetValue<float>()}, {field "futureSet"}: {which} from ${dollars "lowerAmountToday"} to ${dollars "higherAmountToday"}: {ratio "lowerShare"} (standard error {ratio "lowerStandardError"}) to {ratio "higherShare"} (standard error {ratio "higherStandardError"}); difference {ratio "difference"} (standard error {ratio "differenceStandardError"}, {(if x.["paired"].GetValue<bool>() then "paired" else "independent")})"""
 
 /// Deletes the shared Runs and their directories when the class's tests are done.
 type ResumeRunsCleanup() =
@@ -1324,12 +1356,16 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
                                    let source = if x.["fromMeasurement"].GetValue<bool>() then "measured" else "grid point"
                                    $"""correlation {x.["correlation"].GetValue<float>()}: bankrupt {share (number x "bankruptShare")}, Stress-free {share (number x "stressFreeShare")} ({source})""")
                                |> String.concat "; "
-                           $"""Provisional: {name}, {text r "search"} Requirement {amount (number r "requirementToday")}; {shares}""")
+                           let requirement =
+                               match number r "requirementToday" with
+                               | Some a -> dollars a
+                               | None -> $"""unreachable at {dollars (number r "ceilingToday").Value}"""
+                           $"""Provisional: {name}, {text r "search"} Requirement {requirement}; {shares}""")
                        |> List.ofSeq
                    split @ alone @ combined))
             // More money never worse (REQ-MC-12.14): each wrong-way step, or the line saying there is none.
             @ (match json.["wrongWaySteps"].AsArray() |> List.ofSeq with
-               | [] -> [ "Provisional: more money never worse: no wrong-way step" ]
+               | [] -> [ "Provisional: more money never worse: no wrong-way pair" ]
                | steps -> steps |> List.map wrongWayLineOfJson)
         check.True("too few lines to say anything", fromJson.Length > 5)
         check.Equal<string list>(fromJson, printed.Tail, fun e -> e.Tail)
@@ -1367,7 +1403,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         assertIdentical check r.finalSnapshot q.readSnapshot
 
     [<Fact>]
-    member _.``REQ-MC-12.14 REQ-MC-13.7 progress names every wrong-way step among the stored grid points with the two amounts, both shares and their standard errors, marked provisional`` () =
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress names every wrong-way pair among the stored grid points with the two amounts, both shares and their standard errors, and the difference and its standard error, marked provisional`` () =
         let check = Check()
         // The Run stopped after its first unit with its Lives at the ceiling ($20,000) of the Available search under the
         // first value made bankrupt: the bankruptcy share rises from $10,000 to $20,000.
@@ -1393,11 +1429,11 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
             $"no share moves the wrong way from $10,000 to $20,000: %A{moves}",
             moves |> List.exists (fun (w, _) -> w.wwSearch = AvailableSearch && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
         check.Equal<string list>([], wrongWayFound runId |> List.map progressLineOf, fun e -> e @ [ "perturbed" ])
-        check.Equal<string list>([ "Provisional: more money never worse: no wrong-way step" ], moreMoneyLines runId, fun e -> e @ e)
+        check.Equal<string list>([ "Provisional: more money never worse: no wrong-way pair" ], moreMoneyLines runId, fun e -> e @ e)
         check.Equal(0, (progressJson runId).["wrongWaySteps"].AsArray().Count, (+) 1)
 
     [<Fact>]
-    member _.``REQ-MC-12.14 REQ-MC-13.7 progress --json holds the same wrong-way steps, shares and standard errors as the printed progress`` () =
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress --json holds the same wrong-way pairs, shares, differences and standard errors as the printed progress`` () =
         let check = Check()
         let runId = ceilingFails fixture
         let steps = (progressJson runId).["wrongWaySteps"].AsArray() |> List.ofSeq
@@ -1429,12 +1465,72 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
 
     [<Fact>]
     member _.``REQ-MC-13.7 REQ-MC-12.4 progress reports an Available Requirement unreachable at the Available ceiling, naming that ceiling, beside the candidate's Total Requirement`` () =
-        Assert.Fail "placeholder: not yet written"
+        let check = Check()
+        use made = new Made()
+        // The Run with an Available ceiling of $10,000 (the grid's ceiling $20,000), stopped after four units (the first
+        // candidate under both correlation values), its Lives in the Available search at $10,000 under the first value
+        // made bankrupt: the Available search fails at its ceiling, so the Available Requirement is unreachable at
+        // $10,000; the Total search, run to $20,000, keeps its Requirement, the larger of the two values' least passing.
+        let p, _ = prepareWith fixture (fun root -> root.["test"].["availableCeiling"] <- JsonValue.Create 10000.0)
+        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt p.fiTestInputs.firstCorrelation AvailableSearch 10000.0)) 4 p
+        let available = pointsOf runId Main (first ()) (candidate 0) AvailableSearch
+        check.Equal<float list>([ 0.0; 10000.0 ], available |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e @ [ 20000.0 ])
+        let totalLeast =
+            [ first (); second () ]
+            |> List.map (fun c -> (aloneFrom (pointsOf runId Main c (candidate 0) TotalSearch)).least)
+        check.True($"the Total search passes under both values: %A{totalLeast}", totalLeast |> List.forall Option.isSome)
+        let total = totalLeast |> List.choose id |> List.max
+        let entry = (entryFor (progressJson runId) "Main" (candidate 0)).Value
+        let requirement (name: string) = entry.["requirements"].AsArray() |> Seq.find (fun x -> text x "search" = name)
+        check.Equal<float option>(None, number (requirement "Available") "requirementToday", fun _ -> Some 10000.0)
+        check.Equal<float option>(Some 10000.0, number (requirement "Available") "ceilingToday", Option.map ((+) 1.0))
+        check.Equal<float option>(Some total, number (requirement "Total") "requirementToday", Option.map ((+) 1.0))
+        let printed = progressText runId
+        let line (search: string) =
+            printed.Split('\n')
+            |> Array.map (fun l -> l.TrimEnd '\r')
+            |> Array.tryFind (fun l -> l.Contains $", {Month.toString (candidate 0)}, {search} Requirement ")
+        let availableLine = line "Available"
+        let totalLine = line "Total"
+        check.True($"the printed Available Requirement: %A{availableLine}", (availableLine |> Option.exists (fun l -> l.Contains "Available Requirement unreachable at $10,000;")))
+        let totalText = "$" + total.ToString("N0", Globalization.CultureInfo.InvariantCulture)
+        check.True($"the printed Total Requirement: %A{totalLine}", (totalLine |> Option.exists (fun l -> l.Contains $"Total Requirement {totalText};")))
 
     [<Fact>]
     member _.``REQ-MC-13.7 REQ-MC-12.4 progress gives as a candidate's Requirement the stored second-band grid amount at and above which every grid amount passes, when the candidate passes for good only inside the second band`` () =
-        Assert.Fail "placeholder: not yet written"
+        let check = Check()
+        use made = new Made()
+        // The Run with two grid bands, $10,000 steps up to $10,000 then $5,000 steps to the ceiling ($20,000): amounts
+        // $0, $10,000, $15,000 and $20,000. Stopped after its first unit, its Lives in the Available search at $10,000
+        // under the first value made bankrupt: the least amount at and above which every amount passes is $15,000, the
+        // second band's, not a multiple of the first band's step.
+        let p, _ =
+            prepareWith fixture (fun root ->
+                root.["test"].["gridBands"] <- JsonNode.Parse """[ { "step": 10000, "upTo": 10000 }, { "step": 5000, "upTo": null } ]""")
+        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt p.fiTestInputs.firstCorrelation AvailableSearch 10000.0)) 1 p
+        let points = pointsOf runId Main (first ()) (candidate 0) AvailableSearch
+        check.Equal<float list>([ 0.0; 10000.0; 15000.0; 20000.0 ], points |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e.Tail)
+        check.Equal<float option>(Some 15000.0, (aloneFrom points).least, Option.map ((+) 5000.0))
+        let entry = (entryFor (progressJson runId) "Main" (candidate 0)).Value
+        check.Equal<float option>(Some 15000.0, (reportedAlone entry (first ()) "Available").least, Option.map ((+) 5000.0))
+        check.True(
+            "the printed progress does not give $15,000 as the least passing Available amount",
+            (progressText runId).Contains $"correlation {first ()}, Available: least passing $15,000,")
 
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress on a stored Run holding no per-Life outcomes names its wrong-way pairs judged with the independent error, and says so`` () =
-        Assert.Fail "placeholder: not yet written"
+        let check = Check()
+        use made = new Made()
+        // A Run as ceilingFails (stopped after its first unit, its Lives at the Available search's ceiling, $20,000, under
+        // the first value made bankrupt), its grid points' per-Life outcomes then cleared, as a Run stored before they
+        // were kept. Progress judges every pair with the independent error: the pairs it names are exactly those that
+        // error finds on the stored points, each marked independent, and one line says so.
+        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt (first ()) AvailableSearch 20000.0)) 1 (p ())
+        clearLifeOutcomes runId
+        check.True("a grid point still holds per-Life outcomes", storedGridPoints runId |> List.forall (fun g -> g.bankruptLives.IsNone && g.stressFreeLives.IsNone))
+        let found = wrongWayFound runId
+        check.True($"no wrong-way pair from $10,000 to $20,000: %A{found}", found |> List.exists (fun w -> w.wwBankruptcy && not w.wwPaired && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
+        let lines = moreMoneyLines runId
+        let fallback = "Provisional: more money never worse: the stored grid points hold no per-Life outcomes, so pairs are judged with the independent error"
+        check.Equal<string list>(fallback :: (found |> List.map progressLineOf |> List.sort), lines.Head :: (lines.Tail |> List.sort), fun e -> e.Tail)
+        check.Equal(false, (progressJson runId).["wrongWayPaired"].GetValue<bool>(), not)

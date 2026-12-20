@@ -801,7 +801,41 @@ type ResultsStoreTests() =
 
     [<Fact>]
     member _.``REQ-MC-12.14 a stored Run's grid points read back each Life's bankruptcy and Stress-free outcome, Life by Life, as written`` () =
-        Assert.Fail "placeholder: not yet written"
+        // Two grid points of 11 and 19 Lives (neither a whole number of bytes), each Life's two outcomes invented and
+        // different at the two points; read back, every Life's outcome is as written and no point's outcomes are the
+        // other's. MC_PERTURB=1 flips Life 1's written bankruptcy outcome in the expectation, MC_PERTURB=2 Life 19's
+        // Stress-free outcome, so each comparison is seen to fail (f4-seen-to-fail.md).
+        let perturb =
+            match Environment.GetEnvironmentVariable "MC_PERTURB" with
+            | null
+            | "" -> 0
+            | text -> int text
+        let outcomes (lives: int) (every: int) (offset: int) = Array.init lives (fun k -> (k + offset) % every = 0)
+        inResultsTransaction (fun context ->
+            result {
+                let runId, scopeId = Guid.NewGuid(), Guid.NewGuid()
+                do! persistRunWithLives context runId scopeId [ retirementLife runId scopeId ]
+                let point (amount: float) (bankrupt: bool[]) (stressFree: bool[]) : GridPoint.GridPoint =
+                    { scopeId = scopeId; candidate = Month.create 2056 4; search = AvailableSearch; amountToday = amount * 1.0<usdToday>
+                      passed = false; decidedBy = ByCounts; livesEvaluated = bankrupt.Length
+                      bankruptCount = bankrupt |> Array.filter id |> Array.length
+                      stressFreeCount = stressFree |> Array.filter id |> Array.length
+                      bankruptLives = Some(LifeBits.ofArray bankrupt); stressFreeLives = Some(LifeBits.ofArray stressFree) }
+                let written =
+                    [ 1_200_000.0, outcomes 11 3 0, outcomes 11 2 1
+                      1_250_000.0, outcomes 19 4 1, outcomes 19 3 2 ]
+                do! written |> List.map (fun (a, b, f) -> point a b f) |> GridPoint.persistBatch context
+                let! read = runId |> GridPoint.fetchByRunId context
+                written
+                |> List.iter (fun (amount, bankrupt, stressFree) ->
+                    let back = read |> List.find (fun g -> float g.amountToday = amount)
+                    let lifeByLife (bits: LifeBits.LifeBits option) = [ for n in 1 .. back.livesEvaluated -> LifeBits.get bits.Value n ]
+                    let expectedBankrupt = bankrupt |> Array.mapi (fun k x -> if perturb = 1 && k = 0 then not x else x) |> List.ofArray
+                    let expectedStressFree =
+                        stressFree |> Array.mapi (fun k x -> if perturb = 2 && k = 18 then not x else x) |> List.ofArray
+                    Assert.Equal<bool list>(expectedBankrupt, lifeByLife back.bankruptLives)
+                    Assert.Equal<bool list>(expectedStressFree, lifeByLife back.stressFreeLives))
+            })
 
 // Carried from slice 12 (s12-carried.md), written in slice 14: a Run made through the CLI (form 5) against the shared
 // SonOfLeo fixture, then SonOfLeo's data for its as-of date changed, then the Run explained (its report). The harness is
