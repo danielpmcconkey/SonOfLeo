@@ -109,8 +109,8 @@ let private ctxOf (r: Retirement) = r.settings.ctx
 let private tablesOf (r: Retirement) = r.settings.tables
 
 /// The primary Person's earnings record at the Retirement Date: the configured years before the as-of year, each
-/// working year the Projection Life closed, and the Retirement Date's year at its wages before the date (as the
-/// Retirement Date's year counts them for tax) capped at that year's wage base; nothing after.
+/// working year the Projection Life closed, and the Retirement Date's year at its wages before the date (as tax counts
+/// them, with pre-tax plan deferrals added back, REQ-MC-3.19) capped at that year's wage base; nothing after.
 let primaryEarningsRecord
     (ctx: Context)
     (valueOf: RulesProjection.RulesValue)
@@ -120,7 +120,7 @@ let primaryEarningsRecord
     let configured = (configuration ctx.household).socialSecurity.primary.earningsRecord
     let asOfYear = Month.year (firstMonth ctx.household)
     let retirementYear = Month.year retirementDate
-    let wages = if accumulatorYear s = retirementYear then wagesSoFar s else 0.0<usd>
+    let wages = if accumulatorYear s = retirementYear then socialSecurityWagesSoFar s else 0.0<usd>
     result {
         do! EarningsRecord.confirmConfiguredYears asOfYear configured
         let! wageBase = valueOf retirementYear EarningsRecord.wageBaseRow

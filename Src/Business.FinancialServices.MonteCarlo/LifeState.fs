@@ -274,6 +274,11 @@ let setEmployerContributionOwed (amount: float<usd>) (paidMonth: Month.Month) (s
 let wagesSoFar (s: LifeState) : float<usd> =
     baseSalaryPaid s - pretaxDeferrals s - hsaEmployeeContributions s + bonusPaid s + vestingPaid s
 
+/// The year's wages as the Social Security earnings record counts them (REQ-MC-3.19): wagesSoFar with the employee
+/// pre-tax plan deferrals (salary and bonus) added back, since they are covered wages; contributions to the Person's own
+/// HSA stay out.
+let socialSecurityWagesSoFar (s: LifeState) : float<usd> = wagesSoFar s + pretaxDeferrals s
+
 /// The year's gross wages, the next year's prior-year wages for the Roth catch-up test: the base salary, bonus and
 /// vesting proceeds paid, nothing deducted.
 let grossWagesSoFar (s: LifeState) : float<usd> = baseSalaryPaid s + bonusPaid s + vestingPaid s

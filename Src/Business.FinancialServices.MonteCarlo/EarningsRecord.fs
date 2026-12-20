@@ -25,8 +25,9 @@ let configuredLevel (level: FutureEarningsLevel) (wageGrowth: float<usd/usdToday
     | WageBase -> wageBase
     | TodayAmount amount -> min (amount * wageGrowth) wageBase
 
-/// The Retirement Date year's earnings: that year's wages before the Retirement Date as income tax counts them
-/// (so without pre-tax deferrals), capped at the wage base.
+/// The Retirement Date year's earnings: that year's wages before the Retirement Date as the earnings record counts
+/// them (income tax's wages with pre-tax plan deferrals added back, LifeState.socialSecurityWagesSoFar), capped at the
+/// wage base.
 let retirementYearEarnings (wages: float<usd>) (wageBase: float<usd>) : float<usd> = max 0.0<usd> (min wages wageBase)
 
 /// The primary Person's whole record for a Retirement Date: the configured years before the as-of year, the

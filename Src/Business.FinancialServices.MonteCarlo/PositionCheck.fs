@@ -30,7 +30,9 @@ let positionAt (ruleOf55Age: int) (household: HouseholdConfig) (candidate: Month
             let facts =
                 { kind = account.kind
                   ownerBirthdate = ownerBirthdate account
-                  isPrimarysLastEmployerPlan = account.accountName = c.employment.employerPlan.account
+                  isPrimarysLastEmployerPlan =
+                    account.accountName = c.employment.employerPlan.account
+                    || c.employment.employerPlan.rothAccount = Some account.accountName
                   permitsPartialWithdrawalsAfterSeparation = c.employment.employerPlan.permitsPartialWithdrawalsAfterSeparation }
             let rolled = rolledIntoRothIraAtRetirement household account.accountName
             match classifyAfterRollover ruleOf55Age primaryBirthdate candidate candidate rolled facts with

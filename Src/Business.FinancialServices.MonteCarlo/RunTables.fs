@@ -81,7 +81,8 @@ let private accountEntries (h: HouseholdConfig) : AccountEntry list =
         accounts h
         |> List.filter (fun a -> a.kind <> Brokerage)
         |> List.mapi (fun i a ->
-            let isLastPlan = a.accountName = plan.account
+            // The primary Person's last employer plan: its pre-tax account and its designated Roth account.
+            let isLastPlan = a.accountName = plan.account || plan.rothAccount = Some a.accountName
             { index = brokerage.Length + i
               kind = a.kind
               owner = a.owner

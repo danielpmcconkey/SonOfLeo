@@ -90,6 +90,8 @@ type private Source =
     | TaxDeferred of accounts: int list * capped: bool
     | BrokerageAccount
     | RothContributionBasis
+    // The designated Roth account the rule of 55 reaches (REQ-MC-9.3, 9.11): its earnings carry no additional tax.
+    | RothEmployerPlanUnderRuleOf55
     | RothWithoutAdditionalTax
 
 let private accountClassHolding (s: LifeState) (account: int) (c: AssetClass) : float<usd> =
@@ -217,10 +219,14 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
     let rothAccounts () =
         TaxDeferredOrder.byBalanceWithinKindAndOwner ctx ctx.rothByKindAndOwner (fun _ -> true) s
 
-    let drawRoth (conversionYears: int) (basisOnly: bool) =
+    let primaryBirthdate = (primary ctx.household).birthdate
+    let underRuleOf55 (facts: Availability.AccountFacts) =
+        Availability.ruleOf55 ctx.ruleOf55Age primaryBirthdate retirementDate facts
+    let drawRoth (conversionYears: int) (basisOnly: bool) (ruleOf55Only: bool) =
         for account in rothAccounts () do
-            if need > 0.0<usd> then
-                let facts = ProjectionLife.accountFacts ctx account
+            let facts = ProjectionLife.accountFacts ctx account
+            let ruleOf55 = facts.kind = RothEmployerPlan && underRuleOf55 facts
+            if need > 0.0<usd> && (not ruleOf55Only || ruleOf55) then
                 let fiftyNineAndAHalf = ownerIsFiftyNineAndAHalf ctx account month
                 let balance = accountBalance account s
                 let basis = contributionBasis account s
@@ -231,7 +237,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                     | RothIra, false ->
                         withoutAdditionalTax conversionYears fiftyNineAndAHalf year basis conversions[account] balance
                     | _, true -> 0.0<usd>
-                    | _, false -> employerPlanWithoutAdditionalTax fiftyNineAndAHalf false basis balance
+                    | _, false -> employerPlanWithoutAdditionalTax fiftyNineAndAHalf ruleOf55 basis balance
                 let amount = min need permitted
                 if amount > 0.0<usd> then
                     // Splitting the sale between classes can return a hair more than asked; never count it as
@@ -241,7 +247,7 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
                         if facts.kind = RothIra then
                             split conversionYears fiftyNineAndAHalf year basis conversions[account] balance got
                         else
-                            splitEmployerPlan fiftyNineAndAHalf false basis balance got
+                            splitEmployerPlan fiftyNineAndAHalf ruleOf55 basis balance got
                     setContributionBasis account parts.basisAfter s
                     conversions[account] <- parts.conversionsAfter
                     rothWithdrawals.Add { account = account; split = parts }
@@ -266,8 +272,9 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             else
                 drawTaxDeferred accounts None |> ignore
         | BrokerageAccount -> drawBrokerage ()
-        | RothContributionBasis -> drawRoth conversionYears true
-        | RothWithoutAdditionalTax -> drawRoth conversionYears false
+        | RothContributionBasis -> drawRoth conversionYears true false
+        | RothEmployerPlanUnderRuleOf55 -> drawRoth conversionYears false true
+        | RothWithoutAdditionalTax -> drawRoth conversionYears false false
         before - need
 
     let payFromHsa () : Result<(int * Hsa.Withdrawal) list, MonteCarloError> =
@@ -357,10 +364,11 @@ let fundMonth (ctx: Context) (tables: FutureTables) (inputs: MonthInputs) (s: Li
             let withinCaps, exhausted =
                 match band with
                 | BeforeFiftyNineAndAHalf ->
-                    [ BrokerageAccount; TaxDeferred(ruleOf55Available, true); RothContributionBasis ],
+                    [ BrokerageAccount; TaxDeferred(ruleOf55Available, true); RothContributionBasis; RothEmployerPlanUnderRuleOf55 ],
                     [ BrokerageAccount
                       TaxDeferred(ruleOf55Available, false)
                       RothContributionBasis
+                      RothEmployerPlanUnderRuleOf55
                       TaxDeferred(available, false)
                       RothWithoutAdditionalTax ]
                 | FiftyNineAndAHalfToSixtyFive

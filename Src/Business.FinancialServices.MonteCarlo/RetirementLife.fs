@@ -134,18 +134,23 @@ let private live
     let m0 = inputs.retirementDate
     let last = lastMonth inputs
     let horizon = ctx.runTables.lastMonth
-    let annuities = FundedRatio.annuities inputs.fundedRatioRates (FundedRatio.scheduleFor ctx m0 inputs.socialSecurityPaid)
     let t0 = TaxSettlement.start ctx m0 s
-    let fundedRatioAt (r: Retirement) (month: Month.Month) (o: MonthOutcome) (levels: FundedRatio.SocialSecurityLevel list) =
-        let health =
-            FundedRatio.healthcareLevel o.funded.outflows.primaryHealthcare
-            + FundedRatio.healthcareLevel o.funded.outflows.spouseHealthcare
+    let fundedRatioAt
+        (annuities: FundedRatio.Annuities)
+        (month: Month.Month)
+        (health: FundedRatio.PersonHealthLevel)
+        (levels: FundedRatio.SocialSecurityLevel list)
+        =
+        // Both Persons' healthcare levels are the household's in the month; the schedule decides who pays which.
+        let health = [ health; health ]
         let levels: FundedRatio.Levels =
             { prices = WorkingLife.inflationThrough tables month
               healthcare = health
               socialSecurity = levels }
         FundedRatio.compute annuities month levels (FundedRatio.assets c.test.withdrawalTaxRate s)
     result {
+        let! schedule = FundedRatio.scheduleFor ctx m0 inputs.socialSecurityPaid
+        let annuities = FundedRatio.annuities inputs.fundedRatioRates schedule
         let! r =
             RetirementMonth.prepare ctx inputs.future tables m0 inputs.socialSecurityPaid inputs.spouseIncomeCounted s
         let scratch = AnnualPlan.scratchFor r s
@@ -217,16 +222,20 @@ let private live
             if month > last then
                 Ok()
             else
-                match monthOf month plan t |> Result.bind (fun m -> levelsFor month |> Result.map (fun l -> m, l)) with
+                match
+                    monthOf month plan t
+                    |> Result.bind (fun m -> levelsFor month |> Result.map (fun l -> m, l))
+                    |> Result.bind (fun (m, l) -> FundedRatio.personHealthLevel r month |> Result.map (fun h -> m, l, h))
+                with
                 | Error e -> Error e
-                | Ok((g, rollover, arrangement, plan, made, conversion, outcome, next), ssLevels) ->
+                | Ok((g, rollover, arrangement, plan, made, conversion, outcome, next), ssLevels, health) ->
                     match made with
                     | Some settled ->
                         plans.Value <- plans.Value + 1
                         if not settled then
                             unsettledPlans.Value <- unsettledPlans.Value + 1
                     | None -> ()
-                    let ratio = fundedRatioAt r month outcome ssLevels
+                    let ratio = fundedRatioAt annuities month health ssLevels
                     let i = Month.monthsFrom tables.firstMonth month
                     let sold, bought = equityTraded outcome
                     let sale =

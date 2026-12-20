@@ -358,10 +358,11 @@ let scheduledBenefitWith
                 let! workerPia = piaOf worker levelMonth
                 let! fraction = frozenValue Rows.spousalFraction rules
                 let! factor = spousalFactor rules person.birthdate start
+                // 42 USC 402(k)(3)(A), 402(q)(1), 402(q)(3)(B): own benefit, reduced at the worker rate, plus the
+                // excess of the spousal benefit over own PIA, reduced at the spousal rate, never below zero.
                 let half = fraction * float workerPia
-                let spousal = dollars (half * factor)
                 let excess = dollars (max 0.0 (half - float ownPia) * factor)
-                return min (max own spousal) (own + excess)
+                return own + excess
     }
 
 let scheduledBenefitAtLevel
@@ -390,8 +391,8 @@ let scheduledBenefitFrom
     scheduledBenefitWith rules piaOf person worker month month
 
 /// The Person's scheduled benefit for the month, on their own record and the worker's (the other Person). From the
-/// spousal start, the smaller of the larger of own and spousal benefit, and own benefit plus the reduced excess of
-/// half the worker's PIA over own PIA. Each monthly amount is rounded down to the dollar after reductions.
+/// spousal start, own benefit plus the excess of half the worker's PIA over own PIA, reduced at the spousal rate for
+/// the spousal start, never below zero (the law's reading). Each monthly amount is rounded down to the dollar after reductions.
 let scheduledBenefit
     (rules: RulesData)
     (valueOf: RulesProjection.RulesValue)

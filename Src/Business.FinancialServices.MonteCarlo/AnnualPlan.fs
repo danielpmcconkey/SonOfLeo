@@ -32,8 +32,9 @@ let fullyRelaxedFrom = 80
 let convergence = 1.0<usd>
 
 /// The year's plan, from its first month (January, or the Retirement Date's month) to December.
-/// plannedWithdrawal is the year's planned tax-deferred withdrawal, taken in equal parts over the plan's months whose
-/// band draws tax-deferred accounts first (taxDeferredFirstMonths); taxEstimate is paid in equal instalments and the
+/// plannedWithdrawal is the year's planned tax-deferred withdrawal: its 59½–65 part (middleFraction of it) is taken in
+/// equal parts over the plan's 59½–65 months (middleMonths) only, and the rest, the from-65 part, in equal parts over
+/// the months from 65 only (REQ-MC-9.2, Age bands); taxDeferredFirstMonths counts both; taxEstimate is paid in equal instalments and the
 /// expected credit shared equally over the plan's months (`months`, to December). expectedRequiredOutflows is the
 /// projected months' required outflows, each Lump Sum due in them included.
 /// The caps are in the measures the rooms are counted in: acaCap in ACA income counted month by month (AcaCap.
@@ -48,7 +49,10 @@ type Plan =
       projectedMonths: int
       bands: AgeBand[]
       taxDeferredFirstMonths: int
+      middleMonths: int
       plannedWithdrawal: float<usd>
+      // The 59½–65 part's share of the planned withdrawal (0 to 1).
+      middleFraction: float
       taxEstimate: float<usd>
       expectedCredit: float<usd>
       rothConversion: float<usd>
@@ -78,6 +82,9 @@ type Solved = { plan: Plan; settled: bool }
 /// them, over them; none when nothing is expected; held to [0, 1].
 let withholdingShareOf (taxWith: float<usd>) (taxWithout: float<usd>) (expected: float<usd>) : float =
     if expected <= 0.0<usd> then 0.0 else min 1.0 (max 0.0 (float ((taxWith - taxWithout) / expected)))
+
+/// The planned withdrawal's 59½–65 part; the rest is the from-65 part.
+let middlePartOf (plan: Plan) : float<usd> = plan.plannedWithdrawal * min 1.0 (max 0.0 plan.middleFraction)
 
 let private planIndex (plan: Plan) (month: Month.Month) : int =
     min (plan.projectedMonths - 1) (max 0 (Month.monthsFrom plan.start month))
@@ -112,10 +119,10 @@ let valuesFor (plan: Plan) (month: Month.Month) (t: TaxState) : PlanValues =
     let i = planIndex plan month
     let aca, bracket = rooms plan month t
     { plannedWithdrawal =
-        if plan.bands[i] = BeforeFiftyNineAndAHalf then
-            0.0<usd>
-        else
-            monthlyPart plan.plannedWithdrawal plan.taxDeferredFirstMonths
+        match plan.bands[i] with
+        | BeforeFiftyNineAndAHalf -> 0.0<usd>
+        | FiftyNineAndAHalfToSixtyFive -> monthlyPart (middlePartOf plan) plan.middleMonths
+        | FromSixtyFive -> monthlyPart (plan.plannedWithdrawal - middlePartOf plan) (plan.taxDeferredFirstMonths - plan.middleMonths)
       capRoom = tighterRoom aca bracket
       taxInstalment = instalment plan.taxEstimate plan.start
       creditShare = plan.expectedCredit / float plan.months
@@ -378,6 +385,8 @@ let makeWith
     let taxDeferredFirstMonths = bands |> Array.filter (fun b -> b <> BeforeFiftyNineAndAHalf) |> Array.length
     let hasMiddleBand = bands |> Array.contains FiftyNineAndAHalfToSixtyFive
     let hasFromSixtyFive = bands |> Array.contains FromSixtyFive
+    let middleMonths = bands |> Array.filter (fun b -> b = FiftyNineAndAHalfToSixtyFive) |> Array.length
+    let sixtyFiveMonths = taxDeferredFirstMonths - middleMonths
     let overlay = DeterministicPath.apply path r.future r.settings.tables planStart lastMonth scratch.overlay
     let projected =
         { r with
@@ -460,11 +469,8 @@ let makeWith
                         + f.funded.longTermGain
                         + f.funded.rothEarningsWithdrawn
                         + refilled
-                    let monthNeed =
-                        if bands[k] = FiftyNineAndAHalfToSixtyFive then
-                            max 0.0<usd> (f.outflows.total - hsaPaid f.funded - f.funded.householdCashUsed)
-                        else
-                            0.0<usd>
+                    // The year's need: each month's required outflows less what household cash and the HSA paid.
+                    let monthNeed = max 0.0<usd> (f.outflows.total - hsaPaid f.funded - f.funded.householdCashUsed)
                     go (k + 1) (need + monthNeed) (outflows + f.outflows.total) (refillGains + refilled) next
         result {
             let! need, outflows, refillGains, tEnd = go 0 0.0<usd> 0.0<usd> 0.0<usd> t0
@@ -474,7 +480,8 @@ let makeWith
             return
                 { income = tEnd.income
                   tax = tax
-                  needOfMiddleBand = need
+                  // Split between the bands by their months (REQ-MC-9.2, Age bands).
+                  needOfMiddleBand = need * float middleMonths / float projectedMonths
                   outflows = outflows
                   brokerageSold = sold
                   brokerageGainShare = gainShare
@@ -581,7 +588,12 @@ let makeWith
             let monthsBefore = projectedMonths - taxDeferredFirstMonths
             let share (count: int) = need * float count / float projectedMonths
             let soldBefore = max 0.0<usd> (share monthsBefore)
-            let soldAfter = max 0.0<usd> (share taxDeferredFirstMonths - plan.plannedWithdrawal)
+            // Each band's share is met first by that band's part of the planned withdrawal.
+            let middlePart = middlePartOf plan
+            let sixtyFivePart = plan.plannedWithdrawal - middlePart
+            let soldMiddle = max 0.0<usd> (share middleMonths - middlePart)
+            let soldSixtyFive = max 0.0<usd> (share sixtyFiveMonths - sixtyFivePart)
+            let soldAfter = soldMiddle + soldSixtyFive
             let wanted = soldBefore + soldAfter
             let sold = min wanted (max 0.0<usd> b.brokerage)
             let beyond = wanted - sold
@@ -626,14 +638,19 @@ let makeWith
             // The income still planned from each month: each month's own Social Security, rent less the rental's
             // expenses, spouse's income and planned part, every later month's investment income, and the RMD still
             // due in December.
-            let part = if taxDeferredFirstMonths = 0 then 0.0<usd> else plan.plannedWithdrawal / float taxDeferredFirstMonths
+            let middleEach = monthlyPart middlePart middleMonths
+            let sixtyFiveEach = monthlyPart sixtyFivePart sixtyFiveMonths
             let acaStill = Array.zeroCreate projectedMonths
             let taxDeferredStill = Array.zeroCreate projectedMonths
             let mutable acaFrom = topUp
             let mutable taxDeferredFrom = topUp
             for k in projectedMonths - 1 .. -1 .. 0 do
                 let struct (paid: MonthIncome, out: MonthOutflows, dep: float<usd>) = b.monthly[k]
-                let planned = if bands[k] = BeforeFiftyNineAndAHalf then 0.0<usd> else part
+                let planned =
+                    match bands[k] with
+                    | BeforeFiftyNineAndAHalf -> 0.0<usd>
+                    | FiftyNineAndAHalfToSixtyFive -> middleEach
+                    | FromSixtyFive -> sixtyFiveEach
                 acaFrom <-
                     acaFrom
                     + paid.primarySocialSecurity.paid
@@ -648,20 +665,29 @@ let makeWith
                 acaStill[k] <- acaFrom
                 taxDeferredStill[k] <- taxDeferredFrom
                 if k > 0 then acaFrom <- acaFrom + b.dividendsPerMonth + b.interestPerMonth
-            let middleMonths = bands |> Array.filter (fun band -> band = FiftyNineAndAHalfToSixtyFive) |> Array.length
             let gainShare = min 1.0 (max 0.0 (b.shortTermShare + b.longTermShare))
-            let perMonthSold = if taxDeferredFirstMonths = 0 then 0.0<usd> else min soldAfter (max 0.0<usd> (b.brokerage - soldBefore)) / float taxDeferredFirstMonths
+            // What the brokerage can sell after the months before 59½, shared between the bands as each wanted.
+            let soldAfterHeld = min soldAfter (max 0.0<usd> (b.brokerage - soldBefore))
+            let heldShare = if soldAfter > 0.0<usd> then float (soldAfterHeld / soldAfter) else 0.0
+            let perMonthSold (band: AgeBand) =
+                match band with
+                | BeforeFiftyNineAndAHalf -> 0.0<usd>
+                | FiftyNineAndAHalfToSixtyFive -> monthlyPart (soldMiddle * heldShare) middleMonths
+                | FromSixtyFive -> monthlyPart (soldSixtyFive * heldShare) sixtyFiveMonths
             Ok
                 { income = income
                   tax = tax
                   needOfMiddleBand = max 0.0<usd> (share middleMonths)
                   outflows = outflows
-                  brokerageSold = bands |> Array.map (fun band -> if band = BeforeFiftyNineAndAHalf then 0.0<usd> else perMonthSold)
+                  brokerageSold = bands |> Array.map perMonthSold
                   brokerageGainShare = Array.create projectedMonths gainShare
                   refillGains = refillGainsST + refillGainsLT
                   yearEnd = yearEnd
                   // What the planned withdrawal draws beyond the part of the year's need it meets, and the top-up.
-                  expectedExcess = max 0.0<usd> (plan.plannedWithdrawal - max 0.0<usd> (share taxDeferredFirstMonths)) + topUp
+                  expectedExcess =
+                    max 0.0<usd> (middlePart - max 0.0<usd> (share middleMonths))
+                    + max 0.0<usd> (sixtyFivePart - max 0.0<usd> (share sixtyFiveMonths))
+                    + topUp
                   acaStillPlanned = acaStill
                   taxDeferredStillPlanned = taxDeferredStill }
 
@@ -704,7 +730,9 @@ let makeWith
           projectedMonths = projectedMonths
           bands = bands
           taxDeferredFirstMonths = taxDeferredFirstMonths
+          middleMonths = middleMonths
           plannedWithdrawal = 0.0<usd>
+          middleFraction = if taxDeferredFirstMonths = 0 then 0.0 else float middleMonths / float taxDeferredFirstMonths
           taxEstimate = 0.0<usd>
           expectedCredit = 0.0<usd>
           rothConversion = conversion
@@ -758,38 +786,40 @@ let makeWith
             match hasFromSixtyFive, bracketTop with
             | true, Some top -> BracketFill.fill rules t.carriedTax without top plan.bracketFill
             | _ -> 0.0<usd>
+        // The 59½–65 part: that band's share of the need, within the ACA room. The from-65 part: what fills the bracket
+        // beyond it, within the room it leaves (REQ-MC-9.2, Age bands).
+        let middleWanted = if hasMiddleBand then max 0.0<usd> m.needOfMiddleBand else 0.0<usd>
+        let sixtyFiveWanted = if hasFromSixtyFive then max 0.0<usd> (fill - middleWanted) else 0.0<usd>
         let middle =
             match atCap with
-            | Some room when hasMiddleBand -> min m.needOfMiddleBand room
-            | _ when hasMiddleBand -> m.needOfMiddleBand
-            | _ -> 0.0<usd>
+            | Some room -> min middleWanted room
+            | None -> middleWanted
         let sixtyFive =
-            match atCap with
-            | Some room when hasFromSixtyFive -> min fill room
-            | _ when hasFromSixtyFive -> fill
-            | _ -> 0.0<usd>
-        let withinCap = max middle sixtyFive
+            if not hasFromSixtyFive then 0.0<usd>
+            else
+                match atCap with
+                | Some room -> min (max 0.0<usd> (fill - middle)) (max 0.0<usd> (room - middle))
+                | None -> sixtyFiveWanted
+        let withinCap = middle + sixtyFive
         let withdrawal = if taxDeferredFirstMonths = 0 then 0.0<usd> else max rmds withinCap
+        // A required distribution beyond the parts falls to the from-65 months where the year has them.
+        let middleAmount = if hasFromSixtyFive then middle else withdrawal
+        let middleFraction =
+            if withdrawal > 0.0<usd> then float (middleAmount / withdrawal)
+            elif hasMiddleBand && not hasFromSixtyFive then 1.0
+            elif hasFromSixtyFive && not hasMiddleBand then 0.0
+            else float middleMonths / float (max 1 taxDeferredFirstMonths)
         let acaAtYearEnd = AcaCap.additiveIncome m.income
         // Where the cap holds the planned withdrawal back, the plan takes its year to the cap, so the credit expected
         // is the credit at the cap: solved together with the withdrawal, not on a projection that has not yet reached
         // it (which would step over the credit's cliff and back).
-        let middleHeld =
-            hasMiddleBand
-            && (match atCap with
-                | Some room -> room < m.needOfMiddleBand
-                | None -> false)
-        let fillHeld =
-            hasFromSixtyFive
-            && (match atCap with
-                | Some room -> room < fill
-                | None -> false)
-        let middleBinds = hasMiddleBand && (not hasFromSixtyFive || middle >= sixtyFive)
         let capHolds =
             taxDeferredFirstMonths > 0
             && withdrawal = withinCap
             && withinCap > 0.0<usd>
-            && (if middleBinds then middleHeld else fillHeld)
+            && (match atCap with
+                | Some room -> room < middleWanted + sixtyFiveWanted
+                | None -> false)
         // The year the next pass projects is at the cap, unless outflows the cap cannot hold back take it beyond (draws
         // past the order's caps): only a planned withdrawal above the one now solved comes back. So beyond the credit's
         // cliff the credit expected is none, and from no credit the plan reaches the smaller-credit year (design I-9).
@@ -803,6 +833,7 @@ let makeWith
         |> Result.map (fun credit ->
         { plan with
             plannedWithdrawal = withdrawal
+            middleFraction = middleFraction
             taxEstimate = max 0.0<usd> m.tax.lifeTax
             expectedCredit = max 0.0<usd> credit
             bracketFill = fill

@@ -15,15 +15,17 @@ type Availability =
 type AccountFacts =
     { kind: AccountKind
       ownerBirthdate: LocalDate
+      // The account is part of the primary Person's last employer plan: its pre-tax account or its designated Roth
+      // account (the Roth employer plan the configuration names for the primary Person's Roth deferrals).
       isPrimarysLastEmployerPlan: bool
       permitsPartialWithdrawalsAfterSeparation: bool }
 
 /// The rule of 55, the one judgement of it: separation (the Retirement Date) in or after the calendar year the primary
 /// Person turns the rules data's rule-of-55 age. It reaches only the plan the configuration names as the primary
-/// Person's last, not its Roth part. A Person attains an age the day before the birthday, so one born on January 1
+/// Person's last and the designated Roth account in that plan (REQ-MC-9.11), nothing else. A Person attains an age the day before the birthday, so one born on January 1
 /// turns it in the year before.
 let ruleOf55 (ruleOf55Age: int) (primaryBirthdate: LocalDate) (retirementDate: Month.Month) (facts: AccountFacts) : bool =
-    facts.kind = EmployerPlan
+    (facts.kind = EmployerPlan || facts.kind = RothEmployerPlan)
     && facts.isPrimarysLastEmployerPlan
     && facts.permitsPartialWithdrawalsAfterSeparation
     && Month.year retirementDate >= Ages.yearTurning primaryBirthdate ruleOf55Age
@@ -42,7 +44,8 @@ let classify
     | Hsa -> NotCountable
     | Brokerage -> Available
     | _ when ownerIsFiftyNineAndAHalf -> Available
-    | EmployerPlan when ruleOf55 -> Available
+    | EmployerPlan
+    | RothEmployerPlan when ruleOf55 -> Available
     | RothIra -> ContributionBasisOnly
     | EmployerPlan
     | Ira

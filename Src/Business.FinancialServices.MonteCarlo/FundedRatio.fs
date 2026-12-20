@@ -52,41 +52,75 @@ let rates (expectedInflation: float) (realDiscountRate: float) (medicalTrend: fl
       discount = DeterministicMath.monthlyRate ((1.0 + realDiscountRate) * (1.0 + expectedInflation) - 1.0)
       annualWages = annualWages }
 
+/// One Person's healthcare in the present value, by month (REQ-MC-11.1, the Funded Ratio): the marketplace age curve's
+/// ratio for their age on the month's first day before their Medicare month (0 from it), and 1 in each month they are on
+/// Medicare (0 before).
+type PersonHealthSchedule =
+    { marketplaceRatio: float[]
+      onMedicare: float[] }
+
 /// The Life's flows by month from `first` to `last` (the Horizon's last month): the price-indexed Floor Lines and every
-/// Lump Sum in today's dollars; the fixed nominal Floor Lines and Loan payments less rent; and the fraction of each
+/// Lump Sum in today's dollars; the fixed nominal Floor Lines and Loan payments less rent; the fraction of each
 /// scheduled Social Security benefit the Life is paid: the payable fraction, or 1 in the scheduled-benefits
-/// sensitivity, whose Lives are judged on the benefits they are paid.
+/// sensitivity, whose Lives are judged on the benefits they are paid; and each Person's healthcare schedule, the
+/// primary Person's then the spouse's.
 type Schedule =
     { first: Month.Month
       last: Month.Month
       priceIndexedToday: float<usdToday>[]
       fixedNominal: float<usd>[]
-      payableFraction: float[] }
+      payableFraction: float[]
+      persons: PersonHealthSchedule list }
 
-let scheduleFor (ctx: Context) (retirementDate: Month.Month) (paid: SocialSecurityPaid) : Schedule =
+let scheduleFor (ctx: Context) (retirementDate: Month.Month) (paid: SocialSecurityPaid) : Result<Schedule, MonteCarloError> =
     let t = ctx.runTables
     let first = retirementDate
     let last = t.lastMonth
     let count = max 0 (Month.monthsFrom first last + 1)
     let monthAt k = first |> Month.addMonths k
-    { first = first
-      last = last
-      priceIndexedToday =
-        Array.init count (fun k ->
-            let month = monthAt k
-            let f = floorFor t retirementDate month
-            let i = monthIndex t month
-            f.priceIndexedToday + f.priceIndexedRentalToday + t.lumpSumsPortfolioToday[i] + t.lumpSumsEarningsToday[i])
-      fixedNominal =
-        Array.init count (fun k ->
-            let month = monthAt k
-            let f = floorFor t retirementDate month
-            f.fixedNominal + f.fixedNominalRental - rentFor t retirementDate month)
-      payableFraction =
-        Array.init count (fun k ->
-            match paid with
-            | Payable -> RulesProjection.payableFraction ctx.rules (Month.year (monthAt k))
-            | Scheduled -> 1.0) }
+    let curve = (RulesData.tables ctx.rules).ageCurve
+    let personSchedule (birthdate: NodaTime.LocalDate) : Result<PersonHealthSchedule, MonteCarloError> =
+        let ratios = Array.zeroCreate count
+        let medicare = Array.zeroCreate count
+        let rec fill (k: int) =
+            if k = count then
+                Ok { marketplaceRatio = ratios; onMedicare = medicare }
+            else
+                let month = monthAt k
+                if Medicare.isCovered birthdate month then
+                    medicare[k] <- 1.0
+                    fill (k + 1)
+                else
+                    match Marketplace.ageCurveRatio curve (Ages.ageInMonths birthdate month / 12) with
+                    | Error e -> Error e
+                    | Ok ratio ->
+                        ratios[k] <- ratio
+                        fill (k + 1)
+        fill 0
+    result {
+        let! primarySchedule = personSchedule (primary ctx.household).birthdate
+        let! spouseSchedule = personSchedule (spouse ctx.household).birthdate
+        return
+            { first = first
+              last = last
+              priceIndexedToday =
+                Array.init count (fun k ->
+                    let month = monthAt k
+                    let f = floorFor t retirementDate month
+                    let i = monthIndex t month
+                    f.priceIndexedToday + f.priceIndexedRentalToday + t.lumpSumsPortfolioToday[i] + t.lumpSumsEarningsToday[i])
+              fixedNominal =
+                Array.init count (fun k ->
+                    let month = monthAt k
+                    let f = floorFor t retirementDate month
+                    f.fixedNominal + f.fixedNominalRental - rentFor t retirementDate month)
+              payableFraction =
+                Array.init count (fun k ->
+                    match paid with
+                    | Payable -> RulesProjection.payableFraction ctx.rules (Month.year (monthAt k))
+                    | Scheduled -> 1.0)
+              persons = [ primarySchedule; spouseSchedule ] }
+    }
 
 /// What the present value of the flows after each month is, per unit of each flow's level in that month, by backward
 /// recursion over the schedule: each a sum over the months after the month, discounted to its end.
@@ -96,6 +130,10 @@ type Annuities =
       priceIndexed: float<usdToday>[]
       fixedNominal: float<usd>[]
       healthcare: float[]
+      // By Person (the schedule's order): Σ over the months after k of the marketplace ratio, and of the Medicare
+      // months, each growing at the healthcare rate and discounted.
+      marketplace: float[] list
+      medicare: float[] list
       // Suffix sums of the payable fraction, growing at prices and at wages: from month j, Σ payable(i) r^(i − j).
       payableAtPrices: float[]
       payableAtWages: float[] }
@@ -118,11 +156,18 @@ let annuities (rates: Rates) (schedule: Schedule) : Annuities =
     for j in n - 1 .. -1 .. 0 do
         prices[j] <- schedule.payableFraction[j] + rp * prices[j + 1]
         wages[j] <- schedule.payableFraction[j] + rw * wages[j + 1]
+    let ahead (weights: float[]) =
+        let a = Array.zeroCreate n
+        for k in n - 2 .. -1 .. 0 do
+            a[k] <- rh * (weights[k + 1] + a[k + 1])
+        a
     { schedule = schedule
       rates = rates
       priceIndexed = priceIndexed
       fixedNominal = fixedNominal
       healthcare = healthcare
+      marketplace = schedule.persons |> List.map (fun p -> ahead p.marketplaceRatio)
+      medicare = schedule.persons |> List.map (fun p -> ahead p.onMedicare)
       payableAtPrices = prices
       payableAtWages = wages }
 
@@ -135,11 +180,19 @@ type SocialSecurityLevel =
       firstBenefitMonth: Month.Month
       spousalStart: Month.Month }
 
-/// The flows' levels in the month: the price level the Life has reached by the month's end, the household's healthcare
-/// charged in the month at full premium, and each Person's benefit.
+/// One Person's healthcare levels in the month, at full premium, as the Life's rules give them in the month whether or
+/// not the Person pays them yet: the age-21 benchmark marketplace premium, Medicare Part B and Part D with no surcharge
+/// plus the supplemental coverage, and the out-of-pocket cost.
+type PersonHealthLevel =
+    { benchmarkAge21: float<usd>
+      medicare: float<usd>
+      outOfPocket: float<usd> }
+
+/// The flows' levels in the month: the price level the Life has reached by the month's end, each Person's healthcare
+/// levels (the schedule's order), and each Person's benefit.
 type Levels =
     { prices: float<usd/usdToday>
-      healthcare: float<usd>
+      healthcare: PersonHealthLevel list
       socialSecurity: SocialSecurityLevel list }
 
 let private pow (x: float) (n: int) = DeterministicMath.intPow x (max 0 n)
@@ -179,7 +232,11 @@ let presentValue (a: Annuities) (month: Month.Month) (levels: Levels) : float<us
                 let combined = benefitAnnuity a k spousal first
                 let own = if spousal > first then benefitAnnuity a k first first - combined else 0.0
                 p.ownBenefit * own + p.combinedBenefit * combined)
-        levels.prices * a.priceIndexed[k] + a.fixedNominal[k] + levels.healthcare * a.healthcare[k] - socialSecurity
+        let healthcare =
+            List.zip3 levels.healthcare a.marketplace a.medicare
+            |> List.sumBy (fun (h, marketplace, medicare) ->
+                h.benchmarkAge21 * marketplace[k] + h.medicare * medicare[k] + h.outOfPocket * a.healthcare[k])
+        levels.prices * a.priceIndexed[k] + a.fixedNominal[k] + healthcare - socialSecurity
 
 /// The Funded Ratio at the month's end.
 let compute (a: Annuities) (month: Month.Month) (levels: Levels) (assets: float<usd>) : Value =
@@ -196,14 +253,22 @@ let assets (withdrawalTaxRate: float) (s: LifeState) : float<usd> =
             total <- total + v
     total
 
-/// One Person's healthcare in the month at full premium: the marketplace premium with no credit, or Medicare Part B
-/// and Part D with no surcharge and the supplemental coverage, and the month's out-of-pocket.
-let healthcareLevel (h: PersonHealthcare) : float<usd> =
-    let medicare =
-        h.medicare
-        |> Option.map (fun p -> p.partB + p.partD + p.supplemental)
-        |> Option.defaultValue 0.0<usd>
-    h.marketplace + medicare + h.outOfPocket
+/// One Person's healthcare levels in the month (PersonHealthLevel): the configured age-21 benchmark premium,
+/// supplemental coverage and out-of-pocket grown by the medical trend over the Life's inflation to the month, and the
+/// rules data's Part B and Part D premiums for the month's year.
+let personHealthLevel (r: Retirement) (month: Month.Month) : Result<PersonHealthLevel, MonteCarloError> =
+    let ctx = r.settings.ctx
+    let h = (configuration ctx.household).healthcare
+    let growth = medicalGrowthAt ctx r.settings.tables month
+    let year = Month.year month
+    result {
+        let! partB = r.settings.valueOf year Medicare.partBPremiumRow
+        let! partD = r.settings.valueOf year Medicare.partDBasePremiumRow
+        return
+            { benchmarkAge21 = h.benchmarkPremiumAge21Today * growth
+              medicare = (partB + partD) * 1.0<usd> + h.supplementalPerPersonMonthlyToday * growth
+              outOfPocket = OutOfPocket.forMonth h.outOfPocketPerPersonYearToday growth }
+    }
 
 // The first month from whose end a Person's primary insurance amount is fixed: the December before their indexing year,
 // by whose end the Life has lived all the inflation the indexing year's wage index (and so the eligibility year's bend
