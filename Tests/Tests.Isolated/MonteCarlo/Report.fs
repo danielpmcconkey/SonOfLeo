@@ -262,7 +262,8 @@ let private reportOf (stored: StoredRun.StoredRun) : MonteCarloReport =
       assumptionSets = exemplarSets.Value
       projectionSettings = projectionSettings.Value
       failingAbovePassing = []
-      wrongWaySteps = [] }
+      wrongWaySteps = []
+      perLifeOutcomes = true }
 
 let private write (stored: StoredRun.StoredRun) : string = stored |> reportOf |> MonteCarloReportWriter.write
 
@@ -576,7 +577,9 @@ let private gridPointOf (scopeId: Guid) (candidate: Month.Month) (search: Search
       decidedBy = ByCounts
       livesEvaluated = 1000
       bankruptCount = (if passed then 50 else 200)
-      stressFreeCount = (if passed then 800 else 500) }
+      stressFreeCount = (if passed then 800 else 500)
+      bankruptLives = None
+      stressFreeLives = None }
 
 [<Fact>]
 let ``REQ-MC-12.4 REQ-MC-14.1 the report lists every grid amount that fails above a passing one`` () =
@@ -1533,12 +1536,14 @@ let private measuredPointOf
       decidedBy = ByCounts
       livesEvaluated = lives
       bankruptCount = bankrupt
-      stressFreeCount = stressFree }
+      stressFreeCount = stressFree
+      bankruptLives = None
+      stressFreeLives = None }
 
 /// The report written from stored grid points, the wrong-way steps read from them as the report's reading does.
 let private writeWithGridPoints (points: StoredGridPoint.GridPoint list) : string =
     let wrongWay = points |> ``convert [GridPoint list] to [WrongWayStepAt list]`` mainScopes |> orFail
-    { reportOf (storedRun ()) with wrongWaySteps = wrongWay } |> MonteCarloReportWriter.write
+    { reportOf (storedRun ()) with wrongWaySteps = wrongWay; perLifeOutcomes = perLifeOutcomesHeld points } |> MonteCarloReportWriter.write
 
 // A step that stays within noise: Vanguard, −0.3, July 2030, Total: bankrupt 50 → 55 of 1,000 (se 0.0068920 and
 // 0.0072094, twice the difference's 0.0199474 > 0.005); Stress-free 850 → 840 (se 0.0112916 and 0.0115931, twice the

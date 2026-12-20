@@ -554,9 +554,11 @@ type ResultsStoreTests() =
                 // Counts per grid point.
                 let gridPoints: GridPoint.GridPoint list =
                     [ { scopeId = scopeId; candidate = Month.create 2056 4; search = AvailableSearch; amountToday = 1_200_000.0<usdToday>
-                        passed = false; decidedBy = ByCounts; livesEvaluated = 2000; bankruptCount = 263; stressFreeCount = 1311 }
+                        passed = false; decidedBy = ByCounts; livesEvaluated = 2000; bankruptCount = 263; stressFreeCount = 1311
+                        bankruptLives = None; stressFreeLives = None }
                       { scopeId = scopeId; candidate = Month.create 2056 4; search = AvailableSearch; amountToday = 1_250_000.0<usdToday>
-                        passed = true; decidedBy = ByFull; livesEvaluated = 2000; bankruptCount = 187; stressFreeCount = 1544 } ]
+                        passed = true; decidedBy = ByFull; livesEvaluated = 2000; bankruptCount = 187; stressFreeCount = 1544
+                        bankruptLives = None; stressFreeLives = None } ]
                 do! gridPoints |> GridPoint.persistBatch context
                 // Shares per candidate, with their standard errors and the median Years Short.
                 let key: RequirementKey =

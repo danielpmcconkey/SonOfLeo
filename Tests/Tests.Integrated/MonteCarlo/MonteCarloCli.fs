@@ -243,7 +243,7 @@ module Harness =
         test.["searchStart"] <- JsonValue.Create candidate
         test.["searchEnd"] <- JsonValue.Create candidate
         set test "assumptionSets" """["Vanguard"]"""
-        test.["gridStep"] <- JsonValue.Create 10000
+        set test "gridBands" """[ { "step": 10000, "upTo": null } ]"""
         test.["gridCeiling"] <- JsonValue.Create 20000
         test.["lives"] <- JsonValue.Create 1000
         set test "replays" """{"startMonths":["1973-01"],"minimumWindowYears":1}"""

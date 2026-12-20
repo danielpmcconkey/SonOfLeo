@@ -76,6 +76,7 @@ let private passRuleRun (bankruptCount: int) (stressFreeCount: int) (replayFunde
     let inputs =
         { oneCandidate with
             gridCeiling = 100.0<usdToday>
+            availableCeiling = 100.0<usdToday>
             replayStartMonths = replayStarts }
     let outcome (request: LifeRequest) =
         if isReplay request then
@@ -113,6 +114,7 @@ let ``REQ-MC-12.2 a candidate fails when one historical replay fails, the bankru
     let inputs =
         { oneCandidate with
             gridCeiling = 100.0<usdToday>
+            availableCeiling = 100.0<usdToday>
             replayStartMonths = [ m 1966 1; m 1973 1 ] }
     let outcome (request: LifeRequest) =
         match request.source with
@@ -140,7 +142,7 @@ let ``REQ-MC-12.2 a candidate with no replay start month covering the window pas
 // Grid 0 and 100 with no replays; at 100 Life n has outcomeAt n. Whether 100 passed under each correlation value, and
 // after how many Lives (in ascending n) the verdict was taken.
 let private scanAt100 (outcomeAt: int -> RetirementOutcome) =
-    let inputs = { oneCandidate with gridCeiling = 100.0<usdToday> }
+    let inputs = { oneCandidate with gridCeiling = 100.0<usdToday>; availableCeiling = 100.0<usdToday> }
     let result, _ = run inputs (fun request -> if testedAmount request < 100.0 then bankrupt else outcomeAt request.n)
     let available = (mainGroup "A" result |> baselineAt 0).availableSearch
     available.searchesByCorrelation |> List.map (fun c -> c.points.[1].passed, c.points.[1].livesSimulated)
@@ -328,20 +330,21 @@ let private amountsSearched (result: FiTestResult) =
 
 [<Fact>]
 let ``REQ-MC-12.4 the grid amounts are every multiple of the configured step from zero up to the ceiling and none above it`` () =
-    let result, _ = run { oneCandidate with gridStep = 100.0<usdToday>; gridCeiling = 300.0<usdToday> } (passesFrom 0.0)
+    let result, _ = run { oneCandidate with gridBands = [ { step = 100.0<usdToday>; upTo = None } ]; gridCeiling = 300.0<usdToday>; availableCeiling = 300.0<usdToday> } (passesFrom 0.0)
     Assert.Equal<float list list>([ [ 0.0; 100.0; 200.0; 300.0 ] ], amountsSearched result)
 
 [<Fact>]
 let ``REQ-MC-12.4 when the step does not divide the ceiling the ceiling itself is a grid amount`` () =
-    let result, _ = run { oneCandidate with gridStep = 100.0<usdToday>; gridCeiling = 250.0<usdToday> } (passesFrom 0.0)
+    let result, _ = run { oneCandidate with gridBands = [ { step = 100.0<usdToday>; upTo = None } ]; gridCeiling = 250.0<usdToday>; availableCeiling = 250.0<usdToday> } (passesFrom 0.0)
     Assert.Equal<float list list>([ [ 0.0; 100.0; 200.0; 250.0 ] ], amountsSearched result)
 
 // Grid of 10 to the ceiling; Lives pass exactly at the listed amounts (every Life fine) and are bankrupt elsewhere.
 let private passingAt (ceiling: float) (passing: float -> float -> bool) =
     let inputs =
         { oneCandidate with
-            gridStep = 10.0<usdToday>
-            gridCeiling = ceiling * 1.0<usdToday> }
+            gridBands = [ { step = 10.0<usdToday>; upTo = None } ]
+            gridCeiling = ceiling * 1.0<usdToday>
+            availableCeiling = ceiling * 1.0<usdToday> }
     let outcome (request: LifeRequest) =
         if isReplay request || passing request.scope.stockBondCorrelation (testedAmount request) then fine else bankrupt
     run inputs outcome |> fst |> mainGroup "A" |> baselineAt 0

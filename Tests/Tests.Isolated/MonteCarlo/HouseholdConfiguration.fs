@@ -275,8 +275,11 @@ let private exemplarConfiguration: Configuration =
           searchStart = None
           searchEnd = m 2037 6
           candidateMonths = [ 1..12 ]
-          gridStep = 25000.0<usdToday>
+          gridBands =
+            [ { step = 25000.0<usdToday>; upTo = Some 1000000.0<usdToday> }
+              { step = 50000.0<usdToday>; upTo = None } ]
           gridCeiling = 5000000.0<usdToday>
+          availableCeiling = None
           lives = 1000
           replays = { startMonths = [ m 1966 1; m 1973 1; m 2000 1 ]; minimumWindowYears = 30 }
           realDiscountRate = 0.02
@@ -333,6 +336,11 @@ let private optionalItems =
           "carriedFromWorkingLife.capitalLossCarryforward"
           "carriedFromWorkingLife.hsaUnreimbursedExpenses"
           "test.degreesOfFreedom"
+          // REQ-MC-12.4 / 3.22: the grid's bands and the Available ceiling have defaults; a band's end is given by every
+          // band but the last and omitted by the last (its faults are named tests of their own).
+          "test.gridBands"
+          "test.gridBands[*].upTo"
+          "test.availableCeiling"
           "economy.chainedCpiGap"
           "policy.bracketFillTopRate"
           "policy.annualPlanMethod"
@@ -518,7 +526,6 @@ let private undefaulted: (string * (Configuration -> obj) * obj * string * obj) 
       "policy.rothConversions", (fun c -> box c.policy.rothConversions), box Map.empty<int, float<usd>>, "{ \"2030\": 50000 }", box (Map.ofList [ 2030, 50000.0<usd> ])
       "policy.rollRothEmployerPlanAtRetirement", (fun c -> box c.policy.rollRothEmployerPlanAtRetirement), box true, "false", box false
       "test.searchEnd", (fun c -> box c.test.searchEnd), box (m 2037 6), "\"2036-01\"", box (m 2036 1)
-      "test.gridStep", (fun c -> box c.test.gridStep), box 25000.0<usdToday>, "10000", box 10000.0<usdToday>
       "test.gridCeiling", (fun c -> box c.test.gridCeiling), box 5000000.0<usdToday>, "4000000", box 4000000.0<usdToday>
       "test.replays.startMonths", (fun c -> box c.test.replays.startMonths), box [ m 1966 1; m 1973 1; m 2000 1 ], "[ \"1929-09\" ]", box [ m 1929 9 ]
       "test.replays.minimumWindowYears", (fun c -> box c.test.replays.minimumWindowYears), box 30, "25", box 25
@@ -537,7 +544,7 @@ let private undefaulted: (string * (Configuration -> obj) * obj * string * obj) 
       "healthcare.benchmarkPremiumAge21Today", (fun c -> box c.healthcare.benchmarkPremiumAge21Today), box 420.0<usdToday>, "455.5", box 455.5<usdToday> ]
 
 [<Fact>]
-let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used`` () =
+let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), the value the Run uses is the configured value, and changing it in the configuration changes the value used`` () =
     result {
         let! exemplar = read exemplarJson
         let! changed =
@@ -556,7 +563,7 @@ let ``REQ-MC-3.22 for each item without a default (the FI test's thresholds, the
     |> railroadWrapper
 
 [<Fact>]
-let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's step and ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item`` () =
+let ``REQ-MC-3.1 REQ-MC-3.22 for each item without a default (the FI test's thresholds, the two stock-bond correlations, the deciding Assumption Set, the policy's parameters, the search range, the grid's ceiling, the replay start months and minimum window, the Funded Ratio's real discount rate and tax rate on withdrawal, the take-home rate, the parameter-uncertainty standard deviations, the drawdown depth, the Funded Ratio minimum K, the cash and bond buckets' years, the ACA cap's margin, the HSA coverage tier, the primary Person's service start date and the age-21 benchmark marketplace premium), a configuration omitting it fails the Run before any Life is simulated with an error naming that item`` () =
     let paths = undefaulted |> List.map (fun (path, _, _, _, _) -> path)
     Assert.Equal<(string * MonteCarloError list) list>(
         paths |> List.map (fun path -> path, [ HouseholdItemMissing path ]),

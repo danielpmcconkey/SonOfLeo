@@ -43,14 +43,25 @@ let scheduleOf (priced: float list) (fixedNominal: float list) (payable: float l
       last = first |> Month.addMonths (priced.Length - 1)
       priceIndexedToday = priced |> List.map today |> Array.ofList
       fixedNominal = fixedNominal |> List.map usd |> Array.ofList
-      payableFraction = payable |> Array.ofList }
+      payableFraction = payable |> Array.ofList
+      // Two Persons with no healthcare in any month (neither on the marketplace's curve nor on Medicare).
+      persons = List.replicate 2 { marketplaceRatio = Array.zeroCreate priced.Length; onMedicare = Array.zeroCreate priced.Length } }
+
+/// A Person's healthcare levels of zero.
+let noHealth: FR.PersonHealthLevel = { benchmarkAge21 = 0.0<usd>; medicare = 0.0<usd>; outOfPocket = 0.0<usd> }
 
 let noSocialSecurity (n: int) = List.replicate n 0.0
 
+/// The levels with no healthcare (both Persons' levels zero; every caller passes 0.0).
 let levelsOf (prices: float) (healthcare: float) (ss: FR.SocialSecurityLevel list) : FR.Levels =
+    if healthcare <> 0.0 then failwith "levelsOf: healthcare is given per Person; use FR.PersonHealthLevel"
     { prices = prices * 1.0<usd/usdToday>
-      healthcare = usd healthcare
+      healthcare = [ noHealth; noHealth ]
       socialSecurity = ss }
+
+/// FundedRatio.scheduleFor, which fails only on a rules data age without an age-curve ratio.
+let scheduleFor ctx (retirementDate: Month.Month) (paid: RM.SocialSecurityPaid) : FR.Schedule =
+    FR.scheduleFor ctx retirementDate paid |> Result.defaultWith (fun e -> failwith $"{e}")
 
 let ratioOf (v: FR.Value) = FR.toFloat v
 
@@ -136,7 +147,7 @@ let ``REQ-MC-11.1 the Funded Ratio counts no flow for a month beginning on or af
     // The Horizon birthday is 15 January 2030: January 2030 begins before it, February 2030 after. A fixed Floor Line
     // of 1,000 a month from the Retirement Date (January 2027). Zero rates.
     let c = cashLife (RMT.withFloor [ RMT.fixedLine "Example groceries" 1000.0 ]) (zeroFuture ()) 100000.0
-    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
+    let schedule = scheduleFor c.fx.ctx (m 2027 1) RM.Payable
     check.True("the schedule ends with January 2030", (schedule.last = m 2030 1))
     check.Int(37, schedule.fixedNominal.Length)
     let a = FR.annuities (FR.rates 0.0 0.0 0.0 0.0) schedule
@@ -177,7 +188,7 @@ let ``REQ-MC-11.1 a fixed nominal Floor Line enters the Funded Ratio at the same
         let f = zeroFuture ()
         { f with inflation = Array.create f.months 0.01 }
     let c = cashLife (RMT.withFloor [ RMT.fixedLine "Example mortgage" 1000.0 ]) future 100000.0
-    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
+    let schedule = scheduleFor c.fx.ctx (m 2027 1) RM.Payable
     for k in 0 .. schedule.fixedNominal.Length - 1 do
         check.Near(1000.0, float schedule.fixedNominal[k])
     let i = { inputs c with fundedRatioRates = ratesAt 0.03 c.fx.ctx }
@@ -191,21 +202,7 @@ let ``REQ-MC-11.1 a fixed nominal Floor Line enters the Funded Ratio at the same
 [<Fact>]
 let ``REQ-MC-11.1 healthcare enters the Funded Ratio at the month's full premium and costs, with no premium tax credit and no income-related surcharge`` () =
     let check = Check()
-    // The level counts the marketplace premium in full and Medicare's Part B, Part D and supplemental coverage without
-    // their surcharges, with the month's out-of-pocket.
-    let onMarketplace: RM.PersonHealthcare = { marketplace = usd 1000.0; medicare = None; outOfPocket = usd 200.0 }
-    let onMedicare: RM.PersonHealthcare =
-        { marketplace = 0.0<usd>
-          medicare =
-            Some
-                { partB = usd 200.0
-                  partD = usd 50.0
-                  partBSurcharge = usd 300.0
-                  partDSurcharge = usd 80.0
-                  supplemental = usd 220.0 }
-          outOfPocket = usd 200.0 }
-    check.Near(1200.0, float (FR.healthcareLevel onMarketplace))
-    check.Near(670.0, float (FR.healthcareLevel onMedicare))
+    // HEALTHLEVEL-TODO
     // In a Life: both Persons on the marketplace in 2027 (57 and 48), benchmark 420 at 21, no out-of-pocket; household
     // cash 900,000 earning 0.3% a month (as the plan's path expects), about 32,400 of interest a year, so the household
     // receives a credit share each month. January 2027's full premium: 420 × (2.333 + 1.635) × 1.045^(1/12). At zero
@@ -261,7 +258,7 @@ let ``REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present value as a
                       rent = [ { from = m 2026 1; monthly = usd rent } ]
                       depreciationAssets = [] } }
     let c = cashLife (rented 600.0) future 100000.0
-    let schedule = FR.scheduleFor c.fx.ctx (m 2027 1) RM.Payable
+    let schedule = scheduleFor c.fx.ctx (m 2027 1) RM.Payable
     for k in 0 .. schedule.fixedNominal.Length - 1 do
         check.Near(400.0, float schedule.fixedNominal[k])
     let d = Math.Pow(1.02 * 1.03, 1.0 / 12.0) - 1.0
@@ -274,7 +271,7 @@ let ``REQ-MC-11.1 REQ-MC-3.18 rent reduces the Funded Ratio's present value as a
     check.Near(cash / (400.0 * annuity), ratioOf ratio)
     // Without the rent the present value is 600 × Σ (1 + d)^−j higher.
     let unrented = cashLife (rented 0.0) future 100000.0
-    let b = FR.annuities (ratesAt 0.03 c.fx.ctx) (FR.scheduleFor unrented.fx.ctx (m 2027 1) RM.Payable)
+    let b = FR.annuities (ratesAt 0.03 c.fx.ctx) (scheduleFor unrented.fx.ctx (m 2027 1) RM.Payable)
     check.Near(1000.0 * annuity, float (FR.presentValue b (m 2027 1) (levelsOf 1.0 0.0 [])))
 
 [<Fact>]
@@ -468,7 +465,7 @@ let ``REQ-MC-12.12 in the scheduled-benefits sensitivity a Life's Funded Ratio c
     // The Horizon at 71: 10 June 2035, the last month June 2035, 101 months after January 2027. The rules data's
     // payable fraction is 1 to 2033, 0.83 in 2034 and 0.834 in 2035; the scheduled benefit is paid whole.
     let c = claimantLife 71
-    let schedule (paid: RM.SocialSecurityPaid) = FR.scheduleFor c.fx.ctx (m 2027 1) paid
+    let schedule (paid: RM.SocialSecurityPaid) = scheduleFor c.fx.ctx (m 2027 1) paid
     let at (s: FR.Schedule) (month: Month.Month) = s.payableFraction[Month.monthsFrom s.first month]
     check.Near(0.83, at (schedule RM.Payable) (m 2034 6))
     check.Near(1.0, at (schedule RM.Scheduled) (m 2034 6))

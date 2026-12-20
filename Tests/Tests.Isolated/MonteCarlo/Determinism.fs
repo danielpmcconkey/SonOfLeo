@@ -39,7 +39,7 @@ let private householdJson =
           put "test.searchStart" "\"2027-03\""
           put "test.searchEnd" "\"2027-03\""
           put "test.assumptionSets" "[\"Vanguard\"]"
-          put "test.gridStep" "2000000"
+          put "test.gridBands" """[ { "step": 2000000, "upTo": null } ]"""
           put "test.gridCeiling" "2000000"
           put "test.replays" """{"startMonths":["1973-01"],"minimumWindowYears":1}""" ]
 

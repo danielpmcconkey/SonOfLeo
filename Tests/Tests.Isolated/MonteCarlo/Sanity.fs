@@ -218,7 +218,9 @@ let private pointAt (amount: float) (lives: int) (bankrupt: int) (stressFree: in
       failedOnReplay = false
       livesSimulated = lives
       bankruptCount = bankrupt
-      stressFreeCount = stressFree }
+      stressFreeCount = stressFree
+      bankruptLives = None
+      stressFreeLives = None }
 
 /// A step as expected: which share, the two amounts, each share and its standard error.
 type private Expected =

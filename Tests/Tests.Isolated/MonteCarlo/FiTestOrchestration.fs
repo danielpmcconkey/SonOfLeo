@@ -431,8 +431,9 @@ let ``REQ-MC-4.5 a Run naming no alternate rules set reports no alternate-rules 
 let private approximationInputs =
     { inputs [ m 2030 7; m 2030 8 ] with
         assumptionSets = [ "A"; "B" ]
-        gridStep = 100000.0<usdToday>
-        gridCeiling = 1000000.0<usdToday> }
+        gridBands = [ { step = 100000.0<usdToday>; upTo = None } ]
+        gridCeiling = 1000000.0<usdToday>
+        availableCeiling = 1000000.0<usdToday> }
 
 let private approximationRun (percentileOutcome: int -> RetirementOutcome) =
     let cs = approximationInputs.candidates

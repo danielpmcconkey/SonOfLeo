@@ -135,8 +135,9 @@ let inputs (candidates: Month.Month list) : FiTestInputs =
       currentRulesVersion = "current"
       alternateRulesVersions = []
       spouseIncomeConfigured = false
-      gridStep = 100.0<usdToday>
+      gridBands = [ { step = 100.0<usdToday>; upTo = None } ]
       gridCeiling = 300.0<usdToday>
+      availableCeiling = 300.0<usdToday>
       marketHistory = inventedHistory 1200
       replayStartMonths = []
       replayMinimumWindowYears = 30
