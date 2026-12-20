@@ -546,3 +546,23 @@ let ``REQ-MC-11.1 a not-yet-fixed primary insurance amount's level in the Funded
         (FR.socialSecurityLevels (retirementOf c RM.Payable) (ratesAt 0.03 c.fx.ctx) (m 2027 1) |> orFail).Head.ownBenefit
     check.Near(float (levelOn flat), float (levelOn inflated))
     check.Near(unfixedLevelAt 35 60, float (levelOn inflated))
+
+[<Fact>]
+let ``REQ-MC-11.1 before the month a Person's Medicare begins, the Funded Ratio takes that Person's marketplace premium at full price, the month's age-21 benchmark premium times the age-curve ratio for the Person's age in each later month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 from the month a Person's Medicare begins, the Funded Ratio takes that Person's Part B and Part D premiums with no surcharge and their supplemental coverage, and no marketplace premium`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 the Funded Ratio moves each Person to Medicare at their own Medicare month: with one Person on Medicare, it holds the other's marketplace premium only until the other's Medicare month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 the Funded Ratio takes each Person's out-of-pocket costs in every month to the Horizon, before and after their Medicare month`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 a premium a Person does not pay yet enters the Funded Ratio at the level the Life's rules give it in the month, grown from there at expected inflation plus the medical trend`` () =
+    Assert.Fail "placeholder: not yet written"

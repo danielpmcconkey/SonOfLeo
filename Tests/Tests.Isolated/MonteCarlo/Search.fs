@@ -654,3 +654,43 @@ let ``REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a 
     check.True($"a Requirement for each configured candidate and no other; got %A{given}", (given = expected))
     let asked = stub.Retirements |> List.map _.candidate |> List.distinct |> List.sort
     check.True($"Lives asked for at the configured candidates only; got %A{asked}", (asked = configuredCandidates))
+
+[<Fact>]
+let ``REQ-MC-12.4 the grid's amounts are zero, then for each band its start plus each multiple of its step up to and including its end, then the ceiling, and no other amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 a band starting at an end that is not a multiple of its own step takes its amounts as that start plus multiples of its step, not as multiples of its step`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 no grid amount but the ceiling lies at or above the ceiling and no amount appears twice, even where a band's end equals or passes the ceiling`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 with two bands, a candidate that passes at every amount from one inside the second band has as its Requirement the least such second-band amount, not a multiple of the first band's step`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 the Available search tests no grid amount above the Available ceiling, while the Total search tests every grid amount to the ceiling`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 an Available search failing at the Available ceiling reports the Available Requirement unreachable at the Available ceiling, and the candidate keeps its Total Requirement`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 a Total search failing at the ceiling reports the Total Requirement unreachable at the ceiling, and the candidate keeps its Available Requirement`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 where the Projected Split's locked funds are zero, the one search runs to the ceiling and its Requirement is the Available Requirement when at or below the Available ceiling`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 where the Projected Split's locked funds are zero and the one search's Requirement is above the Available ceiling, the Available Requirement is unreachable at the Available ceiling and the Total Requirement is that Requirement`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.4 a candidate is reachable when both its Requirements are under both correlation values, and unreachable when either Requirement is unreachable under either value`` () =
+    Assert.Fail "placeholder: not yet written"

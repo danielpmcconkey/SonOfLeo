@@ -583,3 +583,23 @@ let ``REQ-MC-12.15 on the invented exemplar at a tested pair whose countable wea
                                 $"{v.set}, {v.correlation}, {Month.toString v.candidate}, Life {i + 1}: a sale of {float sale.amount:F2} in {Month.toString sale.month} with {left:F2} still in the cash and bond buckets")
     let named = String.concat " | " violations
     Assert.True(violations.Count = 0, $"{sales} Forced Equity Sales at ${a.amount:N0}; not from exhausted buckets: {named}")
+
+[<Fact>]
+let ``REQ-MC-12.14 two grid amounts that are not neighbours are named when a share moves the wrong way between them by more than two standard errors of the difference, though every neighbouring pair moves within it`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.14 a pair's difference is the mean, over the Lives both amounts ran, of each Life's outcome at the higher amount less its outcome at the lower, and its standard error is the square root of the mean of their squares less the squared mean, over their count`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.14 a wrong-way move within two independent standard errors of the difference but beyond two paired standard errors is named`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.14 REQ-MC-12.6 a pair one of whose amounts was decided early is judged over Lives 1 to the smaller of the two Life counts, no Life beyond it counted`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.14 a pair in which either amount ran no Life is not judged and never named`` () =
+    Assert.Fail "placeholder: not yet written"

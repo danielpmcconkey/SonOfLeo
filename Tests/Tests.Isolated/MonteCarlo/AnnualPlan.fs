@@ -1556,3 +1556,23 @@ let ``REQ-MC-9.14 a marginal tax below zero gives a withholding share of exactly
     let check = Check()
     check.Near(0.0, AP.withholdingShareOf (usd 400.0) (usd 500.0) (usd 1000.0))
     check.Near(0.001, AP.withholdingShareOf (usd 501.0) (usd 500.0) (usd 1000.0))
+
+[<Fact>]
+let ``REQ-MC-9.2 under the projection, in the year the primary Person reaches 65, the 59½-to-65 part of the planned withdrawal is the year's need times the months before 65 over the plan's months, within the ACA room`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 under the projection, the year's need split between the bands is the projected months' required outflows less what household cash and the HSA paid of them`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-9.5 under the projection, in the year the primary Person reaches 65, the from-65 part is what fills the bracket beyond the 59½-to-65 part, and zero when that part alone reaches the bracket's top`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 in the year the primary Person reaches 65, the 59½-to-65 part is taken in equal monthly parts over the months before 65 only, and the from-65 part in equal monthly parts over the months from 65 only`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-9.7 in the year the primary Person reaches 65 with the spouse on the marketplace, the from-65 part is held to the ACA room the 59½-to-65 part leaves`` () =
+    Assert.Fail "placeholder: not yet written"

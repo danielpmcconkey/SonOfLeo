@@ -797,6 +797,10 @@ type ResultsStoreTests() =
             })
 
 
+    [<Fact>]
+    member _.``REQ-MC-12.14 a stored Run's grid points read back each Life's bankruptcy and Stress-free outcome, Life by Life, as written`` () =
+        Assert.Fail "placeholder: not yet written"
+
 // Carried from slice 12 (s12-carried.md), written in slice 14: a Run made through the CLI (form 5) against the shared
 // SonOfLeo fixture, then SonOfLeo's data for its as-of date changed, then the Run explained (its report). The harness is
 // MonteCarloCli.fs's. The Run, the entry and the directory are deleted in the finally.

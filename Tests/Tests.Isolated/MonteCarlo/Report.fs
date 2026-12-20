@@ -1590,3 +1590,15 @@ let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share mov
         [ "More money never made a month worse: on no pair of neighbouring amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
         paragraphsOf section)
     Assert.Equal<Table list>([], tablesOf section)
+
+[<Fact>]
+let ``REQ-MC-12.14 the Run's report says its wrong-way check used the independent error when the stored Run holds no per-Life outcomes, and says nothing of it when it holds them`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-12.4 a candidate with only its Available Requirement unreachable is reported with that Requirement unreachable at the Available ceiling, naming the ceiling, beside its Total Requirement amount`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-14.7 grid bands and an Available ceiling the configuration omitted are printed at their defaults, marked default`` () =
+    Assert.Fail "placeholder: not yet written"

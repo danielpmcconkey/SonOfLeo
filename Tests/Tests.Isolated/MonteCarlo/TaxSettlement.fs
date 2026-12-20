@@ -526,3 +526,18 @@ let ``REQ-MC-3.19 the spouse's record is used exactly as configured, with zero e
     let r = retire fx future (m 2027 1) false
     near 90.0 (float r.spouseEntitlement.piaAtEligibility)
 
+[<Fact>]
+let ``REQ-MC-3.19 a bonus paid before the Retirement Date adds its pre-tax deferral back into that year's earnings`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.19 HSA contributions are not added back: while the Retirement Date's year's earnings are below the wage base, raising the HSA contribution lowers them by exactly the extra contribution`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.19 a Retirement Date's year whose wages are below the wage base but exceed it with the pre-tax deferrals added back records earnings of exactly the wage base`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.19 REQ-MC-7.10 adding the pre-tax deferrals back to the earnings record leaves the Retirement Date's year's REQ-MC-7.10 taxable wages net of those deferrals, unchanged`` () =
+    Assert.Fail "placeholder: not yet written"

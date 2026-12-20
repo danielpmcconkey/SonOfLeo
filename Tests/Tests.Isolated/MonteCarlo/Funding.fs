@@ -684,3 +684,7 @@ let ``REQ-MC-6.5 REQ-MC-9.13 before the primary Person is 59½, the primary Pers
     near 0.0 (bal fx acctBrokerage)
     near 50000.0 (bal fx acctRolloverIra)
     near 2000.0 (float r.unfunded)
+
+[<Fact>]
+let ``REQ-MC-9.3 REQ-MC-9.11 without the rollover, before 59½, under the rule of 55 the primary Person's designated Roth employer plan is drawn only after the brokerage, the rule-of-55 employer plan and Roth IRA contribution basis are empty, and then funds the rest`` () =
+    Assert.Fail "placeholder: not yet written"

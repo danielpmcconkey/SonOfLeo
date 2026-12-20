@@ -1560,3 +1560,11 @@ let ``REQ-MC-9.14 REQ-MC-11.1 a Life whose only equity sales in months deeper in
     check.True("not bankrupt", t.outcome.bankruptcy.IsNone)
     check.True($"never below K = 1 (lowest {t.outcome.lowestFundedRatio})", t.outcome.lowestFundedRatio >= 1.0)
     check.True("Stress-free", t.outcome.stressFree)
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-9.11 without the rollover, a Retirement Date in or after the year the primary Person turns 55, with a plan permitting partial withdrawals, counts the designated Roth employer plan's whole balance in available funds`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-11.1 REQ-MC-9.11 without the rollover, a Retirement Date before the year the primary Person turns 55 counts none of the designated Roth employer plan in available funds while its owner is under 59½`` () =
+    Assert.Fail "placeholder: not yet written"

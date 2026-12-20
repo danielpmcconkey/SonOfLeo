@@ -743,3 +743,7 @@ let ``REQ-MC-7.3 the FI test counts payable benefits, so a Life that passes on s
         [ requirement Requirement.Unreachable Requirement.Unreachable ], result.curve |> Array.toList)
     Assert.Equal<Requirement.CandidateRequirement list>(
         [ requirement (Stubs.reachable 0.0) (Stubs.reachable 0.0) ], scheduled |> Array.toList)
+
+[<Fact>]
+let ``REQ-MC-7.2 a Person who claims own before the worker is entitled has own reduced at the worker rate for own start month, and the excess, from the worker's start month, reduced at the spousal rate for that later month`` () =
+    Assert.Fail "placeholder: not yet written"

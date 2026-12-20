@@ -796,3 +796,35 @@ let ``REQ-MC-12.1 candidate months 1 and 12, the ends of the range, are accepted
 let ``REQ-MC-3.1 REQ-MC-12.1 a month given twice in the candidate months fails the Run before any Life is simulated with an error naming the candidate months and the repeated month`` () =
     let problems = edited [ put "test.candidateMonths" "[ 5, 8, 5 ]" ] |> read |> problemsOf
     Assert.Equal<MonteCarloError list>([ HouseholdValueOutOfRange("test.candidateMonths", "5", "each month named once") ], problems)
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-12.4 with no grid bands given, the grid steps by $25,000 from zero to $1,000,000 and by $50,000 from $1,000,000 to the ceiling`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-12.4 given grid bands are the values used, replacing the default bands`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.22 REQ-MC-12.4 with no Available ceiling given, the Available search's ceiling is the configured ceiling`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.4 an empty list of grid bands fails the Run before any Life is simulated with an error naming the grid's bands`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.4 a grid band whose end is not above the end before it, or above zero for the first band, fails the Run before any Life is simulated with an error naming that band`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.4 a last grid band that gives an end fails the Run before any Life is simulated with an error naming the last band`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.4 a grid band before the last that gives no end fails the Run before any Life is simulated with an error naming that band`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-3.1 REQ-MC-12.4 a grid band whose step is zero or less fails the Run before any Life is simulated with an error naming that band's step`` () =
+    Assert.Fail "placeholder: not yet written"

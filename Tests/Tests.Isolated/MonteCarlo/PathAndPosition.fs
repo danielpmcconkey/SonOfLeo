@@ -263,3 +263,7 @@ let ``REQ-MC-12.9 REQ-MC-12.1 with candidate months configured, the position che
     let covered = result.positionCheck.byCandidate |> List.map _.candidate
     check.True($"the check covers the configured candidates only; got %A{covered}", (covered = [ m 2031 5; m 2031 8; m 2032 2; m 2032 5; m 2032 8 ]))
     check.True($"it names 2032-05; got %A{result.positionCheck.earliestMet}", (result.positionCheck.earliestMet = Some(m 2032 5)))
+
+[<Fact>]
+let ``REQ-MC-12.5 no position meets a candidate whose Available Requirement alone is unreachable, however large its available funds and countable wealth`` () =
+    Assert.Fail "placeholder: not yet written"

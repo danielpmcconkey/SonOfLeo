@@ -1426,3 +1426,15 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.True("no wrong-way step among the stored grid points", not found.IsEmpty)
         let html = reportsIn resume.directory |> List.exactlyOne |> File.ReadAllText
         check.Equal<string list list>(found |> List.map reportRowOf |> List.sort, moreMoneyRows html |> List.sort, fun e -> e.Tail)
+
+    [<Fact>]
+    member _.``REQ-MC-13.7 REQ-MC-12.4 progress reports an Available Requirement unreachable at the Available ceiling, naming that ceiling, beside the candidate's Total Requirement`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-13.7 REQ-MC-12.4 progress gives as a candidate's Requirement the stored second-band grid amount at and above which every grid amount passes, when the candidate passes for good only inside the second band`` () =
+        Assert.Fail "placeholder: not yet written"
+
+    [<Fact>]
+    member _.``REQ-MC-12.14 REQ-MC-13.7 progress on a stored Run holding no per-Life outcomes names its wrong-way pairs judged with the independent error, and says so`` () =
+        Assert.Fail "placeholder: not yet written"

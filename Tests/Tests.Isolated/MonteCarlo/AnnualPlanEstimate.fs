@@ -844,3 +844,15 @@ let ``REQ-MC-9.14 under the estimate, a plan expecting no planned withdrawal bey
     let p = planOf c
     check.True($"a taxed planned withdrawal ({w p}, tax {p.taxEstimate})", w p > 0.0 && float p.taxEstimate > 0.0)
     check.Near(0.0, p.withholdingShare)
+
+[<Fact>]
+let ``REQ-MC-9.2 under the estimate, in the year the primary Person reaches 65, the 59½-to-65 part of the planned withdrawal is the need times the months before 65 over the plan's months, within the ACA room`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 REQ-MC-9.5 under the estimate, in the year the primary Person reaches 65, the from-65 part is what fills the bracket beyond the 59½-to-65 part, and zero when that part alone reaches the bracket's top`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.2 under the estimate, in the year the primary Person reaches 65, each band's share of the need is met first by that band's part, and only what that part leaves is sold from the brokerage`` () =
+    Assert.Fail "placeholder: not yet written"

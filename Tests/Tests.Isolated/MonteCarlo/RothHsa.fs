@@ -382,3 +382,11 @@ let ``REQ-MC-9.12 the HSA never reimburses the unreimbursed total, its balance f
     near 19000.0 (bal fx acctHsa)
     near 4500.0 (float (LS.hsaUnreimbursed fx.s))
     near 5000.0 (bal fx acctBrokerage)
+
+[<Fact>]
+let ``REQ-MC-9.11 without the rollover, under the rule of 55, the earnings part of a withdrawal before 59½ from the Roth employer plan named for the primary Person's Roth deferrals is ordinary income with no additional tax`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-9.11 REQ-MC-9.8 without the rollover, under the rule of 55, a Roth employer plan other than the one named for the primary Person's Roth deferrals is never drawn before its owner is 59½`` () =
+    Assert.Fail "placeholder: not yet written"
