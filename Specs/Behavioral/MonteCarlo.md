@@ -1358,7 +1358,7 @@ Layer 2 decision. (2026-12-17)
 | ID | Reason | Approved |
 |---|---|---|
 | REQ-MC-2.3 | The simulator calls only read routes; enforced by code review. | Dan, 2026-12-18 |
-| REQ-MC-13.1 | Enforced by type and check: the results store reaches the database only through `ResultsTransaction` and touches only `montecarlo.*` (`Checks/check-results-isolation.sh`). | Dan, 2026-12-18; schema, Dan, 2026-12-20 |
+| REQ-MC-13.1 | Enforced by type and check: the results store reaches the database only through `ResultsTransaction`, on its own connection setting (the same database's connection string), and touches only `montecarlo.*` (`Checks/check-results-isolation.sh`). | Dan, 2026-12-18; schema, Dan, 2026-12-20 |
 | REQ-MC-3.23 | A rule about what is committed, not about behaviour; enforced by code review and the pre-commit scan for household facts. | Dan, 2026-12-18 |
 | REQ-MC-5.7 | That the generators sit behind a single interface is a property of the code's structure; enforced by code review. The two switches are tested. | Dan, 2026-12-18 |
 | REQ-MC-4.1 | That no tax, benefit or premium parameter is a constant in code is a property of the code; enforced by code review. The rules data's values are tested where used. | Dan, 2026-12-18 |

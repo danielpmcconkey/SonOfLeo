@@ -67,10 +67,11 @@ whether they are deliberate. They are.
 ## Running the retirement simulator
 
 `Ui.MonteCarloCli` reads the Start State from SonOfLeo and writes its results to the `montecarlo` schema of the same
-database. Both connections come from SonOfLeo's own environment variable (`ConnectionStringEnvVar`;
-`SimulationResultsConnectionStringEnvVar` names the same variable), and the results store reaches only `montecarlo.*`
-through `ResultsTransaction` (`Checks/check-results-isolation.sh`). Its tables are ordinary migrations in
-`DbMigration/Scripts/`. Build from a git
+database. The two connections have their own environment variables, `ConnectionStringEnvVar` and
+`SimulationResultsConnectionStringEnvVar` (Development: `SONOFLEO_DEV_CONNSTR` and `SONOFLEO_MONTECARLO_DEV_CONNSTR`),
+which hold the same connection string: the results store reaches only `montecarlo.*` through `ResultsTransaction`
+(`Checks/check-results-isolation.sh`), and a stored Run is explained with SonOfLeo's connection unreachable
+(REQ-MC-2.2). Its tables are ordinary migrations in `DbMigration/Scripts/`. Build from a git
 checkout: a Run refuses a code version without a commit, and a build with uncommitted changes is stamped `-dirty`.
 
 ```
