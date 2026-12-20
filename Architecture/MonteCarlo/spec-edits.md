@@ -260,3 +260,16 @@ Rulings on the test agent's spec findings (`names/f4-names.md`):
 Confirmed as built, no spec change: Q2 (CV-1), Q3 (CL-2), Q12 (rerun refuses another code version). Kept as flags:
 Q5 (flag 1), Q9 (flag 5), Q10 (flag 6). Recorded, no change: Q16 (the estimate's credit planning), Q18 (the top-up's tax
 through the instalments).
+
+Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
+
+| # | Concern | Ruling |
+|---|---|---|
+| F4-C1 | The REQ-MC-12.9 "Roth employer plan counts as locked before 59½" name contradicts Q11 on the exemplar, where the rule of 55 now reaches the Roth 401k. | Renegotiated: renamed "… when the rule of 55 does not apply to it", and the setup turns the rule off. With it off the pre-tax 401k is locked too, so the expected 2030-07 position is 472,700 (was 972,700). Before the rename it failed at 1,022,700, which shows the assertion tells the Roth account's two treatments apart. |
+| F4-C2 | The RothHsa "never drawn when the rule of 55 does not apply" test needs the rule off in its setup. | Accepted; assertions unchanged. |
+| F4-C3 | Q8 changed expectations of three FundedRatio tests not on the renegotiation list. | Accepted: more healthcare in the present value, lower ratio, as Q8 intends. |
+| F4-C4 to C6 | F4-2 and F4-3 changed report text ("unreachable at $X", "no pair of amounts") and the Sanity right-way count (4 to 6, every pair now judged). | Accepted: consequences of the spec edits, not new behaviour. |
+| F4-C7 | The renegotiated REQ-MC-12.15 exhausted-buckets measure rebuilds the buckets after the month, so it could pass a sale made with money still in the buckets. | Accepted as indicative; recorded as a limitation in build-report §11. A strict measure needs the Src to expose the buckets at the moment of each sale. |
+| F4-C8 | F4-S5: the existing 59½–65 funding test cannot tell the old and new need apart. | No change; the new need name covers the difference. |
+| F4-C9 | The projection's household cash counts only what is there at the plan's start. | Least-favourable reading kept: the projection's figure, a larger need. |
+| F4-C10 | F4-S1 (Available ceiling validation) and F4-S2 (each grid ends at its own ceiling) have no names; they are tested only indirectly. | Names owed at the next naming step (from the spec, before Src). Recorded in build-report §11. |

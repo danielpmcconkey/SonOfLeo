@@ -183,15 +183,19 @@ let ``REQ-MC-12.9 at a candidate before the year the primary Person turns 55 the
     Assert.Equal<(float * float) list>([ 510700.0, 1327700.0; 1010700.0, 1327700.0 ], positions check)
 
 [<Fact>]
-let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Roth IRA, the Roth employer plan counts as locked before its owner is 59 and a half, its contribution basis included`` () =
-    // Without the rollover the Roth 401k's basis of 38,000 is not available at 2030-07: 1,010,700 − 38,000 = 972,700.
+let ``REQ-MC-12.9 with the policy not rolling the Roth employer plan into the Roth IRA, the Roth employer plan counts as locked before its owner is 59 and a half when the rule of 55 does not apply to it, its contribution basis included`` () =
+    // Without the rollover, and with the rule of 55 off (REQ-MC-9.11 reaches the designated Roth account, ruling Q11),
+    // the Roth 401k's basis of 38,000 is not available at 2030-07,
+    // nor is the pre-tax 401k's 500,000 with the rule off: 1,010,700 − 38,000 − 500,000 = 472,700.
     // From 2035-01 (the primary 59½) the Roth 401k is available whole, as with the rollover: 1,217,700.
     let notRolling =
-        HouseholdConfiguration.edited [ HouseholdConfiguration.put "policy.rollRothEmployerPlanAtRetirement" "false" ]
+        HouseholdConfiguration.edited
+            [ HouseholdConfiguration.put "policy.rollRothEmployerPlanAtRetirement" "false"
+              HouseholdConfiguration.put "employment.employerPlan.permitsPartialWithdrawalsAfterSeparation" "false" ]
         |> HouseholdConfiguration.readOn (HouseholdConfiguration.exemplarStartState ())
         |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
     let check = PositionCheck.compute 55 notRolling [| m 2030 7; m 2035 1 |] [| unreachable; unreachable |]
-    Assert.Equal<(float * float) list>([ 972700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)
+    Assert.Equal<(float * float) list>([ 472700.0, 1327700.0; 1217700.0, 1327700.0 ], positions check)
 
 // =============================================================================
 // REQ-MC-12.8, 12.9 — configured candidates in date order (follow-up build)
