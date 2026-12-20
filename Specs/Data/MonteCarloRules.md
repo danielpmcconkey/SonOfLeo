@@ -382,7 +382,7 @@ Source: 20 CFR 404.409(a). Someone born on January 1 takes the previous year's r
 | First month at or after FRA | The month the age is attained | 404.311(a)(1); POMS RS 00615.015 |
 | Worker reduction before FRA | 5/9 of 1% a month for the first 36 months early, 5/12 of 1% for each further month | 20 CFR 404.410(a) |
 | Delayed retirement credit (born 1943 or later) | 2/3 of 1% a month from FRA to 70 | 20 CFR 404.313(b)(2) |
-| Spousal benefit | Up to ½ the worker's PIA; paid only while the worker is entitled; with deemed filing, the Person receives the larger of own and spousal | 20 CFR 404.330, 404.333; 42 USC 402(r) as amended by P.L. 114-74 §831 (born 1954-01-02 or later) |
+| Spousal benefit | Up to ½ the worker's PIA; paid only while the worker is entitled; with deemed filing, a Person entitled to both is paid their own benefit, reduced at the worker rate, plus the excess of the spousal benefit (½ the worker's PIA) over their own PIA, reduced at the spousal rate, never below zero | 20 CFR 404.330, 404.333; 42 USC 402(k)(3)(A), 402(q)(1), 402(q)(3)(B); 42 USC 402(r) as amended by P.L. 114-74 §831 (born 1954-01-02 or later) |
 | Spousal reduction before the spouse's FRA | 25/36 of 1% a month for the first 36 months, 5/12 of 1% for each further month | 20 CFR 404.410(b) |
 | Spousal delayed credits | None | 42 USC 402(w); 20 CFR 404.313(e)(2) |
 | WEP / GPO | Repealed from January 2024 | P.L. 118-273 |

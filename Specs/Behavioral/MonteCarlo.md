@@ -124,7 +124,7 @@ Used exactly as defined here throughout this spec.
   configured tax rate on withdrawal, divided by the present value of the remaining Floor Lines,
   Lump Sums and healthcare costs to the Horizon, less rent and Social Security. The flows start
   at their levels in the Life in that month: the Floor Lines and Lump Sums as the Life has
-  inflated them, healthcare at the month's premiums and costs, and each Person's Social Security
+  inflated them, healthcare as below, and each Person's Social Security
   benefit — for a Person not yet entitled, the primary insurance amount projected to entitlement
   at the Assumption Set's expected inflation plus the real-wage differential. Only their growth
   from the month onward is deterministic, the same for every Future: flows indexed to prices
@@ -137,6 +137,15 @@ Used exactly as defined here throughout this spec.
   less, the Life is fully funded and passes any minimum. (2026-12-17) The ratio is measured at
   each month's end, on the flows of the months after it; the nominal rate is applied monthly as
   (1 + rate)^(1/12) − 1. (2026-12-18)
+  - *Healthcare in the present value*, for each Person on their own dates: before the month the
+    Person's Medicare begins (REQ-MC-8.4), the marketplace premium at full price, the Life's
+    age-21 benchmark premium in the month times the rules data's age-curve ratio for the Person's
+    age in each later month (as REQ-MC-8.2 rates it); from that month, the Medicare Part B and
+    Part D premiums with no surcharge and the Person's supplemental coverage; and the Person's
+    out-of-pocket costs throughout. Each starts at its level in the Life in the month (a premium
+    the Person does not pay yet at the level the Life's rules give it in the month) and grows from
+    there at expected inflation plus the medical trend. (Hobson, 2026-12-20, answering build report
+    §7 Q8; replaces "this month's healthcare, grown for life".)
   - *Why:* a ratio that leaves out healthcare and tax, and counts tax-deferred money at face value,
     is easiest to pass in the marketplace years, when it should be hardest. (2026-12-17)
 - **Stress-free Life.** A Life that is not bankrupt, with no Forced Equity Sale, and whose Funded
@@ -155,8 +164,10 @@ Used exactly as defined here throughout this spec.
 - **Available funds.** On a date, for a Retirement Date: the part of countable wealth that can be
   withdrawn on that date with no additional tax on early withdrawal — household cash; the
   brokerage; the employer plan the configuration names as the primary Person's last (REQ-MC-3.6),
-  when the Retirement Date falls in or after the calendar year that Person turns 55 and the plan
-  permits partial withdrawals after separation; Roth IRA contribution basis; and every account
+  and the designated Roth account in that same plan (the Roth employer plan the configuration names
+  for the primary Person's Roth deferrals), when the Retirement Date falls in or after the calendar
+  year that Person turns 55 and the plan permits partial withdrawals after separation (the rule of
+  55, which reaches nothing else; REQ-MC-9.11); Roth IRA contribution basis; and every account
   whose owner has reached 59½. Each account is judged by its own owner's age. Available funds are
   counted after any rollover the policy makes at the Retirement Date. (Dan, 2026-12-17: "at age 55,
   the only available funds are my brokerage account, my current 401(k), and the principle in my
@@ -351,10 +362,17 @@ use. The real configuration is never available to the build. (2026-12-17)
   configuration. The primary Person's earnings for the as-of year, and for each later year
   before the Retirement Date's year, are assumed at the configured level (default: the wage base
   each year). For the Retirement Date's year they are that year's wages modelled before the
-  Retirement Date (REQ-MC-7.10), capped at the year's wage base; after it, zero. The spouse's
+  Retirement Date (REQ-MC-7.10) with the employee's pre-tax plan deferrals (from salary and from
+  the bonus) added back, capped at the year's wage base; after it, zero. The spouse's
   record is as configured, with no future earnings. (2026-11-04) The primary Person's configured
   earnings record ends with the year before the as-of year. The configured level is the wage base,
   or an amount in today's dollars indexed by the wage index and capped at the wage base. (2026-12-18)
+  Wherever this requirement takes the primary Person's earnings from modelled wages, pre-tax plan
+  deferrals are added back: they are covered wages (42 USC 409(i)(1) keeps in wages "any employer
+  contribution under a qualified cash or deferred arrangement (as defined in section 401(k))",
+  which an elective deferral is, IRC 402(e)(3)). Contributions to the Person's own HSA are not
+  added back. REQ-MC-7.10's income for tax is unchanged. (Hobson, 2026-12-20, answering build
+  report §7 Q7.)
 - **REQ-MC-3.20** Each Person's claiming age is configured. A Person's benefit begins in the month
   the rules data's claiming-age rules give for that age (rules data §8.5). A Person with no
   earnings record receives the spousal benefit only.
@@ -373,8 +391,9 @@ use. The real configuration is never available to the build. (2026-12-17)
     (REQ-MC-5.8);
   - the deciding Assumption Set (REQ-MC-12.11);
   - the policy's parameters (§9);
-  - the search range and the candidate months (REQ-MC-12.1), and the grid's step and ceiling
-    (REQ-MC-12.4);
+  - the search range and the candidate months (REQ-MC-12.1); the grid's bands (default: a $25,000
+    step up to $1,000,000, then a $50,000 step to the ceiling), its ceiling, and the Available
+    search's ceiling (default: the ceiling) (REQ-MC-12.4);
   - the annual plan's method (REQ-MC-9.2);
   - the number of Lives in each Future set (REQ-MC-12.6);
   - the replay start months and minimum window (REQ-MC-12.7);
@@ -580,12 +599,12 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   at eligibility, the claiming-age adjustment, the spousal benefit, and
   cost-of-living increases from the Life's inflation. A spousal benefit begins no earlier than the
   worker's own, is reduced for early claiming by the rules data's spousal schedule, and earns no
-  credit for delay. A Person entitled to both receives the smaller of the rules data's larger of
-  own and spousal benefit, and own benefit plus the reduced excess of half the worker's primary
-  insurance amount over own. (2026-12-18)
-  - *Why:* the rules data's "larger of own and spousal" and the law's own-plus-excess differ in
-    both directions; the smaller is the least favourable reading, taken pending Dan's ruling
-    (`flags.md` 2). (2026-12-18)
+  credit for delay. A Person entitled to both is paid their own benefit, reduced at the worker
+  rate for its start month (42 USC 402(q)(1)), plus the excess of the spousal benefit (half the
+  worker's primary insurance amount) over their own primary insurance amount, reduced at the
+  spousal rate for the excess's start month (402(q)(3)(B)), never below zero (402(k)(3)(A)).
+  A Person with no earnings record has a primary insurance amount of zero, so is paid the reduced
+  spousal benefit alone. (Hobson, 2026-12-20, answering build report §7 Q6: the law's reading.)
 - **REQ-MC-7.3** The FI test uses **payable** benefits: scheduled benefits multiplied by the
   rules data's payable-fraction schedule by year (from the latest Trustees Report). Scheduled
   benefits are reported beside them (REQ-MC-12.12). (Hobson's proposal; Dan, 2026-12-13: "Sure")
@@ -752,7 +771,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     - **the year's income** for tax, ACA and the bracket fill: the year-to-date actual plus these
       estimates; the caps (REQ-MC-9.5, 9.7) and the RMD (REQ-MC-9.9) apply to it as they do to
       the projection's;
-    - in a year that spans two age bands, the year's need is split between them by their months.
+    - in a year that spans two age bands, the year's need is split between them by their months,
+      as under the projection (*Age bands*, below).
 
     How the estimate computes these (2026-12-19):
     - The remaining months are the plan's months; the expected path is the projection's (its
@@ -769,8 +789,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
       year. The spouse's income, in its sensitivity, is wages as known.
     - The need is the outflows less the year's income paid to household cash, household cash at
       the plan's start, and, in January, any refund carried from December. Each band's share of it
-      is the need times that band's months over the plan's months. The share in the months whose
-      band draws tax-deferred accounts first is met first by the planned
+      is the need times that band's months over the plan's months. Each share in months whose
+      band draws tax-deferred accounts first is met first by that band's part of the planned
       withdrawal; the rest, and the whole share of months before 59½, is sold from the
       brokerage. What the brokerage's balance at the plan's start cannot meet is counted as a
       tax-deferred distribution (ordinary income, with no additional tax, since the order never
@@ -800,11 +820,21 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     set's expected returns, not the Future's drawn ones. Social Security, rent, the Floor Lines
     and the Lump Sums due are taken as known. The plan's projection never makes a Life bankrupt:
     an outflow it cannot fund is left unfunded, and the projection continues. (2026-12-18)
-  - *Age bands.* The bands (REQ-MC-9.3 to 9.5) are by the primary Person's age. The projection
-    applies each month's own band, and the planned tax-deferred withdrawal is taken in equal
-    monthly parts over the months whose band draws tax-deferred accounts first. In a year that
-    holds months of both bands, the planned withdrawal is the larger of the 59½–65 months' need
-    and the bracket fill, within the ACA room. (2026-12-18)
+  - *Age bands.* The bands (REQ-MC-9.3 to 9.5) are by the primary Person's age. Each month
+    follows its own band. The planned tax-deferred withdrawal has a part for each band that draws
+    tax-deferred accounts first, each taken in equal monthly parts over that band's months only:
+    - the 59½–65 part is that band's share of the year's need, within the ACA room;
+    - the from-65 part is what fills the bracket (REQ-MC-9.5) beyond the 59½–65 part, within
+      what ACA room the 59½–65 part leaves.
+
+    In a year that spans two bands, the year's need is split between them by their months: each
+    band's share is the need times its months over the plan's months, under both methods. Under
+    the projection the year's need is the projected months' required outflows less what household
+    cash and the HSA paid of them. So in the year the primary Person turns 65 the 59½–65 need is
+    paid only in the months before 65, and the months from 65 follow the from-65 rule. (Hobson,
+    2026-12-20, answering build report §7 Q4; F2-2's split by months, applied to the projection
+    too, so both methods agree. Replaces "the larger of the 59½–65 months' need and the bracket
+    fill", spread over every month from 59½.)
   - *Solving.* The tax estimate, the planned withdrawal and the expected credit depend on one
     another; they are solved together by iteration until none changes by $1 or more. A plan that
     has not converged after 100 iterations does not fail the Run: it takes, among its last 20
@@ -832,7 +862,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-9.3** After household cash, the brokerage funds outflows. When it is empty: the
   employer plan under the rule of 55, if the primary Person separated in or after the calendar
   year they turned 55, the plan permits partial withdrawals after separation (REQ-MC-3.6), and the
-  plan was not rolled to an IRA; then Roth contribution basis (REQ-MC-9.11). (Dan, 2026-12-13: "100% brokerage until age 59.5". Fallback order: Hobson's, agreed 2026-12-13.)
+  plan was not rolled to an IRA; then Roth contribution basis (REQ-MC-9.11); then the Roth
+  employer plan the rule of 55 reaches (REQ-MC-9.11), if it was not rolled into the Roth IRA. (Dan, 2026-12-13: "100% brokerage until age 59.5". Fallback order: Hobson's, agreed 2026-12-13.)
   - *Why:* in ordinary futures the brokerage covers the bridge alone. The fallback exists for the
     bad futures, which are the ones that decide the test. (2026-12-13)
 
@@ -848,7 +879,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   ordinary bracket (default: the 12% bracket) under that year's rules data; then the brokerage;
   then Roth. Taxable Social Security counts against the cap. The planned tax-deferred withdrawal
   is the amount that fills the bracket in the plan's projection, even where it exceeds the
-  outflows; what the outflows do not use is reinvested in the brokerage, as an RMD's excess is
+  outflows (in the year the primary Person turns 65, what fills it beyond the months before 65's
+  part, REQ-MC-9.2); what the outflows do not use is reinvested in the brokerage, as an RMD's excess is
   (REQ-MC-9.9). (Dan, 2026-12-13: "pull from tax deferred accounts first until I reach the
   maximum of the 12% tax bracket … Spend it consistently and have no big RMDs later down.")
 - **REQ-MC-9.6** When the household's taxable income would exceed the cap without any tax-deferred
@@ -915,7 +947,13 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   basis, then conversions oldest first, then earnings. Contribution basis is free of tax and
   additional tax at any age. A withdrawal from a Roth employer plan before 59½ is part basis and
   part earnings in proportion; the earnings are taxable, and carry additional tax unless the rule
-  of 55 applies. The policy may roll a Roth employer plan into the Roth IRA at the Retirement
+  of 55 applies. The rule of 55 reaches only the designated Roth account in the employer plan it
+  covers: the Roth employer plan the configuration names for the primary Person's Roth deferrals,
+  when that Person separated in or after the calendar year they turned 55 and the plan permits
+  partial withdrawals after separation (§1, Available funds). Its earnings are then taxable and
+  carry no additional tax. It reaches no other Roth account. Under the baseline policy that plan
+  is rolled into the Roth IRA at the Retirement Date, so the case arises only under another
+  policy. (Hobson, 2026-12-20, answering build report §7 Q11.) The policy may roll a Roth employer plan into the Roth IRA at the Retirement
   Date, carrying its basis across as contribution basis; the baseline policy does. (2026-12-14)
   Roth earnings are never treated as qualified: earnings withdrawn are ordinary income and carry
   additional tax before 59½ (from a Roth employer plan, unless the rule of 55 applies). (2026-12-18)
@@ -1055,11 +1093,33 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 
   Where the Projected Split's locked funds are zero, the two are equal. When the Projected Split
   is zero, the Total Requirement's tested pairs are wholly available. (2026-12-18) Each is the least amount
-  on a grid of the configured step, from zero to the configured ceiling, at and above which every
-  grid amount passes. A candidate that does not pass at the ceiling has no Requirement and is
-  reported as unreachable. Every grid amount that fails above a passing one is reported. The
-  search runs under each correlation value, the tested pairs taking the one Projected Split; each
-  Requirement is the larger of the two. A candidate unreachable under either is unreachable.
+  on its search's grid, from zero to its search's ceiling, at and above which every grid amount
+  passes.
+  - *The grid.* The grid is configured as an ordered list of **bands**, each a step and the
+    amount up to which it applies; the last band runs to the ceiling. A band starts where the one
+    before it ends (the first at zero). The grid's amounts are zero; then, band by band, the
+    band's start plus each multiple of its step, up to and including the band's end and below the
+    ceiling; then the ceiling itself. Every rule that walks the grid (this one, the failing amounts
+    above a passing one, REQ-MC-12.14, the report's curve, `progress`) walks these amounts;
+    nothing assumes an even step. A configuration whose bands are empty, whose band ends are not
+    increasing from above zero, whose last band gives an end or an earlier band none, or that has a
+    step of zero or less, fails the Run before any Life, naming the fault. The default is a $25,000
+    step up to $1,000,000, then a $50,000 step to the ceiling. (Dan, 2026-12-20: "keep at 25k
+    increments below a certain point, and then jump to 100k above it. There's a lot more meaning I
+    feel between 600 and 625 than there would be between 1MM and 1.025MM"; "this value should be
+    parameterized in the route or externalized in config"; he chose $50k, not $100k, above the
+    break.)
+  - *The ceilings.* The Total Requirement's search runs to the configured ceiling. The Available
+    Requirement's search runs to its own configured ceiling, the Available ceiling, which defaults
+    to the ceiling. Both take the same bands. Where the Projected Split's locked funds are zero and
+    one search serves both Requirements, it runs to the ceiling, and the Available Requirement is
+    its Requirement when that is at or below the Available ceiling. (2026-12-20; design I-3)
+  - *Unreachable.* A search that does not pass at its ceiling gives no Requirement: that
+    Requirement is reported as unreachable at that ceiling, and the other search is unaffected. A
+    candidate is **reachable** when both its Requirements are. Every grid amount that fails above a
+    passing one is reported. The search runs under each correlation value, the tested pairs taking
+    the one Projected Split; each Requirement is the larger of the two. A Requirement unreachable
+    under either value is unreachable.
   - *Why a grid:* more money does not always pass — a cliff in the ACA credit, a surcharge tier
     or the passive-loss phase-out can make a larger amount fail. A search that assumes otherwise
     can stop on the wrong side of one. (2026-12-17)
@@ -1069,7 +1129,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     (2026-12-17)
 - **REQ-MC-12.5** A household position **meets** a candidate's Requirement when its available funds
   are at least the Available Requirement and its countable wealth at least the Total Requirement,
-  in today's dollars.
+  in today's dollars. No position meets a candidate that is not reachable (REQ-MC-12.4).
   - *Why:* meeting both lines approximates passing; it does not prove it for a split unlike the
     Projected Split. The position test (REQ-MC-12.10) simulates the household's actual split.
     (2026-12-17)
@@ -1153,18 +1213,33 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 ### Sanity
 
 - **REQ-MC-12.14** More money never makes a candidate worse. On a fixed candidate, Assumption
-  Set, correlation value and Future set, as the grid amount rises the bankruptcy share does not
-  rise and the Stress-free share does not fall, except by sampling noise. Every pair of adjacent
-  grid amounts on which either share moves the wrong way by more than two standard errors of the
-  difference between the two shares is named in the Run's report and in `progress`
-  (REQ-MC-13.7), with the two shares and their standard errors. A share's standard error is
-  √(p(1 − p)/n) over the n Lives it was measured on; an amount decided early (REQ-MC-12.6) is
-  measured on the Lives it ran. The check is run on the stored results of every Run. (Dan,
-  2026-12-19: "Automatic W".)
+  Set, correlation value, Future set and search, as the grid amount rises the bankruptcy share
+  does not rise and the Stress-free share does not fall, except by sampling noise. Every pair of
+  that search's grid amounts, not only neighbours, on which either share moves the wrong way by
+  more than two standard errors of the difference is named in the Run's report and in `progress`
+  (REQ-MC-13.7), with the two shares and their standard errors, and the difference and its
+  standard error. (Dan, 2026-12-19: "Automatic W".)
+  - *The shares.* A share's standard error is √(p(1 − p)/n) over the n Lives it was measured on;
+    an amount decided early (REQ-MC-12.6) is measured on the Lives it ran.
+  - *The difference.* The two amounts share their Futures, so the difference is paired. It is
+    taken over the Lives both amounts ran (Lives 1 to the smaller of their counts, m of them): for
+    each such Life, its outcome at the higher amount less its outcome at the lower (1 for
+    bankrupt or Stress-free, 0 for not); the difference is the mean of these, d, and its standard
+    error is √(v/m), v the mean of their squares less d². A pair in which either amount ran no
+    Life is not judged. A stored Run that holds no per-Life outcomes for its grid amounts (one
+    stored before they were kept) is judged with the independent error instead, the difference
+    the two shares' and its error √(se₁² + se₂²), and the report and `progress` say so.
+  - The check is run on the stored results of every Run, so it costs no simulation time.
+    (Dan, 2026-12-20, answering build report §10.7 Q19: the paired error, every pair.)
 - **REQ-MC-12.15** A household with ample money passes. On the invented exemplar, at a Portfolio
   whose first-year Net Need, grossed up by the withdrawal tax rate, is at most 3% of countable
   wealth, every candidate passes under every Assumption Set and both correlation values, and no
   Life in it has a Forced Equity Sale caused by anything but exhausted cash and bond buckets.
+  Whether the buckets are exhausted is judged as the bucket rule sees them when it spends the
+  stocks: before the month's tax withheld under REQ-MC-9.14 and December's settlement refund and
+  credit arrive in household cash; bonds the bucket rule has spent, but that an unmirrored trade
+  left in the holdings (§1, Forced Equity Sale), count as spent. (Dan, 2026-12-20, answering build
+  report §10.7 Q17.)
   - *Why:* Dan, 2026-12-19: "Automatic W". A model that fails a household this well off is
     wrong, whatever its tests say.
 
