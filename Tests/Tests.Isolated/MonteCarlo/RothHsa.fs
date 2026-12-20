@@ -244,10 +244,11 @@ let ``REQ-MC-9.11 without the rollover, from 59½, the earnings part of a Roth e
 
 [<Fact>]
 let ``REQ-MC-9.11 REQ-MC-9.8 without the rollover, before 59½, the Roth employer plan is never drawn when the rule of 55 does not apply to it`` () =
-    // Primary 57; the policy does not roll; the rule of 55 reaches the 401k only, not its Roth part
-    // (slice ruling 2). Brokerage 1,000; Roth 401k 60,000 with basis 15,000; outflows 5,000: brokerage
-    // 0; the Roth 401k untouched; 4,000 unmet, bankrupt.
-    let fx = build (setup bornJan1970 |> withoutRollover)
+    // Primary 57; the policy does not roll; the plan permits no partial withdrawals after separation, so
+    // the rule of 55 applies to neither the 401k nor its designated Roth account (Q11, F4-9: where it
+    // applies it now reaches the Roth account too). Brokerage 1,000; Roth 401k 60,000 with basis
+    // 15,000; outflows 5,000: brokerage 0; the Roth 401k untouched; 4,000 unmet, bankrupt.
+    let fx = build (setup bornJan1970 |> withoutRollover |> noRuleOf55)
     put fx acctBrokerage Stocks 1000.0
     put fx acctRoth401k Stocks 60000.0
     putBasis fx acctRoth401k 15000.0
@@ -383,10 +384,42 @@ let ``REQ-MC-9.12 the HSA never reimburses the unreimbursed total, its balance f
     near 4500.0 (float (LS.hsaUnreimbursed fx.s))
     near 5000.0 (bal fx acctBrokerage)
 
+let private secondRoth401k () =
+    extraAccount "Example Second Roth 401k" StartState.TaxTreatment.Roth Exemplar.primaryName HouseholdConfig.RothEmployerPlan
+
 [<Fact>]
 let ``REQ-MC-9.11 without the rollover, under the rule of 55, the earnings part of a withdrawal before 59½ from the Roth employer plan named for the primary Person's Roth deferrals is ordinary income with no additional tax`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Primary born 15 January 1970: 57 in June 2027, 55 in 2025, retired January 2027 with a plan permitting
+    // partial withdrawals, so the rule of 55 reaches the 401k and its designated Roth account (the exemplar
+    // names Example Roth 401k for the Roth deferrals). The policy does not roll. Only the Roth 401k holds
+    // money: 60,000 with basis 15,000. Outflows 8,000: the plan pays (52,000); a quarter basis, 2,000;
+    // earnings 6,000, ordinary income 6,000; additional tax base 0; not bankrupt.
+    let check = Check()
+    let fx = build (setup bornJan1970 |> withoutRollover)
+    put fx acctRoth401k Stocks 60000.0
+    putBasis fx acctRoth401k 15000.0
+    let r = fund fx (monthOf (m 2027 6) 8000.0)
+    check.Near(52000.0, bal fx acctRoth401k)
+    let w = rothOf r fx acctRoth401k
+    check.Near(2000.0, float w.fromBasis)
+    check.Near(6000.0, float w.fromEarnings)
+    check.Near(6000.0, float w.ordinaryIncome)
+    check.Near(0.0, float w.additionalTaxBase)
+    check.True("not bankrupt", not r.bankrupt)
 
 [<Fact>]
 let ``REQ-MC-9.11 REQ-MC-9.8 without the rollover, under the rule of 55, a Roth employer plan other than the one named for the primary Person's Roth deferrals is never drawn before its owner is 59½`` () =
-    Assert.Fail "placeholder: not yet written"
+    // As above (the rule of 55 applies), with a second Roth employer plan of the primary Person's, not the
+    // one the configuration names for the Roth deferrals. Brokerage 1,000; the named Roth 401k empty; the
+    // second 60,000 with basis 15,000. Outflows 5,000: brokerage 0; the second untouched; 4,000 unmet,
+    // bankrupt.
+    let check = Check()
+    let fx = build ({ setup bornJan1970 with extra = [ secondRoth401k () ] } |> withoutRollover)
+    put fx acctBrokerage Stocks 1000.0
+    put fx "Example Second Roth 401k" Stocks 60000.0
+    putBasis fx "Example Second Roth 401k" 15000.0
+    let r = fund fx (monthOf (m 2027 6) 5000.0)
+    check.Near(0.0, bal fx acctBrokerage)
+    check.Near(60000.0, bal fx "Example Second Roth 401k")
+    check.True("bankrupt", r.bankrupt)
+    check.Near(4000.0, float r.unfunded)

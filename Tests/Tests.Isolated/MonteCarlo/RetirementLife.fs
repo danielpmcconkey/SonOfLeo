@@ -1563,8 +1563,36 @@ let ``REQ-MC-9.14 REQ-MC-11.1 a Life whose only equity sales in months deeper in
 
 [<Fact>]
 let ``REQ-MC-11.1 REQ-MC-9.11 without the rollover, a Retirement Date in or after the year the primary Person turns 55, with a plan permitting partial withdrawals, counts the designated Roth employer plan's whole balance in available funds`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The primary Person born 15 January 1970 (55 in 2025; 57 at the first candidate, January 2027), the plan
+    // permitting partial withdrawals, the policy not rolling: at January 2027 the rule of 55 reaches the 401k and the
+    // designated Roth 401k, so both count whole; the Roth IRAs count their basis; the Rollover IRA is locked.
+    let check = Check()
+    let fx, output, stateAt = projectionCase (lifeHousehold () |> F.withoutRollover)
+    let s = stateAt (m 2027 1)
+    check.True("the Roth 401k holds more than its basis", balanceOf fx s F.acctRoth401k > rothBasisPart fx s F.acctRoth401k + 1.0)
+    let byHand =
+        float (LS.householdCash s)
+        + balanceOf fx s F.acctBrokerage
+        + balanceOf fx s F.acct401k
+        + balanceOf fx s F.acctRoth401k
+        + rothBasisPart fx s F.acctRothIra
+        + rothBasisPart fx s F.acctSpouseRothIra
+    check.Near(byHand, float output.record.availableFunds[0])
 
 [<Fact>]
 let ``REQ-MC-11.1 REQ-MC-9.11 without the rollover, a Retirement Date before the year the primary Person turns 55 counts none of the designated Roth employer plan in available funds while its owner is under 59½`` () =
-    Assert.Fail "placeholder: not yet written"
+    // The primary Person born 10 March 1975 (55 in 2030; 51 at the first candidate, January 2027), the plan permitting
+    // partial withdrawals, the policy not rolling: no candidate to June 2029 is in the year of 55, so neither the 401k
+    // nor the designated Roth 401k counts, not even the Roth 401k's basis; the Roth IRAs count their basis.
+    let check = Check()
+    let fx, output, stateAt = projectionCase (F.setup (LocalDate(1975, 3, 10)) |> horizon 60 (m 2029 6) |> F.withoutRollover)
+    for k in [ 0; 29 ] do
+        let month = m 2027 1 |> Month.addMonths k
+        let s = stateAt month
+        check.True($"the Roth 401k holds money at {Month.toString month}", balanceOf fx s F.acctRoth401k > 0.0)
+        let byHand =
+            float (LS.householdCash s)
+            + balanceOf fx s F.acctBrokerage
+            + rothBasisPart fx s F.acctRothIra
+            + rothBasisPart fx s F.acctSpouseRothIra
+        check.Near(byHand, float output.record.availableFunds[k])

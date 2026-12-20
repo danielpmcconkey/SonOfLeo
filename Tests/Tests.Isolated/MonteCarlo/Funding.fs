@@ -687,4 +687,29 @@ let ``REQ-MC-6.5 REQ-MC-9.13 before the primary Person is 59½, the primary Pers
 
 [<Fact>]
 let ``REQ-MC-9.3 REQ-MC-9.11 without the rollover, before 59½, under the rule of 55 the primary Person's designated Roth employer plan is drawn only after the brokerage, the rule-of-55 employer plan and Roth IRA contribution basis are empty, and then funds the rest`` () =
-    Assert.Fail "placeholder: not yet written"
+    // Primary 57 (born 15 January 1970; 55 in 2025, retired January 2027, partial withdrawals permitted: the
+    // rule of 55 reaches the 401k and the designated Roth 401k); the policy does not roll. Brokerage 1,000;
+    // 401k 2,000; Roth IRA 10,000 with basis 3,000; Roth 401k 60,000 with basis 15,000; Rollover IRA 50,000.
+    // June, outflows 5,000: brokerage 0, 401k 0, Roth IRA basis 2,000 (8,000 left); the Roth 401k untouched.
+    // July, outflows 5,000: the Roth IRA's last 1,000 of basis (7,000 left), then the Roth 401k 4,000
+    // (56,000); the Rollover IRA untouched; nothing unmet.
+    let check = Check()
+    let fx = build (setup bornJan1970 |> withoutRollover)
+    put fx acctBrokerage Stocks 1000.0
+    put fx acct401k Stocks 2000.0
+    put fx acctRothIra Stocks 10000.0
+    putBasis fx acctRothIra 3000.0
+    put fx acctRoth401k Stocks 60000.0
+    putBasis fx acctRoth401k 15000.0
+    put fx acctRolloverIra Stocks 50000.0
+    let june = fund fx (monthOf (m 2027 6) 5000.0)
+    check.Near(0.0, bal fx acctBrokerage)
+    check.Near(0.0, bal fx acct401k)
+    check.Near(8000.0, bal fx acctRothIra)
+    check.Near(60000.0, bal fx acctRoth401k)
+    check.Near(0.0, float june.unfunded)
+    let july = fund fx (monthOf (m 2027 7) 5000.0)
+    check.Near(7000.0, bal fx acctRothIra)
+    check.Near(56000.0, bal fx acctRoth401k)
+    check.Near(50000.0, bal fx acctRolloverIra)
+    check.Near(0.0, float july.unfunded)
