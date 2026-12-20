@@ -1513,10 +1513,80 @@ let ``REQ-MC-9.2 REQ-MC-14.7 the report's Run facts give, for each Assumption Se
           "Historical: 0 of 294,288 plans, in 0 of 7,370 Lives; Vanguard: 1 of 1,108,672 plans, in 1 of 27,787 Lives" ],
         row)
 
+// ----- more money never worse (REQ-MC-12.14) -----
+
+/// A stored grid point with its Lives and counts.
+let private measuredPointOf
+    (scopeId: Guid)
+    (candidate: Month.Month)
+    (search: SearchKind)
+    (amount: float)
+    (lives: int)
+    (bankrupt: int)
+    (stressFree: int)
+    : StoredGridPoint.GridPoint =
+    { scopeId = scopeId
+      candidate = candidate
+      search = search
+      amountToday = usd amount
+      passed = false
+      decidedBy = ByCounts
+      livesEvaluated = lives
+      bankruptCount = bankrupt
+      stressFreeCount = stressFree }
+
+/// The report written from stored grid points, the wrong-way steps read from them as the report's reading does.
+let private writeWithGridPoints (points: StoredGridPoint.GridPoint list) : string =
+    let wrongWay = points |> ``convert [GridPoint list] to [WrongWayStepAt list]`` mainScopes |> orFail
+    { reportOf (storedRun ()) with wrongWaySteps = wrongWay } |> MonteCarloReportWriter.write
+
+// A step that stays within noise: Vanguard, −0.3, July 2030, Total: bankrupt 50 → 55 of 1,000 (se 0.0068920 and
+// 0.0072094, twice the difference's 0.0199474 > 0.005); Stress-free 850 → 840 (se 0.0112916 and 0.0115931, twice the
+// difference's 0.0323666 > 0.01).
+let private withinNoise =
+    let v = scopeIdOf Main rules deciding corr1
+    [ measuredPointOf v c1 TotalSearch 1400000.0 1000 50 850
+      measuredPointOf v c1 TotalSearch 1425000.0 1000 55 840 ]
+
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report names every wrong-way step with its candidate, Assumption Set, correlation value, Future set, the two grid amounts, both shares and their standard errors`` () =
-    Assert.Fail "needs Src: the wrong-way check named in the Run's report (see f3-names.md, Needs from Src)"
+    // Two wrong-way steps, in two scopes, among stored grid points that also hold a step within noise:
+    // - Vanguard, −0.3, July 2030, Available: bankrupt 40 → 80 of 1,000 at $100,000 → $125,000 (Stress-free 850 at
+    //   both): se √(0.04 × 0.96 / 1000) = 0.0061968 and √(0.08 × 0.92 / 1000) = 0.0085790, twice the difference's
+    //   0.0211660 < 0.04.
+    // - J.P. Morgan, +0.3, August 2030, Total: Stress-free 900 of 1,000 at $1,000,000 → 300 of 400 at $1,025,000
+    //   (bankrupt 3%): se 0.0094868 and √(0.75 × 0.25 / 400) = 0.0216506, twice the difference's 0.0472758 < 0.15.
+    let v = scopeIdOf Main rules deciding corr1
+    let j = scopeIdOf Main rules jpm corr2
+    let points =
+        [ measuredPointOf v c1 AvailableSearch 100000.0 1000 40 850
+          measuredPointOf v c1 AvailableSearch 125000.0 1000 80 850
+          measuredPointOf j c2 TotalSearch 1000000.0 1000 30 900
+          measuredPointOf j c2 TotalSearch 1025000.0 400 12 300 ]
+        @ withinNoise
+    let section = writeWithGridPoints points |> sectionOf "more-money"
+    let rows = (section |> tableWithHeader "Lower amount").rows |> List.sort
+    Assert.Equal<string list list>(
+        [ [ "2030-07"; "Main 2027.1 Vanguard"; "Available"; "-0.3"; "ran out of money (rose)"; "$100,000"; "0.0400 (0.0062)"; "$125,000"; "0.0800 (0.0086)" ]
+          [ "2030-08"; "Main 2027.1 J.P. Morgan"; "Total"; "0.3"; "stress-free (fell)"; "$1,000,000"; "0.9000 (0.0095)"; "$1,025,000"; "0.7500 (0.0217)" ] ]
+        |> List.sort,
+        rows)
+    // The Future set the steps were found on (the grid is searched on the validation set, REQ-MC-12.6): named in the
+    // section, as each step's Future set.
+    let text = textOf section
+    Assert.True(text.Contains("validation", StringComparison.OrdinalIgnoreCase), $"the section does not name the Future set: {text}")
 
 [<Fact>]
 let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share moves the right way or within two standard errors of the difference`` () =
-    Assert.Fail "needs Src: the wrong-way check named in the Run's report (see f3-names.md, Needs from Src)"
+    // The within-noise step above, and a right-way one: Vanguard, −0.3, July 2030, Available: bankrupt 300 → 50 of
+    // 1,000 and Stress-free 500 → 850 at $100,000 → $125,000.
+    let v = scopeIdOf Main rules deciding corr1
+    let points =
+        [ measuredPointOf v c1 AvailableSearch 100000.0 1000 300 500
+          measuredPointOf v c1 AvailableSearch 125000.0 1000 50 850 ]
+        @ withinNoise
+    let section = writeWithGridPoints points |> sectionOf "more-money"
+    Assert.Equal<string list>(
+        [ "More money never made a month worse: on no pair of neighbouring amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
+        paragraphsOf section)
+    Assert.Equal<Table list>([], tablesOf section)

@@ -713,6 +713,128 @@ module Resume =
             let m = Regex.Match(line, @": unit \d+ of \d+ stored, (.+) \(\d+ Lives")
             if m.Success then Some m.Groups.[1].Value else None)
 
+    // ---- more money never worse (REQ-MC-12.14), worked here from the stored grid points ----
+
+    /// A wrong-way step among a stored Run's grid points, found by REQ-MC-12.14's own formula: on adjacent amounts of
+    /// one scope (kind, rules set, Assumption Set, correlation value), candidate and search, the bankruptcy share rising
+    /// or the Stress-free share falling by more than two standard errors of the difference, √(se₁² + se₂²), each share
+    /// and its standard error √(p(1 − p)/n) over the n Lives its point ran. A point that ran no Life (failed on a replay)
+    /// has no share: the pairs beside it are not compared.
+    type WrongWayFound =
+        { wwKind: ScopeKind
+          wwRules: string
+          wwSet: string
+          wwCandidate: Month.Month
+          wwSearch: SearchKind
+          wwCorrelation: float
+          wwBankruptcy: bool
+          wwLower: float
+          wwHigher: float
+          wwLowerShare: float
+          wwLowerError: float
+          wwHigherShare: float
+          wwHigherError: float }
+
+    /// Every adjacent pair of a stored Run's grid amounts that both ran Lives, each share's move: (the pair as a step,
+    /// how far the share moved the wrong way, positive when worse).
+    let private adjacentMoves (runId: Guid) : (WrongWayFound * float) list =
+        let scopes = (stored runId).scopes |> List.map (fun s -> s.scopeId, s) |> Map.ofList
+        storedGridPoints runId
+        |> List.groupBy (fun g -> g.scopeId, g.candidate, g.search)
+        |> List.collect (fun ((scopeId, candidate, search), points) ->
+            let scope = scopes.[scopeId]
+            points
+            |> List.sortBy _.amountToday
+            |> List.pairwise
+            |> List.filter (fun (lo, hi) -> lo.livesEvaluated > 0 && hi.livesEvaluated > 0)
+            |> List.collect (fun (lo, hi) ->
+                let share (count: int) (p: GridPoint.GridPoint) = float count / float p.livesEvaluated
+                let error (q: float) (p: GridPoint.GridPoint) = sqrt (q * (1.0 - q) / float p.livesEvaluated)
+                [ true, share lo.bankruptCount lo, share hi.bankruptCount hi
+                  false, share lo.stressFreeCount lo, share hi.stressFreeCount hi ]
+                |> List.map (fun (bankruptcy, pLo, pHi) ->
+                    let found =
+                        { wwKind = scope.kind
+                          wwRules = scope.rulesVersion
+                          wwSet = scope.assumptionSet
+                          wwCandidate = candidate
+                          wwSearch = search
+                          wwCorrelation = scope.correlation
+                          wwBankruptcy = bankruptcy
+                          wwLower = float lo.amountToday
+                          wwHigher = float hi.amountToday
+                          wwLowerShare = pLo
+                          wwLowerError = error pLo lo
+                          wwHigherShare = pHi
+                          wwHigherError = error pHi hi }
+                    found, (if bankruptcy then pHi - pLo else pLo - pHi))))
+
+    let wrongWayFound (runId: Guid) : WrongWayFound list =
+        adjacentMoves runId
+        |> List.filter (fun (w, worse) -> worse > 2.0 * sqrt (w.wwLowerError * w.wwLowerError + w.wwHigherError * w.wwHigherError))
+        |> List.map fst
+
+    /// The adjacent pairs whose shares moved the wrong way by any amount, with how far.
+    let wrongDirectionMoves (runId: Guid) : (WrongWayFound * float) list =
+        adjacentMoves runId |> List.filter (fun (_, worse) -> worse > 0.0)
+
+    let private invariant = Globalization.CultureInfo.InvariantCulture
+    let private ratio (v: float) = v.ToString("F4", invariant)
+    let private wholeDollars (v: float) = v.ToString("N0", invariant)
+
+    /// A step as the printed progress words it (REQ-MC-13.7: marked provisional).
+    let progressLineOf (w: WrongWayFound) : string =
+        let which = if w.wwBankruptcy then "bankruptcy share rises" else "Stress-free share falls"
+        $"Provisional: more money worse: {scopeKindToString w.wwKind} {w.wwRules} {w.wwSet}, {Month.toString w.wwCandidate}, {searchToString w.wwSearch}, correlation {w.wwCorrelation}, Validation: {which} from ${wholeDollars w.wwLower} to ${wholeDollars w.wwHigher}: {ratio w.wwLowerShare} (standard error {ratio w.wwLowerError}) to {ratio w.wwHigherShare} (standard error {ratio w.wwHigherError})"
+
+    /// A step as the report's table gives it: month, set, search, correlation, share, the lower amount and its share
+    /// (standard error), the higher amount and its share (standard error).
+    let reportRowOf (w: WrongWayFound) : string list =
+        [ Month.toString w.wwCandidate
+          $"{scopeKindToString w.wwKind} {w.wwRules} {w.wwSet}"
+          searchToString w.wwSearch
+          string w.wwCorrelation
+          (if w.wwBankruptcy then "ran out of money (rose)" else "stress-free (fell)")
+          "$" + wholeDollars w.wwLower
+          $"{ratio w.wwLowerShare} ({ratio w.wwLowerError})"
+          "$" + wholeDollars w.wwHigher
+          $"{ratio w.wwHigherShare} ({ratio w.wwHigherError})" ]
+
+    /// The rows of the report's "More money never worse" table (none when it has no table).
+    let moreMoneyRows (html: string) : string list list =
+        let section = Regex.Match(html, "<section class=\"mc\" id=\"more-money\">(.*?)</section>", RegexOptions.Singleline)
+        if not section.Success then failwith "the report has no More money never worse section"
+        let cellText (cell: string) =
+            let stripped = Regex.Replace(cell, "<[^>]*>", " ")
+            Regex.Replace(Net.WebUtility.HtmlDecode(stripped).Replace('\u00a0', ' '), @"\s+", " ").Trim()
+        let body = Regex.Match(section.Groups.[1].Value, "<tbody>(.*?)</tbody>", RegexOptions.Singleline)
+        if not body.Success then
+            []
+        else
+            Regex.Matches(body.Groups.[1].Value, "<tr>(.*?)</tr>", RegexOptions.Singleline)
+            |> Seq.map (fun r ->
+                Regex.Matches(r.Groups.[1].Value, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
+                |> Seq.map (fun c -> cellText c.Groups.[1].Value)
+                |> List.ofSeq)
+            |> List.ofSeq
+
+    /// The printed progress's lines that speak of more money.
+    let moreMoneyLines (runId: Guid) : string list =
+        (progressText runId).Split('\n') |> Array.map (fun l -> l.TrimEnd '\r') |> Array.filter (fun l -> l.Contains "more money") |> List.ofArray
+
+    /// A step of progress --json's wrongWaySteps as the printed progress words it, from the JSON's own fields.
+    let wrongWayLineOfJson (x: JsonNode) : string =
+        let invariant = Globalization.CultureInfo.InvariantCulture
+        let field (name: string) = x.[name].GetValue<string>()
+        let ratio (name: string) = x.[name].GetValue<float>().ToString("F4", invariant)
+        let dollars (name: string) = x.[name].GetValue<float>().ToString("N0", invariant)
+        let which =
+            match field "share" with
+            | "bankruptcy" -> "bankruptcy share rises"
+            | "stressFree" -> "Stress-free share falls"
+            | other -> failwith $"a share named {other}"
+        $"""Provisional: more money worse: {field "kind"} {field "rulesVersion"} {field "assumptionSet"}, {field "candidate"}, {field "search"}, correlation {x.["correlation"].GetValue<float>()}, {field "futureSet"}: {which} from ${dollars "lowerAmountToday"} to ${dollars "higherAmountToday"}: {ratio "lowerShare"} (standard error {ratio "lowerStandardError"}) to {ratio "higherShare"} (standard error {ratio "higherStandardError"})"""
+
 /// Deletes the shared Runs and their directories when the class's tests are done.
 type ResumeRunsCleanup() =
     interface IDisposable with
@@ -1205,6 +1327,10 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
                            $"""Provisional: {name}, {text r "search"} Requirement {amount (number r "requirementToday")}; {shares}""")
                        |> List.ofSeq
                    split @ alone @ combined))
+            // More money never worse (REQ-MC-12.14): each wrong-way step, or the line saying there is none.
+            @ (match json.["wrongWaySteps"].AsArray() |> List.ofSeq with
+               | [] -> [ "Provisional: more money never worse: no wrong-way step" ]
+               | steps -> steps |> List.map wrongWayLineOfJson)
         check.True("too few lines to say anything", fromJson.Length > 5)
         check.Equal<string list>(fromJson, printed.Tail, fun e -> e.Tail)
         check.True("the JSON is not marked provisional", json.["provisional"].GetValue<bool>())
@@ -1242,16 +1368,61 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
 
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress names every wrong-way step among the stored grid points with the two amounts, both shares and their standard errors, marked provisional`` () =
-        Assert.Fail "needs Src: the wrong-way check in progress and on stored results (see f3-names.md, Needs from Src)"
+        let check = Check()
+        // The Run stopped after its first unit with its Lives at the ceiling ($20,000) of the Available search under the
+        // first value made bankrupt: the bankruptcy share rises from $10,000 to $20,000.
+        let runId = ceilingFails fixture
+        let found = wrongWayFound runId
+        check.True(
+            $"no bankruptcy step from $10,000 to $20,000 among the stored points: %A{found}",
+            found
+            |> List.exists (fun w -> w.wwBankruptcy && w.wwSearch = AvailableSearch && w.wwCorrelation = first () && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
+        // Every step found, each as one printed line marked provisional; no other line speaks of more money worse.
+        check.Equal<string list>(found |> List.map progressLineOf |> List.sort, moreMoneyLines runId |> List.sort, fun e -> e.Tail)
 
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress names no wrong-way step when the stored grid points' shares move only the right way or within two standard errors of the difference`` () =
-        Assert.Fail "needs Src: the wrong-way check in progress and on stored results (see f3-names.md, Needs from Src)"
+        let check = Check()
+        use made = new Made()
+        // The Run stopped after its first unit with the first four Lives at the ceiling ($20,000) of the Available
+        // search under the first value made bankrupt: from $10,000 to $20,000 the bankruptcy share rises, and the
+        // Stress-free share falls, by a few Lives in some 900, within two standard errors.
+        let runId, _ = stoppedDecorated made (bankruptWhere (fun r -> isScanAt (first ()) AvailableSearch 20000.0 r && r.n <= 4)) 1 (p ())
+        let moves = wrongDirectionMoves runId
+        check.True(
+            $"no share moves the wrong way from $10,000 to $20,000: %A{moves}",
+            moves |> List.exists (fun (w, _) -> w.wwSearch = AvailableSearch && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
+        check.Equal<string list>([], wrongWayFound runId |> List.map progressLineOf, fun e -> e @ [ "perturbed" ])
+        check.Equal<string list>([ "Provisional: more money never worse: no wrong-way step" ], moreMoneyLines runId, fun e -> e @ e)
+        check.Equal(0, (progressJson runId).["wrongWaySteps"].AsArray().Count, (+) 1)
 
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress --json holds the same wrong-way steps, shares and standard errors as the printed progress`` () =
-        Assert.Fail "needs Src: the wrong-way check in progress and on stored results (see f3-names.md, Needs from Src)"
+        let check = Check()
+        let runId = ceilingFails fixture
+        let steps = (progressJson runId).["wrongWaySteps"].AsArray() |> List.ofSeq
+        check.True("progress --json names no wrong-way step", not steps.IsEmpty)
+        check.Equal<string list>(steps |> List.map wrongWayLineOfJson |> List.sort, moreMoneyLines runId |> List.sort, fun e -> e.Tail)
+        check.Equal<string list>(
+            [],
+            steps |> List.filter (fun x -> not (x.["provisional"].GetValue<bool>())) |> List.map (fun x -> x.ToJsonString()),
+            fun e -> e @ [ "perturbed" ])
 
     [<Fact>]
     member _.``REQ-MC-12.14 the wrong-way steps a completed Run's report names are exactly those the check finds on the Run's stored grid points`` () =
-        Assert.Fail "needs Src: the wrong-way check in progress and on stored results (see f3-names.md, Needs from Src)"
+        let check = Check()
+        use made = new Made()
+        // The Run stopped after its first unit with its Lives at the Available search's ceiling under the first value
+        // made bankrupt (a wrong-way step among its grid points), then resumed to its end.
+        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt (first ()) AvailableSearch 20000.0)) 1 (p ())
+        let resume = resumed made ignore None runId
+        check.True($"the resume failed: %A{resume.outcome}", Result.isOk resume.outcome)
+        check.True(
+            "the Run is not complete",
+            (match (header runId).status with
+             | Ended(RunCompleted, _) -> true
+             | _ -> false))
+        let found = wrongWayFound runId
+        check.True("no wrong-way step among the stored grid points", not found.IsEmpty)
+        let html = reportsIn resume.directory |> List.exactlyOne |> File.ReadAllText
+        check.Equal<string list list>(found |> List.map reportRowOf |> List.sort, moreMoneyRows html |> List.sort, fun e -> e.Tail)

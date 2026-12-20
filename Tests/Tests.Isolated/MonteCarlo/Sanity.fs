@@ -31,6 +31,8 @@ open Ui.InterfaceBridge.InterfaceContracts.MonteCarloHouseholdContracts
 open Ui.InterfaceBridge.Routes
 open Tests.Isolated.MonteCarlo.HouseholdConfiguration
 
+module Stubs = Tests.Isolated.MonteCarlo.FiTestStubs
+
 module LS = Business.FinancialServices.MonteCarlo.LifeState
 
 let private orFail (r: Result<'T, App.Utility.IAppError.IAppError>) : 'T = r |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
@@ -201,37 +203,233 @@ let private wrongWaySteps (points: Shares list) : string list =
 // More money never makes a candidate worse
 // ---------------------------------------------------------------------------------------------
 
+// The check itself (Sanity.wrongWaySteps over one search's grid points; Sanity.wrongWayStepsOf over a Run's results),
+// on invented points. Each expected share and standard error is worked by hand beside the test. Every assertion goes
+// through WorkingLife.Check, so MC_PERTURB=n perturbs the n-th (f3-seen-to-fail.md).
+
+module WrongWay = Business.FinancialServices.MonteCarlo.Sanity
+
+type private Check = Tests.Isolated.MonteCarlo.WorkingLife.Check
+
+/// A grid point at an amount: the Lives it ran and, of them, the bankrupt and the Stress-free.
+let private pointAt (amount: float) (lives: int) (bankrupt: int) (stressFree: int) : FiTest.PointResult =
+    { amount = amount * 1.0<usdToday>
+      passed = false
+      failedOnReplay = false
+      livesSimulated = lives
+      bankruptCount = bankrupt
+      stressFreeCount = stressFree }
+
+/// A step as expected: which share, the two amounts, each share and its standard error.
+type private Expected =
+    { share: WrongWay.WrongWayShare
+      lower: float
+      higher: float
+      lowerShare: float
+      lowerError: float
+      higherShare: float
+      higherError: float }
+
+let private checkStep (check: Check) (expected: Expected) (actual: WrongWay.WrongWayStep) =
+    check.True($"the step names the {expected.share}, not the {actual.share}", (actual.share = expected.share))
+    check.Near(expected.lower, float actual.lowerAmount)
+    check.Near(expected.higher, float actual.higherAmount)
+    check.Within(1e-12, expected.lowerShare, actual.lowerShare)
+    check.Within(1e-12, expected.lowerError, actual.lowerStandardError)
+    check.Within(1e-12, expected.higherShare, actual.higherShare)
+    check.Within(1e-12, expected.higherError, actual.higherStandardError)
+
+let private describeSteps (steps: WrongWay.WrongWayStep list) =
+    steps |> List.map (fun s -> $"{s.share} {float s.lowerAmount}→{float s.higherAmount}: {s.lowerShare}→{s.higherShare}") |> String.concat "; "
+
 [<Fact>]
 let ``REQ-MC-12.14 on adjacent grid amounts, a bankruptcy share that rises by more than two standard errors of the difference is named as a wrong-way step with both amounts, both shares and their standard errors`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 100 Lives at each amount; Stress-free 80 at each (no move). Bankrupt 10 at 100 and 200, then 21 at 300:
+    // se(0.10) = √(0.1 × 0.9 / 100) = 0.03; se(0.21) = √(0.21 × 0.79 / 100) = 0.0407308; the difference's
+    // √(0.03² + 0.0407308²) = 0.0505866, twice it 0.1011733 < 0.11, the rise. 100 → 200 does not move.
+    let steps = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 80; pointAt 200.0 100 10 80; pointAt 300.0 100 21 80 |]
+    check.Int(1, steps.Length)
+    checkStep
+        check
+        { share = WrongWay.BankruptcyShare
+          lower = 200.0
+          higher = 300.0
+          lowerShare = 0.10
+          lowerError = 0.03
+          higherShare = 0.21
+          higherError = sqrt (0.21 * 0.79 / 100.0) }
+        steps.Head
 
 [<Fact>]
 let ``REQ-MC-12.14 on adjacent grid amounts, a Stress-free share that falls by more than two standard errors of the difference is named as a wrong-way step with both amounts, both shares and their standard errors`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 100 Lives at each amount; bankrupt 5 at each (no move). Stress-free 90 at 100 and 200, then 79 at 300:
+    // se(0.90) = 0.03; se(0.79) = √(0.79 × 0.21 / 100) = 0.0407308; twice the difference's 0.1011733 < 0.11, the fall.
+    let steps = WrongWay.wrongWaySteps [| pointAt 100.0 100 5 90; pointAt 200.0 100 5 90; pointAt 300.0 100 5 79 |]
+    check.Int(1, steps.Length)
+    checkStep
+        check
+        { share = WrongWay.StressFreeShare
+          lower = 200.0
+          higher = 300.0
+          lowerShare = 0.90
+          lowerError = 0.03
+          higherShare = 0.79
+          higherError = sqrt (0.79 * 0.21 / 100.0) }
+        steps.Head
 
 [<Fact>]
 let ``REQ-MC-12.14 a bankruptcy share that rises by two standard errors of the difference or less is not named`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 100 Lives at each amount; Stress-free 50 at each. Exactly two: bankrupt 10 → 20, se 0.03 and 0.04, the difference's
+    // 0.05, the rise 0.1 = 2 × 0.05 (exact in floating point). Less: 10 → 19, se(0.19) = 0.0392301, twice the
+    // difference's 0.0987725 > 0.09, the rise.
+    let exactly = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 50; pointAt 200.0 100 20 50 |]
+    check.Int(0, exactly.Length)
+    let less = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 50; pointAt 200.0 100 19 50 |]
+    check.Int(0, less.Length)
+    // One Life more (10 → 21) is named: the two above sit on the line, not far from it.
+    let more = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 50; pointAt 200.0 100 21 50 |]
+    check.True($"10 → 21 bankrupt of 100 is not named ({describeSteps more})", (more.Length = 1))
 
 [<Fact>]
 let ``REQ-MC-12.14 a Stress-free share that falls by two standard errors of the difference or less is not named`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 100 Lives at each amount; bankrupt 5 at each. Exactly two: Stress-free 20 → 10, se 0.04 and 0.03, the difference's
+    // 0.05, the fall 0.2 − 0.1 = 0.1 = 2 × 0.05 (exact in floating point). Less: 20 → 11, se(0.11) = 0.0312890, twice
+    // the difference's 0.1015677 > 0.09, the fall.
+    let exactly = WrongWay.wrongWaySteps [| pointAt 100.0 100 5 20; pointAt 200.0 100 5 10 |]
+    check.Int(0, exactly.Length)
+    let less = WrongWay.wrongWaySteps [| pointAt 100.0 100 5 20; pointAt 200.0 100 5 11 |]
+    check.Int(0, less.Length)
+    // 20 → 9 is named: se(0.09) = 0.0286182, twice the difference's 0.0983667 < 0.11.
+    let more = WrongWay.wrongWaySteps [| pointAt 100.0 100 5 20; pointAt 200.0 100 5 9 |]
+    check.True($"20 → 9 Stress-free of 100 is not named ({describeSteps more})", (more.Length = 1))
 
 [<Fact>]
 let ``REQ-MC-12.14 a bankruptcy share falling and a Stress-free share rising, by any amount, are not named`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 100 Lives at each amount: bankrupt 100 → 40 → 0 and Stress-free 0 → 60 → 100, each step far beyond two standard
+    // errors, every one the right way.
+    let steps = WrongWay.wrongWaySteps [| pointAt 100.0 100 100 0; pointAt 200.0 100 40 60; pointAt 300.0 100 0 100 |]
+    check.True($"a right-way step is named: {describeSteps steps}", steps.IsEmpty)
+    // The same moves the wrong way are named, both shares at both steps: the moves are large enough to be seen.
+    let reversed = WrongWay.wrongWaySteps [| pointAt 100.0 100 0 100; pointAt 200.0 100 40 60; pointAt 300.0 100 100 0 |]
+    check.Int(4, reversed.Length)
 
 [<Fact>]
 let ``REQ-MC-12.14 a share's standard error is the square root of p(1 − p)/n over the n Lives it was measured on, and the difference's is the square root of the sum of the two squared standard errors`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // 400 Lives at each amount; Stress-free 300 at each. Bankrupt 200 → 232: se(0.5) = √(0.25 / 400) = 0.025;
+    // se(0.58) = √(0.58 × 0.42 / 400) = 0.0246779; the difference's √(0.025² + 0.0246779²) = 0.0351283, twice it
+    // 0.0702567 < 0.08, so named (by the sum of the errors, 2 × 0.0496779 = 0.0993559, it would not be).
+    let named = WrongWay.wrongWaySteps [| pointAt 100.0 400 200 300; pointAt 200.0 400 232 300 |]
+    check.Int(1, named.Length)
+    checkStep
+        check
+        { share = WrongWay.BankruptcyShare
+          lower = 100.0
+          higher = 200.0
+          lowerShare = 0.5
+          lowerError = 0.025
+          higherShare = 0.58
+          higherError = sqrt (0.58 * 0.42 / 400.0) }
+        named.Head
+    // Bankrupt 200 → 226: se(0.565) = 0.0247878, twice the difference's 0.0704113 > 0.065, so not named (by twice the
+    // larger error alone, 0.05, it would be).
+    let notNamed = WrongWay.wrongWaySteps [| pointAt 100.0 400 200 300; pointAt 200.0 400 226 300 |]
+    check.Int(0, notNamed.Length)
+    // The two formulas as the check exposes them.
+    check.Within(1e-15, 0.025, WrongWay.standardError 0.5 400)
+    check.Within(1e-15, 0.05, WrongWay.differenceError 0.03 0.04)
 
 [<Fact>]
 let ``REQ-MC-12.14 REQ-MC-12.6 an amount decided early is judged on the Lives it ran: its share and standard error use that count, not the Future set's N`` () =
-    Assert.Fail "needs Src: the wrong-way check over a series of grid points (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // N = 1,000. The lower amount was decided after 100 Lives, 10 of them bankrupt: its share is 0.1 and its standard
+    // error √(0.1 × 0.9 / 100) = 0.03 (over N it would be 0.01, or 0.0094868 with the share right).
+    // Against 150 of 1,000 bankrupt (se √(0.15 × 0.85 / 1000) = 0.0112916): the difference's √(0.03² + 0.0112916²) =
+    // 0.0320546, twice it 0.0641093 > 0.05, the rise: not named. Over N it would be named either way (0.14 against
+    // 0.0234435, or 0.05 against 0.0294958).
+    let withinNoise = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 80; pointAt 200.0 1000 150 800 |]
+    check.True($"named as if the early amount ran N Lives: {describeSteps withinNoise}", withinNoise.IsEmpty)
+    // Against 200 of 1,000 (se 0.0126491): twice the difference's 0.0651153 < 0.1, so named, with the early amount's
+    // share and standard error over its 100 Lives.
+    let named = WrongWay.wrongWaySteps [| pointAt 100.0 100 10 80; pointAt 200.0 1000 200 800 |]
+    check.Int(1, named.Length)
+    checkStep
+        check
+        { share = WrongWay.BankruptcyShare
+          lower = 100.0
+          higher = 200.0
+          lowerShare = 0.1
+          lowerError = 0.03
+          higherShare = 0.2
+          higherError = sqrt (0.2 * 0.8 / 1000.0) }
+        named.Head
 
 [<Fact>]
 let ``REQ-MC-12.14 grid amounts are compared only within one candidate, Assumption Set, correlation value and Future set, and each named step carries its candidate, set, correlation value and Future set`` () =
-    Assert.Fail "needs Src: the wrong-way check over a Run's results (see f3-names.md, Needs from Src)"
+    let check = Check()
+    // FiTest.run with stand-in Lives (FiTestStubs): candidates July and August 2030, Assumption Sets A (deciding) and B,
+    // correlations −0.3 and 0.3, grid 0 to 300 by 100, N = 1,000. Every validation Life of August 2030, and of set A
+    // under 0.3 at July 2030, is bankrupt at every amount; every other Life is fine, except set B's Total search under
+    // 0.3 at July 2030, bankrupt from 300. So within each series every share is flat but in that one, whose bankruptcy
+    // share rises from 0 at 200 (passed at Life 900) to 1 at 300 (failed at Life 101), its Stress-free share falling
+    // from 1 to 0, every standard error 0. Compared across candidates, sets or correlation values (fine beside
+    // bankrupt at one amount, or at adjacent amounts), steps would appear that are not there.
+    let july = Stubs.m 2030 7
+    let august = Stubs.m 2030 8
+    let inputs = { Stubs.inputs [ july; august ] with assumptionSets = [ "A"; "B" ] }
+    let outcome (request: LifeRequest) =
+        if Stubs.isReplay request || not (Stubs.isFrom Validation request) then
+            Stubs.fine
+        elif request.candidate = august then
+            Stubs.bankrupt
+        elif request.scope.assumptionSet = "A" && request.scope.stockBondCorrelation = 0.3 then
+            Stubs.bankrupt
+        elif request.scope.assumptionSet = "B"
+             && request.scope.variant = Baseline
+             && request.scope.stockBondCorrelation = 0.3
+             && request.scope.searchKind = TotalSearch
+             && Stubs.testedAmount request >= 300.0 then
+            Stubs.bankrupt
+        else
+            Stubs.fine
+    let result, _ = Stubs.run inputs outcome
+    let steps = WrongWay.wrongWayStepsOf result
+    let describe (w: WrongWay.WrongWayAt) =
+        $"{Month.toString w.candidate} {w.scope.assumptionSet} {w.scope.stockBondCorrelation} {w.scope.searchKind} {w.scope.variant} {w.futureSet}: {describeSteps [ w.step ]}"
+    check.Int(2, steps.Length)
+    for w in steps do
+        check.True($"a step outside the one series: {describe w}", (w.candidate = july))
+        check.True($"a step outside set B: {describe w}", (w.scope.assumptionSet = "B"))
+        check.Near(0.3, w.scope.stockBondCorrelation)
+        check.True($"a step outside the Total search's Baseline: {describe w}", (w.scope.searchKind = TotalSearch && w.scope.variant = Baseline))
+        check.True($"a step not on the Validation set: {describe w}", (w.futureSet = Validation))
+    let byShare (share: WrongWay.WrongWayShare) =
+        steps |> List.tryFind (fun w -> w.step.share = share) |> Option.map _.step |> Option.defaultWith (fun () -> failwith $"no {share} step")
+    checkStep
+        check
+        { share = WrongWay.BankruptcyShare
+          lower = 200.0
+          higher = 300.0
+          lowerShare = 0.0
+          lowerError = 0.0
+          higherShare = 1.0
+          higherError = 0.0 }
+        (byShare WrongWay.BankruptcyShare)
+    checkStep
+        check
+        { share = WrongWay.StressFreeShare
+          lower = 200.0
+          higher = 300.0
+          lowerShare = 1.0
+          lowerError = 0.0
+          higherShare = 0.0
+          higherError = 0.0 }
+        (byShare WrongWay.StressFreeShare)
 
 let private monotoneCandidate = m 2033 1
 let private monotoneLives = 200

@@ -153,3 +153,77 @@ top-up-not-a-sale test, round 8 for the reinvestment test, round 55 for the Stre
 Note on the last: the Stress-free case's lowest Funded Ratio is reported as Infinity (the Life counted fully funded in
 every month; why was not traced). The K clause holds trivially there; the name's claim is the Forced Equity Sale
 clause, which the Src perturbations above show failing.
+
+# REQ-MC-12.14 wrong-way check, and the renegotiated tests — seen to fail
+
+Against the Src at 70f505b. Every Src perturbation below was a scratch edit, reverted before the next (`git status`
+clean under `Src/` after each). Every assertion goes through a `Check` (WorkingLife's in the isolated tests,
+MonteCarloResume's in the integrated): MC_PERTURB=n perturbs the n-th assertion of every test.
+
+## Unperturbed
+
+All pass but `Report.REQ-MC-12.14 the Run's report names every wrong-way step with its candidate, Assumption Set,
+correlation value, Future set, …`, which fails on its last assertion: `the section does not name the Future set: More
+money never worse ⚠ On 2 pair(s) of neighbouring amounts, … 2030-08 Main 2027.1 J.P. Morgan Total 0.3 stress-free (fell)
+$1,000,000 0.9000 (0.0095) $1,025,000 0.7500 (0.0217) 2030-07 Main 2027.1 Vanguard Available -0.3 ran out of money
+(rose) $100,000 0.0400 (0.0062) $125,000 0.0800 (0.0086)` (F3-S8).
+
+## MC_PERTURB rounds, isolated (rounds 1–25)
+
+Every assertion failed in its own round; the round after each test's last assertion passed (round 9 for the two
+"named" tests, 4 for the two "two errors or less", 3 for the right-way test, 12 for the standard-error test, 10 for the
+decided-early test, 26 not run for the series test, whose 25th is its last; 6 for the renegotiated RetirementLife test).
+
+| Test (short) | Round | Failure |
+|---|---|---|
+| bankruptcy rise named | 1 | `Expected: 2 / Actual: 1` (the count) |
+| bankruptcy rise named | 2 | `the step names the BankruptcyShare, not the BankruptcyShare` (the condition negated) |
+| bankruptcy rise named | 3 / 4 | `Expected: 201 / Actual: 200` / `Expected: 301 / Actual: 300` |
+| bankruptcy rise named | 5 / 6 / 7 / 8 | `Range: (1.100… - 1.100…) Actual: 0.1` / `… Actual: 0.03` / `… Actual: 0.21` / `… Actual: 0.0407308237088326` |
+| Stress-free fall named | 1–8 | likewise: `Expected: 2`, the share negated, `201`, `301`, `Actual: 0.9`, `0.03`, `0.79`, `0.0407308…` |
+| bankruptcy rise ≤ 2 errors not named | 1 / 2 / 3 | `Expected: 1 / Actual: 0` (exactly two) / `Expected: 1 / Actual: 0` (less) / `10 → 21 bankrupt of 100 is not named (BankruptcyShare 100→200: 0.1→0.21)` |
+| Stress-free fall ≤ 2 errors not named | 1 / 2 / 3 | `Expected: 1 / Actual: 0` / `Expected: 1 / Actual: 0` / `20 → 9 Stress-free of 100 is not named (StressFreeShare 100→200: 0.2→0.09)` |
+| right-way not named | 1 / 2 | `a right-way step is named:` / `Expected: 5 / Actual: 4` |
+| standard errors | 1–8 | `Expected: 2 / Actual: 1`, the share negated, `Expected: 101`, `201`, `Actual: 0.5`, `0.025`, `0.58`, `0.024677925358506134` |
+| standard errors | 9 / 10 / 11 | `Expected: 1 / Actual: 0` (226 not named) / `Range: (1.025…) Actual: 0.025` / `Range: (1.05…) Actual: 0.05` |
+| decided early | 1 / 2 | `named as if the early amount ran N Lives:` / `Expected: 2 / Actual: 1` |
+| decided early | 3–9 | the share negated, `101`, `201`, `Actual: 0.1`, `0.03`, `0.2`, `0.012649110640673519` |
+| compared within one series | 1 | `Expected: 3 / Actual: 2` |
+| compared within one series | 2–6, 7–11 | each step's `a step outside the one series` / `outside set B` / `Expected: 1.3 Actual: 0.3` / `outside the Total search's Baseline` / `not on the Validation set`, for the bankruptcy then the Stress-free step |
+| compared within one series | 12–18, 19–25 | each step's share negated, `201`, `301`, its shares and errors (`Actual: 0`, `0`, `1`, `0`) |
+| RMD top-up counts (renegotiated) | 1 / 2 / 3 / 4 | `December tops up a minimum distribution` / `tax is withheld from the top-up into household cash` / `the refill's cash target is above zero` / `the refill raises the cash bucket` |
+| RMD top-up counts (renegotiated) | 5 | `Expected: 162561.581693 / Actual: 162560.581693` |
+
+## MC_PERTURB rounds, integrated (rounds 1–5; the four REQ-MC-12.14 tests and the extended REQ-MC-13.7 --json test)
+
+Round 5 passed for all five.
+
+| Test (short) | Round | Failure |
+|---|---|---|
+| progress names every step | 1 | `no bankruptcy step from $10,000 to $20,000 among the stored points: [{ wwKind = Main …` |
+| progress names every step | 2 | `Collections differ / Expected: ["Provisional: more money worse: Main 2027.1 Vanguar"···] / Actual: [… two lines]` |
+| progress names no step | 1 | `no share moves the wrong way from $10,000 to $20,000: [({ wwKind = Main …` |
+| progress names no step | 2 / 3 / 4 | `Expected: ["perturbed"] / Actual: []` / `Expected: [… no wrong-way step, … no wrong-way step] / Actual: [one]` / `Expected: 1 / Actual: 0` |
+| --json same steps | 1 / 2 / 3 | `progress --json names no wrong-way step` / `Collections differ` (one line short) / `Expected: ["perturbed"] / Actual: []` |
+| report = check on stored points | 1 / 2 / 3 / 4 | `the resume failed: Ok …` / `the Run is not complete` / `no wrong-way step among the stored grid points` / `Expected: [[···]] / Actual: [[···], [···]]` |
+| REQ-MC-13.7 --json (extended) | 1 / 2 / 3 | `too few lines to say anything` / `Collections differ` / `the JSON is not marked provisional` |
+
+## Src perturbations
+
+| Perturbation (reverted) | Test | Failure |
+|---|---|---|
+| `Sanity.stepsOf`: `>` → `>=` | both "two errors or less" tests | `Expected: 0 / Actual: 1` |
+| same | compared within one series | `Expected: 2 / Actual: 192` (every flat pair, 0 = 2 × 0) |
+| `Sanity.differenceError`: the sum of the errors, not the root of the sum of squares | standard errors | `Expected: 1 / Actual: 0` (200 → 232 not named) |
+| same | both "named" tests; both "two errors or less" (their one-Life-past siblings) | `Expected: 1 / Actual: 0`; `10 → 21 bankrupt of 100 is not named ()`, `20 → 9 Stress-free of 100 is not named ()` |
+| `Sanity.wrongWaySteps`: every point judged on 1,000 Lives | decided early | `named as if the early amount ran N Lives: BankruptcyShare 100→200: 0.01→0.15` |
+| `Sanity.wrongWayStepsOf`: a search's points pooled across correlation values | compared within one series | `Expected: 2 / Actual: 50` (the other seven tests pass) |
+| report: the lower share's error written as the higher's | report names every step | `Collections differ` (the rows) |
+| report: a table written when there is no step | report names no step | `Expected: [] / Actual: [{ headers = ["Month"] …` |
+| report: the no-step sentence reworded | report names no step | `Collections differ / Expected: ["More money never made a month worse: on no pair of"···]` |
+| report: "each found on the validation Future set." added to the section's sentence | report names every step | passes (the F3-S8 clause can be met) |
+| progress: a step's line without "Provisional:" | progress names every step; --json same steps | `Collections differ / Expected: ["Provisional: more money worse: …"] / Actual: ["more money …` |
+| progress: the no-step line reworded | progress names no step; REQ-MC-13.7 --json (extended) | `Expected: ["Provisional: more money never worse: no wrong-way "···] / Actual: ["Provisional: more money never worse"]`; `Collections differ` |
+| progress --json: a step marked `provisional: false` | --json same steps | `Expected: [] / Actual: ["{\"kind\":\"Main\",…"…]` |
+| the report's reading keeps only the first stored step | report = check on stored points | `Expected: [[···], [···]] / Actual: [[···]]` |
+| `Buckets.refill`: household cash not counted toward the cash bucket | RMD top-up counts (renegotiated) | `Expected: 162560.581693 / Actual: 171537.765704` (the difference, 8,977.18, is the tax withheld from the top-up) |

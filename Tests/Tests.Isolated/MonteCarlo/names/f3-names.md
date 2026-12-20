@@ -378,3 +378,85 @@ Tests outside this pass that will need the developer's hand when REQ-MC-9.14 lan
 - **S-W5 The planned move's sale is not observable as "stocks sold" any more.** §1 leaves the move out "on both sides";
   nothing records it elsewhere. A Life record of the planned move's stock sale and purchase (or of `withheld`, which
   this pass asks for) is the only way a test can show the move happened in a deep Drawdown without reading internals.
+
+# REQ-MC-12.14 wrong-way check: the bodies (Src read at 70f505b)
+
+Read: `Sanity` (`standardError`, `differenceError`, `wrongWayStepsIn`, `wrongWaySteps`, `wrongWayStepsOf`),
+`MonteCarloResultsConverters` (`WrongWayStepAt`, ``convert [GridPoint list] to [WrongWayStepAt list]``,
+`MonteCarloReport.wrongWaySteps`), `MonteCarloReportWriter.sanitySection`, `MonteCarloProgressWriter` (`wrongWayLine`,
+`toText`, `toJson`), `MonteCarloRoutes.progress`. Nothing suggests a committed name is aimed wrong; no name changed.
+How each is reached:
+
+- The eight Sanity.fs names call the check on invented `PointResult`s (`Sanity.wrongWaySteps`) or, for "compared only
+  within one candidate…", on a real `FiTestResult` made by `FiTest.run` with stand-in Lives (`FiTestStubs`), whose
+  outcomes make every series flat but one, so any comparison across candidates, sets or correlation values names steps
+  that are not there. Each expected share and standard error is worked by hand in the test's comment. The boundary
+  names use a move of exactly two standard errors of the difference that is exact in floating point (10 → 20 bankrupt
+  of 100: 0.1 = 2 × √(0.03² + 0.04²)), and a sibling one Life past it to show the line is live.
+- The two Report.fs names write the report from stored grid points through the report's own reading
+  (``convert [GridPoint list] to [WrongWayStepAt list]``) and read the "More money never worse" section's table.
+- The four MonteCarloResume.fs names run on Runs made through the Run's routes: the shared Run whose Available
+  ceiling's Lives are made bankrupt (a real wrong-way step), a Run whose first four Lives at that ceiling are made
+  bankrupt (a wrong-direction move within noise), and, for the report, a Run stopped after its first unit with the
+  ceiling made bankrupt and resumed to its end. The expected steps are worked in the test from the stored grid points
+  by REQ-MC-12.14's formula (`Resume.wrongWayFound`), not taken from the Src's check.
+
+| Name (short) | File | On 70f505b |
+|---|---|---|
+| bankruptcy share rising beyond noise is named, with amounts, shares and errors | Sanity.fs | passes |
+| Stress-free share falling beyond noise is named, likewise | Sanity.fs | passes |
+| bankruptcy share rising two errors or less is not named | Sanity.fs | passes |
+| Stress-free share falling two errors or less is not named | Sanity.fs | passes |
+| right-way moves are not named | Sanity.fs | passes |
+| the standard error and the difference's | Sanity.fs | passes |
+| an amount decided early is judged on its own Lives | Sanity.fs | passes |
+| compared only within one series, each step carrying its series | Sanity.fs | passes |
+| the report names every wrong-way step with its candidate, set, correlation, **Future set**, amounts, shares, errors | Report.fs | **fails**: the section does not name the Future set (F3-S8); the rows (month, set, search, correlation, share, both amounts, both shares and errors) pass |
+| the report names no step when every share moves the right way or within noise | Report.fs | passes |
+| progress names every wrong-way step, marked provisional | MonteCarloResume.fs | passes |
+| progress names no step when shares move the right way or within noise | MonteCarloResume.fs | passes |
+| progress --json holds the same steps as the printed progress | MonteCarloResume.fs | passes |
+| a completed Run's report names exactly the steps on its stored grid points | MonteCarloResume.fs | passes |
+
+## Renegotiated
+
+- **`RetirementLife.REQ-MC-7.1 a required minimum distribution topped up in December counts toward the cash bucket that
+  December's refill fills` → `REQ-MC-7.1 REQ-MC-9.14 a required minimum distribution topped up in December, with the
+  tax withheld from it, counts toward the cash bucket that December's refill fills`.** On 70f505b it failed
+  (`Expected: 0 / Actual: 15153.837328`). Worked from the code: in its case (Floor 2,000, the Persons paid about 4,034
+  a month of Social Security on the earnings the harness gives the working years) the Net Need of 2039 is **zero**
+  (Social Security exceeds the Floor and Medicare), so December 2038's refill target was 0 and the refill placed
+  nothing; the true-up was 0. The old test passed only because household cash was empty, never because the top-up
+  counted: it was vacuous. Under REQ-MC-9.14 household cash at December's end holds November's 12,129.57 (the tax
+  withheld from the months' planned excesses that Social Security left unspent) + December's income 4,034.03 − the
+  4,220.14 of December's outflows it paid + 1,274.56 withheld from December's excess + 1,935.82 withheld from the
+  top-up = 15,153.84; the refill (target 0) never lowers the bucket. The claim is unchanged and now reached: a Floor of
+  15,000, a tested pair of 2,000,000, stocks −5% in February 2038 and +6% in December (a new Peak), so the cash bucket
+  is spent through the year and refilled in December, with the top-up's withheld tax (8,977.18) in household cash
+  before the refill. Asserted: a top-up, tax withheld from it, a cash target above zero, a refill that places cash, and
+  the bucket after the settlement = target − true-up (162,560.58). With the refill not counting household cash (a
+  scratch Src edit) the bucket is target − true-up + 8,977.18, the withheld tax.
+- **`MonteCarloResume.REQ-MC-13.7 progress --json writes JSON holding the same units, hours left, figures and provisional
+  marks as the printed progress`: body extended, name unchanged.** On 70f505b it failed because the printed progress
+  now ends with REQ-MC-12.14's line(s) ("Provisional: more money never worse: no wrong-way step", or one line per
+  step) and its JSON-to-text reconstruction had no such part. The reconstruction now adds them from the JSON's
+  `wrongWaySteps` (the same builder as the REQ-MC-12.14 `--json` test). Its claim is unchanged.
+
+## Src findings (step 10, REQ-MC-12.14)
+
+- **F3-S8 The report's wrong-way table does not name the Future set.** The name requires each step's Future set; the
+  section's table has Month, Set, Search, Correlation, Share and the two amounts with their shares and errors, and its
+  text never says the steps are on the validation set (`progress` does: "…, Validation: …" and `futureSet` in
+  `--json`). The test fails on that clause alone. A column, or a sentence saying the grid (and so every step) is on the
+  validation Future set (F3-S6), would meet it: with "each found on the validation Future set." added to the
+  section's sentence (scratch, reverted) the test passes.
+- **F3-S9 (observation for Hobson, on cause B) December's top-up tax is still paid from the buckets during the year.**
+  In the renegotiated case the true-up after December's top-up is 0.24, with 8,977.18 withheld from the top-up: the
+  year's instalments, sized from the plan's tax (which expects the top-up), had already paid the top-up's tax, monthly,
+  by the order and the bucket rule. The December withholding arrives after that tax is paid; it lands in household
+  cash and lowers December's refill by the same amount. For a month's excess the withheld tax pays the next month's
+  instalment, so the lag is a month; for the top-up it is the whole year. If the Stress-free share still falls with
+  wealth after the fixes, this is where to look: in a deep Drawdown with the buckets exhausted, the instalments that
+  carry the top-up's tax are still funded by equity and counted.
+- The correlation in the report's wrong-way table is written `-0.3` (ASCII hyphen), where the report's other tables
+  write `−0.3`. Not asserted either way; noted for consistency.

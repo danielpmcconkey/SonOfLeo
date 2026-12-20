@@ -382,19 +382,32 @@ let private bucketCash (c: LifeCase) (s: LS.LifeState) =
     cashIn s + (accounts |> Array.sumBy (fun a -> classOf c s (List.head a.memberAccounts) Cash))
 
 [<Fact>]
-let ``REQ-MC-7.1 a required minimum distribution topped up in December counts toward the cash bucket that December's refill fills`` () =
+let ``REQ-MC-7.1 REQ-MC-9.14 a required minimum distribution topped up in December, with the tax withheld from it, counts toward the cash bucket that December's refill fills`` () =
     let check = Check()
-    let c = rmdCase (floorOf 2000.0) (zeroFuture ()) rmdMoney
+    // A Floor of 15,000 a month: the Persons' Social Security (paid on the earnings the harness gives the working years,
+    // about 4,000 a month) meets far less than the Floor and Medicare, so the Net Need of 2039, and the cash target
+    // December 2038's refill fills, are above zero; the tested pair of 2,000,000 leaves stocks enough for the refill
+    // after the arrangement's cash and bonds. Stocks fall 5% in February 2038 and rise 6% in December (0.95 × 1.06 =
+    // 1.007, a new Equity Peak): the months between spend the cash bucket, and December refills it. December's top-up
+    // (the spouse's IRA, not drawn before) has the plan's withholding share withheld into household cash before the
+    // refill (REQ-MC-7.1 step 6, REQ-MC-9.14); the refill raises the cash bucket, household cash counted, to its target;
+    // the settlement's true-up is then paid from household cash (a refund added to it). Had the withheld tax not counted
+    // toward the bucket, the bucket would hold the target plus that tax.
+    let c = rmdCase (floorOf 15000.0) (stocksAt [ 134, -0.05; 144, 0.06 ]) rmdMoney
     let i = cut c (m 2038 12)
-    let t = traceWith i c (pairOf 700000.0 0.0)
+    let t = traceWith i c (pairOf 2000000.0 0.0)
     let december = List.last t.months
-    let topUp = december.outcome.december.Value.rmdTopUp.total
+    let topUp = december.outcome.december.Value.rmdTopUp
     let refill = december.outcome.december.Value.refill.Value
     let settlement = december.outcome.settlement.Value
-    check.True("December tops up a minimum distribution", (float topUp > 0.0))
-    // After the refill the cash bucket holds its target; the settlement's true-up is then paid from household cash.
-    // Had the top-up not counted, the bucket would hold the target plus the top-up.
-    let _, s = liveWith i c (pairOf 700000.0 0.0)
+    let placedInCash =
+        float refill.boughtCash
+        + (refill.exchanges |> List.filter (fun e -> e.intoClass = Cash) |> List.sumBy (fun e -> float e.amount))
+    check.True("December tops up a minimum distribution", (float topUp.total > 0.0))
+    check.True("tax is withheld from the top-up into household cash", (float topUp.withheld > 0.0))
+    check.True("the refill's cash target is above zero", (float refill.targets.cash > 0.0))
+    check.True("the refill raises the cash bucket", (placedInCash > 0.0))
+    let _, s = liveWith i c (pairOf 2000000.0 0.0)
     check.Near(float refill.targets.cash - float settlement.trueUp, bucketCash c s)
 
 [<Fact>]
