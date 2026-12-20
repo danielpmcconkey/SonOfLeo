@@ -1099,7 +1099,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     amount up to which it applies; the last band runs to the ceiling. A band starts where the one
     before it ends (the first at zero). The grid's amounts are zero; then, band by band, the
     band's start plus each multiple of its step, up to and including the band's end and below the
-    ceiling; then the ceiling itself. Every rule that walks the grid (this one, the failing amounts
+    ceiling; then the ceiling itself. Each search's grid ends at its own ceiling, which is always
+    one of its amounts. A band that ends at or beyond a ceiling is cut there, and the bands after
+    it give that search no amounts. Every rule that walks the grid (this one, the failing amounts
     above a passing one, REQ-MC-12.14, the report's curve, `progress`) walks these amounts;
     nothing assumes an even step. A configuration whose bands are empty, whose band ends are not
     increasing from above zero, whose last band gives an end or an earlier band none, or that has a
@@ -1111,7 +1113,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     break.)
   - *The ceilings.* The Total Requirement's search runs to the configured ceiling. The Available
     Requirement's search runs to its own configured ceiling, the Available ceiling, which defaults
-    to the ceiling. Both take the same bands. Where the Projected Split's locked funds are zero and
+    to the ceiling. Both take the same bands. A ceiling below the first band's step, or an Available
+    ceiling above the ceiling, fails the Run before any Life, naming it. Where the Projected Split's locked funds are zero and
     one search serves both Requirements, it runs to the ceiling, and the Available Requirement is
     its Requirement when that is at or below the Available ceiling. (2026-12-20; design I-3)
   - *Unreachable.* A search that does not pass at its ceiling gives no Requirement: that
@@ -1328,7 +1331,8 @@ Layer 2 decision. (2026-12-17)
   Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
   treatment.
 - **REQ-MC-14.2** A chart over the candidates, under the deciding set: the Available Requirement and
-  the Total Requirement, and the test set Projection Lives' available funds and countable wealth
+  the Total Requirement (each plotted at the candidates where it is reachable, even where the other
+  is not), and the test set Projection Lives' available funds and countable wealth
   at the 10th, 25th, 50th, 75th and 90th percentiles.
 - **REQ-MC-14.3** The household's path (REQ-MC-12.8): the share of Lives crossed by each candidate,
   and the candidates by which a quarter, half and three quarters have crossed.

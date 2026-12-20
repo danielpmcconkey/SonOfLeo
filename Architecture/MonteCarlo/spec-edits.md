@@ -247,6 +247,16 @@ change to what a Life does (F4-5 to F4-9) raises the model version to 3.0 (REQ-M
 | F4-8 | §1 Funded Ratio | Healthcare in the present value: for each Person on their own dates, the marketplace premium at full price on the age curve before their Medicare month, Medicare Part B and D (no surcharge) and supplemental coverage from it, out-of-pocket throughout; each from its level in the Life in the month, grown at expected inflation plus the medical trend. Flag 4 dropped. | Q8. Build's words: a premium the Person does not pay yet starts at the level the Life's rules give it in the month. | Hobson, 2026-12-20 (Q8) |
 | F4-9 | §1 Available funds, REQ-MC-9.3, REQ-MC-9.11 | The rule of 55 reaches the designated Roth account in the plan it covers (the Roth employer plan the configuration names for the primary Person's deferrals) and nothing else; its earnings are taxable with no additional tax. Before 59½ it is drawn after Roth contribution basis. | Q11. Build's words: its place in the before-59½ order (after Roth IRA basis, as REQ-MC-9.11 draws Roth IRAs first). | Hobson, 2026-12-20 (Q11) |
 
+Rulings on the test agent's spec findings (`names/f4-names.md`):
+
+| # | Finding | Ruling |
+|---|---|---|
+| F4-S1 | The Available ceiling is unvalidated. | A ceiling below the first band's step, or an Available ceiling above the ceiling, fails the Run, naming it. Spec text added to REQ-MC-12.4. |
+| F4-S2 | Is the Available ceiling a grid amount? | Yes: each search's grid ends at its own ceiling, always one of its amounts (I-3a for each). Spec text added. |
+| F4-S3 | The chart with one Requirement unreachable. | Each Requirement is plotted where it is reachable, even where the other is not (REQ-MC-14.2). |
+| F4-S4 | A band ending at or beyond a ceiling. | Accepted, not a fault: with two ceilings a band can end above the Available ceiling and below the ceiling. It is cut at the ceiling and later bands give that search no amounts. Spec text added. |
+| F4-S5 | The projection's need redefined in every year. | Intended (F4-5: both methods split the need the same way). The existing 59½–65 funding test is checked at step 9. |
+
 Confirmed as built, no spec change: Q2 (CV-1), Q3 (CL-2), Q12 (rerun refuses another code version). Kept as flags:
 Q5 (flag 1), Q9 (flag 5), Q10 (flag 6). Recorded, no change: Q16 (the estimate's credit planning), Q18 (the top-up's tax
 through the instalments).
