@@ -84,23 +84,8 @@ let private recordHistory (conn: NpgsqlConnection) (dmlId: Guid) (envId: int) =
     cmd.Parameters.AddWithValue("@run_at", DateTimeOffset.UtcNow) |> ignore
     cmd.ExecuteNonQuery() |> ignore
 
-// SonOfLeo's own database is the default target; the simulator's results database is a separate family of
-// scripts, environments and connections, chosen with --target results.
-type private TargetFamily = {
-    scriptsDir: string
-    connectionsKey: string
-    envIdOffset: int
-}
-
-let private sonOfLeoFamily = { scriptsDir = "Scripts"; connectionsKey = "Connections"; envIdOffset = 0 }
-
-let private resultsFamily = { scriptsDir = "MonteCarloScripts"; connectionsKey = "ResultsConnections"; envIdOffset = 3 }
-
-let private belongsToFamily (family: TargetFamily) (upFile: string) =
-    upFile.StartsWith($"DbMigration/{family.scriptsDir}/")
-
-let private discoverSqlFiles (family: TargetFamily) =
-    let dir = Path.Combine(sqlDir, "DbMigration", family.scriptsDir)
+let private discoverSqlFiles () =
+    let dir = Path.Combine(sqlDir, "DbMigration", "Scripts")
     if not (Directory.Exists dir) then failwith $"SQL directory not found: {dir}"
     Directory.GetFiles(dir, "*.sql")
     |> Array.map (fun fullPath ->
@@ -109,17 +94,8 @@ let private discoverSqlFiles (family: TargetFamily) =
     |> Array.sort
 
 [<EntryPoint>]
-let main argv =
-    let family =
-        match argv with
-        | [||] | [| "--target"; "sonofleo" |] -> sonOfLeoFamily
-        | [| "--target"; "results" |] -> resultsFamily
-        | _ ->
-            printfn "Usage: Migrator [--target sonofleo|results]"
-            exit 1
-
+let main _ =
     printfn "SonOfLeo Migrator"
-    if family = resultsFamily then printfn "Target: the simulation results database"
     printfn ""
     printfn "  1. dev"
     printfn "  2. test"
@@ -129,14 +105,14 @@ let main argv =
 
     let envName, envId =
         match Console.ReadLine().Trim() with
-        | "1" | "dev" -> "dev", 1 + family.envIdOffset
-        | "2" | "test" -> "test", 2 + family.envIdOffset
-        | "3" | "prod" -> "prod", 3 + family.envIdOffset
+        | "1" | "dev" -> "dev", 1
+        | "2" | "test" -> "test", 2
+        | "3" | "prod" -> "prod", 3
         | other ->
             printfn $"Unknown selection: {other}"
             exit 1
 
-    let targetConnStrBase = config.[$"{family.connectionsKey}:{envName}"]
+    let targetConnStrBase = config.[$"Connections:{envName}"]
     let migConnStrBase = config.["MigrationDb"]
 
     if String.IsNullOrWhiteSpace targetConnStrBase then
@@ -156,8 +132,8 @@ let main argv =
     use migConn = new NpgsqlConnection(migConnStr)
     migConn.Open()
 
-    let filesOnDisk = discoverSqlFiles family
-    let registered = fetchRegisteredMigrations migConn |> List.filter (fun m -> belongsToFamily family m.upFile)
+    let filesOnDisk = discoverSqlFiles ()
+    let registered = fetchRegisteredMigrations migConn
     let registeredPaths = registered |> List.map (fun r -> r.upFile) |> Set.ofList
 
     let newFiles = filesOnDisk |> Array.filter (fun f -> not (registeredPaths.Contains f))
@@ -165,7 +141,7 @@ let main argv =
         printfn $"  Registering: {f}"
         registerFile migConn f |> ignore
 
-    let allMigrations = fetchRegisteredMigrations migConn |> List.filter (fun m -> belongsToFamily family m.upFile)
+    let allMigrations = fetchRegisteredMigrations migConn
     let applied = fetchAppliedIds migConn envId
     let pending = allMigrations |> List.filter (fun m -> not (applied.Contains m.uniqueId))
 

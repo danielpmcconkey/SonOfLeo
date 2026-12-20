@@ -66,9 +66,11 @@ whether they are deliberate. They are.
 
 ## Running the retirement simulator
 
-`Ui.MonteCarloCli` reads the Start State from SonOfLeo (the environment variable named by `ConnectionStringEnvVar`)
-and writes to the separate results database (the one named by `SimulationResultsConnectionStringEnvVar`), each set in
-its `appsettings.json` (Development: `SONOFLEO_DEV_CONNSTR`, `SONOFLEO_MONTECARLO_DEV_CONNSTR`). Build from a git
+`Ui.MonteCarloCli` reads the Start State from SonOfLeo and writes its results to the `montecarlo` schema of the same
+database. Both connections come from SonOfLeo's own environment variable (`ConnectionStringEnvVar`;
+`SimulationResultsConnectionStringEnvVar` names the same variable), and the results store reaches only `montecarlo.*`
+through `ResultsTransaction` (`Checks/check-results-isolation.sh`). Its tables are ordinary migrations in
+`DbMigration/Scripts/`. Build from a git
 checkout: a Run refuses a code version without a commit, and a build with uncommitted changes is stamped `-dirty`.
 
 ```

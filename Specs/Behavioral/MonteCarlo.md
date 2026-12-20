@@ -44,7 +44,7 @@ accounts. maybe also debt paydowns. but my current financial life is too complex
 think.")
 
 **Design note — one-way flow.** The simulator reads the household's position from SonOfLeo and
-writes only to its own results database. A human reads the results and, if they act, records
+writes only to its own results schema, `montecarlo`. A human reads the results and, if they act, records
 what they did through the ordinary write paths. Nothing simulated, projected or derived ever
 reaches the ledger or Positions. (2026-07-26)
 
@@ -1042,7 +1042,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   cumulative inflation at the first of each candidate month. Every Retirement Life records: whether it was bankrupt, and if so its month and Years Short;
   every Forced Equity Sale's month and amount; its lowest Funded Ratio and that month; whether it
   was a Stress-free Life; the Portfolio and countable wealth at each year end; and the year's taxes, healthcare
-  costs and credit received. The results database keeps each Life's record where the report uses
+  costs and credit received. The results schema keeps each Life's record where the report uses
   it, and aggregates elsewhere. (2026-12-18)
 - **REQ-MC-11.2** Year-end values are recorded in nominal dollars with the Life's cumulative
   inflation, so any can be deflated to today's dollars.
@@ -1248,10 +1248,11 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 
 ## 13. Runs and results
 
-The results database's schema is a Layer 2 decision, not this spec's. (2026-12-17)
+The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
 
-- **REQ-MC-13.1** Results are written to a database separate from SonOfLeo's. Nothing a Run writes
-  goes to SonOfLeo's database. (2026-07-26)
+- **REQ-MC-13.1** Results are written only to the `montecarlo` schema of SonOfLeo's database. Nothing a Run
+  writes goes to any other schema. (2026-07-26; a schema, not a separate database: Dan, 2026-12-20, "I can't
+  fathom why this would be anything but a separate schema in the same database.")
 - **REQ-MC-13.2** Every Run records a header: its start instant, the as-of date, the stored Start
   State, the household configuration, the rules data version, each Assumption Set, the market
   history file's version, the Future sets and the number of Lives in each, the policy and its
@@ -1357,7 +1358,7 @@ Layer 2 decision. (2026-12-17)
 | ID | Reason | Approved |
 |---|---|---|
 | REQ-MC-2.3 | The simulator calls only read routes; enforced by code review. | Dan, 2026-12-18 |
-| REQ-MC-13.1 | Enforced by configuration: the results database's connection is a separate environment variable from SonOfLeo's. | Dan, 2026-12-18 |
+| REQ-MC-13.1 | Enforced by type and check: the results store reaches the database only through `ResultsTransaction` and touches only `montecarlo.*` (`Checks/check-results-isolation.sh`). | Dan, 2026-12-18; schema, Dan, 2026-12-20 |
 | REQ-MC-3.23 | A rule about what is committed, not about behaviour; enforced by code review and the pre-commit scan for household facts. | Dan, 2026-12-18 |
 | REQ-MC-5.7 | That the generators sit behind a single interface is a property of the code's structure; enforced by code review. The two switches are tested. | Dan, 2026-12-18 |
 | REQ-MC-4.1 | That no tax, benefit or premium parameter is a constant in code is a property of the code; enforced by code review. The rules data's values are tested where used. | Dan, 2026-12-18 |

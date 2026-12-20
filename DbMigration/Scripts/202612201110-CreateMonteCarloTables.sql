@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS montecarlo.run
     model_major integer NOT NULL,
     model_minor integer NOT NULL,
     rerun_of uuid,
+    inputs_sha256 text,
     CONSTRAINT run_pkey PRIMARY KEY (run_id),
     CONSTRAINT run_status_check CHECK (status IN ('Running', 'Completed', 'Failed')),
     CONSTRAINT run_failure_message_check CHECK ((status = 'Failed') = (failure_message IS NOT NULL)),
@@ -109,6 +110,8 @@ CREATE TABLE IF NOT EXISTS montecarlo.grid_point
     lives_evaluated integer NOT NULL,
     bankrupt_count integer NOT NULL,
     stress_free_count integer NOT NULL,
+    bankrupt_lives bytea,
+    stress_free_lives bytea,
     CONSTRAINT grid_point_pkey PRIMARY KEY (scope_id, candidate, search, amount_today),
     CONSTRAINT grid_point_search_check CHECK (search IN ('Available', 'Total')),
     CONSTRAINT grid_point_decided_by_check CHECK (decided_by IN ('Replay', 'Counts', 'Full')),
@@ -154,7 +157,7 @@ CREATE TABLE IF NOT EXISTS montecarlo.requirement_measure
     bankrupt_se double precision NOT NULL,
     stress_free_share double precision NOT NULL,
     stress_free_se double precision NOT NULL,
-    median_years_short double precision NOT NULL,
+    median_years_short double precision,
     test_failing boolean NOT NULL,
     CONSTRAINT requirement_measure_pkey
         PRIMARY KEY (run_id, kind, rules_version, assumption_set, candidate, search, correlation, future_set),
@@ -292,6 +295,54 @@ CREATE TABLE IF NOT EXISTS montecarlo.household_path
         ON DELETE CASCADE
 );
 
+-- Table: montecarlo.unsettled_plans
+-- A Run's plans that did not settle within the iteration limit, counted per Assumption Set (spec-edits CV-1), so the
+-- household can see them in the report's Run facts.
+
+CREATE TABLE IF NOT EXISTS montecarlo.unsettled_plans
+(
+    run_id uuid NOT NULL,
+    assumption_set text NOT NULL,
+    lives bigint NOT NULL,
+    lives_with_unsettled_plan bigint NOT NULL,
+    plans bigint NOT NULL,
+    unsettled_plans bigint NOT NULL,
+    CONSTRAINT unsettled_plans_pkey PRIMARY KEY (run_id, assumption_set),
+    CONSTRAINT unsettled_plans_counts_check
+        CHECK (0 <= lives_with_unsettled_plan AND lives_with_unsettled_plan <= lives
+               AND 0 <= unsettled_plans AND unsettled_plans <= plans),
+    CONSTRAINT unsettled_plans_run_id_fkey FOREIGN KEY (run_id)
+        REFERENCES montecarlo.run (run_id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE CASCADE
+);
+
+-- Table: montecarlo.run_unit
+-- One row for each unit a Run has stored, written in the same transaction as the unit's results: the unit's name,
+-- its place in the order the units were stored, the Retirement Lives it simulated, the Projection Lives stored with
+-- it (a group's first stored unit) and the seconds it took (for the progress command's hours left), a present-position
+-- unit's replay verdict, and the unit's counts of unsettled
+-- plans by Assumption Set (summed into unsettled_plans by the Run's last unit).
+
+CREATE TABLE IF NOT EXISTS montecarlo.run_unit
+(
+    run_id uuid NOT NULL,
+    unit_name text NOT NULL,
+    ordinal integer NOT NULL,
+    lives bigint NOT NULL,
+    projection_lives bigint NOT NULL,
+    seconds double precision NOT NULL,
+    replays_passed boolean,
+    tallies jsonb NOT NULL,
+    CONSTRAINT run_unit_pkey PRIMARY KEY (run_id, unit_name),
+    CONSTRAINT run_unit_ordinal_key UNIQUE (run_id, ordinal),
+    CONSTRAINT run_unit_counts_check CHECK (ordinal >= 1 AND lives >= 0 AND projection_lives >= 0 AND seconds >= 0),
+    CONSTRAINT run_unit_run_id_fkey FOREIGN KEY (run_id)
+        REFERENCES montecarlo.run (run_id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE CASCADE
+);
+
 ALTER TABLE IF EXISTS montecarlo.run OWNER to sonofleo_migrator;
 ALTER TABLE IF EXISTS montecarlo.run_scope OWNER to sonofleo_migrator;
 ALTER TABLE IF EXISTS montecarlo.projection_life OWNER to sonofleo_migrator;
@@ -304,6 +355,8 @@ ALTER TABLE IF EXISTS montecarlo.retirement_life OWNER to sonofleo_migrator;
 ALTER TABLE IF EXISTS montecarlo.present_position OWNER to sonofleo_migrator;
 ALTER TABLE IF EXISTS montecarlo.position_check OWNER to sonofleo_migrator;
 ALTER TABLE IF EXISTS montecarlo.household_path OWNER to sonofleo_migrator;
+ALTER TABLE IF EXISTS montecarlo.unsettled_plans OWNER to sonofleo_migrator;
+ALTER TABLE IF EXISTS montecarlo.run_unit OWNER to sonofleo_migrator;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA montecarlo FROM leobloom_hobson;
 
