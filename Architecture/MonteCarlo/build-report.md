@@ -1038,3 +1038,156 @@ Every new test was named from the spec before the Src was read, and each was see
 - Apply migrations `202612191200` and `202612191300` to the results database after merging, if they are not applied
   yet (§9.7).
 - No new migration in this build.
+
+## 11. Fourth build: the banded grid, the Available ceiling, and §7's and §10.7's answers (branch `montecarlo-build-4`)
+
+Branch `montecarlo-build-4`, made from `montecarlo-build-3` at `4783c6a`. `main` was not touched. Everything below is
+on the invented exemplar; no household facts were used. The process was the original brief's: the test agent named
+every test from the spec before the Src was read (`names/f4-names.md`), each test was seen to fail
+(`names/f4-seen-to-fail.md`), and every spec edit is logged in `spec-edits.md` under "Fourth build".
+
+### 11.1 Every spec edit
+
+| # | Where | What changed | From |
+|---|---|---|---|
+| F4-1 | REQ-MC-3.22, 12.4 | The grid is an ordered list of bands (a step and the amount it runs to; the last runs to the ceiling). Amounts: zero, each band's multiples of its step from its start to its end, then the ceiling (I-3a). Empty bands, ends not increasing, an end on the last band or none on an earlier one, or a step of zero or less fail the Run, naming the band. Default and exemplar: $25k to $1 M, then $50k. Every rule that walks the grid walks the banded grid (Requirement, failing amounts above a passing one, 12.14, the curve, `progress`). | Change 1 |
+| F4-2 | REQ-MC-3.22, 12.4, 12.5, 14.2 | A separate Available ceiling, defaulting to the ceiling, on the same bands. A search failing at its ceiling is "unreachable at" that ceiling; the Total search is unaffected. No position meets a candidate that is not reachable. Each Requirement is plotted where it is reachable. | Change 2 |
+| F4-3 | REQ-MC-12.14 | Every pair of a search's amounts is compared, with the paired standard error of the difference from each Life's outcome at both amounts. A stored Run without per-Life outcomes falls back to the independent error, and the report says so. | Q19 |
+| F4-4 | REQ-MC-12.15 | "Exhausted" is judged as the bucket rule sees the buckets: before the month's withheld tax and December's settlement refund and credit arrive. Bonds the bucket rule spent but an unmirrored trade left in the holdings count as spent (Life 20's sale is from exhausted buckets). The rule itself is unchanged. | Q17 |
+| F4-5 | REQ-MC-9.2, 9.5 | The 59½–65 need is paid only in the months before 65, and the months from 65 follow the from-65 rule: F2-2's split by months, now under both methods. | Q4 |
+| F4-6 | REQ-MC-7.2; MonteCarloRules.md §8.5 and the JSON row's source | The law's spousal reading: own benefit reduced at the worker rate, plus the excess of the spousal benefit over own PIA reduced at the spousal rate, never below zero (42 USC 402(q)(1), 402(q)(3)(B), 402(k)(3)(A)). "Smaller of" and flag 2 dropped; the rules data's text corrected in both places. | Q6 |
+| F4-7 | REQ-MC-3.19 | Pre-tax plan deferrals are added back into Social Security earnings wherever the earnings record is projected from modelled wages, including the Retirement Date year (409(i)(1); IRC 402(e)(3)). The Person's own HSA contributions are not. Flag 3 dropped. | Q7 |
+| F4-8 | §1 Funded Ratio | Healthcare in the present value is each Person's on their own dates: the marketplace age curve before 65, Medicare (B and D, supplemental) from 65, out-of-pocket throughout; full premium, no credit, no surcharge, growth at expected inflation plus the medical trend. Flag 4 dropped. | Q8 |
+| F4-9 | §1 Available funds, REQ-MC-9.3, 9.11 | The rule of 55 reaches the designated Roth account in the same employer plan and nothing else; its earnings are taxable with no additional tax. Before 59½ it is drawn after Roth contribution basis. Under the baseline the plan is still rolled into the Roth IRA at the Retirement Date. | Q11 |
+
+Rulings on the test agent's findings, all logged in `spec-edits.md`:
+- **F4-S1 to F4-S5 (naming):** an Available ceiling below the first step or above the ceiling fails the Run; each
+  search's grid ends at its own ceiling; each Requirement is plotted where it is reachable; a band ending at or beyond
+  a ceiling is cut there; the projection's need is split by months in every year.
+- **F4-C1 to F4-C10 (step 9).** The one that changed a test: the REQ-MC-12.9 name "the Roth employer plan counts as
+  locked before 59½" contradicted Q11 on the exemplar, where the rule of 55 now reaches the Roth 401k. It was renamed
+  "… when the rule of 55 does not apply to it" and the setup turns the rule off. The others accept consequences of the
+  rulings (three Funded Ratio expectations, the report's "unreachable at $X" and "no pair of amounts" text, the
+  Sanity right-way count) or record limits (C-7, C-10 below).
+
+Confirmed as built, no spec change: Q2, Q3, Q12. Kept as flags: Q5 (flag 1), Q9 (flag 5), Q10 (flag 6). Recorded, no
+change: Q16, Q18. `flags.md` now lists flags 1, 5 and 6 only. The model version is 3.0 (REQ-MC-13.3): Q4, Q6, Q7, Q8
+and Q11 change what a Life does. The determinism hash was re-recorded (`speed-pass.md` §10).
+
+### 11.2 Q19: per-Life outcomes are now stored
+
+They were not stored before: a grid point kept only its counts, so the paired error could not be computed from a
+stored Run. The build now stores, for each grid point, two bit arrays (bankrupt, Stress-free) over the Lives it ran:
+about 2 bits per Life, so **about 250 bytes per point at N = 1,000**. A full Run on the default bands has roughly
+100 points per search, two searches per candidate, and about 16 scopes per candidate (sets, correlation values, sensitivities), so the twelve-month exemplar
+Run adds roughly **60 MB** to the results store (Feb/May/Aug: about 15 MB). New nullable `bytea` columns
+`bankrupt_lives` and `stress_free_lives` on the grid point table, migration `202612201000-GridPointLifeOutcomes.sql`.
+A Run stored before this migration has none, and its check falls back to the independent error, naming the fallback.
+
+### 11.3 Sanity results
+
+- **REQ-MC-12.14 (more money never worse):** its tests pass, now judged on every pair with the paired error.
+  No exemplar Run on the banded grid finished in this build (§11.5), so no wrong-way pairs on the exemplar are
+  reported here.
+- **REQ-MC-12.15 (ample money passes):** **now passes, 24 of 24** at N = 1,000 (it was 19 of 24, every failure at
+  2030-07). Stress-free at 2030-07 (need ≥ 750), before and after:
+
+  | Set | Correlation | Third build (`1fc0105`) | Fourth build |
+  |---|---|---|---|
+  | Vanguard | +0.3 | 733 | ≥ 750 (passes; count not recorded) |
+  | J.P. Morgan | −0.3 | 735 | ≥ 750 (passes; count not recorded) |
+  | J.P. Morgan | +0.3 | 717 | ≥ 750 (passes; count not recorded) |
+  | BlackRock | −0.3 | 708 | ≥ 750 (passes; count not recorded) |
+  | BlackRock | +0.3 | 683 | ≥ 750 (passes; count not recorded) |
+
+  **Which ruling moved it cannot be said without a run, and none was started.** The test prints its counts only when
+  it fails, so the after-counts were not kept. The five rulings landed together in one Src commit (`04c7cd9`), and the
+  test was run only on that state, never with one ruling at a time. What can be said from the rulings themselves:
+  - Q8 changes the Funded Ratio, which the Stress-free test reads (never below K in any month). It adds age-rated
+    marketplace premiums and Medicare to the present value, so it lowers the ratio: it can only push Stress-free shares
+    down, against the move seen. It is unlikely to be the cause.
+  - Q6 and Q7 change Social Security, which starts years after 2030-07; they can move Stress-free shares only through
+    later years' draws, and both raise benefits for the exemplar's Persons (Q7 adds deferrals to earnings; Q6 can only
+    pay more than "smaller of").
+  - Q4 and Q11 act on the years before Medicare, where §10.3 placed the failures: Q11 makes the Roth 401k reachable
+    before 59½, and Q4 pays the 59½–65 need only before 65.
+
+  The likeliest movers are Q11 and Q4, but that is a reading of the rules, not a measurement. Telling them apart
+  needs the 2030-07 configurations re-run with each ruling reverted in turn.
+- **Sales only from exhausted buckets:** the renegotiated body (F4-4) passes. Its measure is lenient: it rebuilds the
+  buckets from outside after the month, so it could pass a sale made while money was still in them. A strict measure
+  needs the Src to expose the buckets at the moment of each sale.
+
+### 11.4 Full-Run hours under the estimate (8 cores)
+
+`estimate` on the exemplar, estimate method, default bands ($25k to $1 M, then $50k), Total ceiling $3.75 M,
+Available ceiling $3.25 M, N = 1,000, four sets, two correlation values, the sensitivities. As in §10.5: central applies
+the 0.82 efficiency on 8 cores, and both include one alternate rules set (× 8/7).
+
+| Candidates | Sample | ms per Life | Sample's scan Lives | Lives (with alternate rules) | Hours, perfect scaling | Hours, central (0.82) | §10.5 (central) |
+|---|---|---|---|---|---|---|---|
+| All twelve months (84) | 2034-01 | 12.7 | 86,948 | 107 M (122 M) | 54 h | **≈ 66 h** | ≈ 131 h |
+| February, May, August (21) | 2034-02 | 12.2 | 93,751 | 29 M (33 M) | 14 h | **≈ 17 h** | ≈ 24 h |
+
+Why lower than §10.5:
+- **Fewer Lives per candidate.** The sample's two searches ran 87–94k scan Lives against §10.5's 115k. The Available
+  ceiling at $3.25 M removes the Available search's passing amounts above it, each of which cost at least 750 Lives.
+  The banded grid adds points below $1 M, but those amounts fail and are decided early (about 251 Lives each).
+- **Time per Life: mostly noise.** 12.2–12.7 ms against §10.5's 14.8–19.4; this container's speed varies by 20% or
+  more from hour to hour. At §10.5's slower 14.8 ms the twelve-month figure would be about 77 h central.
+
+Under Feb/May/Aug the Run fits two or three evenings with save as you go; twelve months is about a week of nights.
+
+### 11.5 The Requirements on the banded grid
+
+**Not run.** The brief asked for §10.4's table again on the banded grid. Dan stopped it (2026-12-20) and is running
+the real Run locally instead.
+
+**Partial, clearly marked: nothing usable.** Both methods were started on the exemplar (candidate 2033-01, four sets,
+both correlation values, the sensitivities, N = 1,000, the default bands, Total ceiling $4.0 M and Available ceiling
+$3.5 M, a little above the brief's sizing ceilings so a Requirement that rose could still be seen). They were stopped
+on Dan's word:
+
+| Method | Wall time when stopped | CPU time | Grid points finished | Provisional Requirements | Wrong-way pairs |
+|---|---|---|---|---|---|
+| Estimate | 1 h 45 m (restarted once, detached, after 1 h; that first hour is lost) | 2 h 27 m | not visible | none | none |
+| Projection | 2 h 14 m | 3 h 04 m | not visible | none | none |
+
+The bench called `FiTest.run` directly, which returns everything at the end and stores nothing as it goes (save as you
+go lives in the route, which writes to the results store). So no grid point, Requirement or wrong-way pair can be read
+from the stopped runs. Whether any Requirement moved by more than a band's step is therefore **not known**. A real
+Run through `run`, which stores each unit as it finishes, would show this through `progress`.
+
+### 11.6 Test results
+
+On `montecarlo-build-4` at `47feca5` (tests), plus ruling F4-C1 at `2777971`, re-run in full after it:
+
+| Gate | Result |
+|---|---|
+| Build | 0 warnings, 0 errors |
+| Isolated | 1,877 / 1,877 |
+| Integrated | 1,944 / 1,944 |
+| `Checks/run-all.sh` | 15 pass; traceability skipped (off `main`) |
+
+54 new tests were named from the spec before the Src was read; each was seen to fail first, every assertion
+perturbed (`names/f4-seen-to-fail.md`). 16 renames and 4 retirements followed the renegotiation list, plus F4-C1.
+
+### 11.7 Limits and owed work (no ruling needed)
+
+- **Old stored Runs and `report` / `progress`.** A Run stored before this build has `gridStep` in its stored
+  configuration, which the strict reader refuses, so `report` and `progress` cannot read it. Rerunning it is refused
+  anyway (Q12: another code version). Re-run instead.
+- **F4-S1 and F4-S2 have no names yet.** The Available ceiling's validation and each grid ending at its own ceiling are
+  built and tested only indirectly. Names are owed at the next naming step.
+- **The exhausted-buckets measure is lenient** (§11.3).
+
+### 11.8 New questions for Dan
+
+None. Every earlier question is answered or recorded (§11.1), and the build hit none of the five escalation triggers.
+
+### 11.9 Housekeeping
+
+- Apply migration `202612201000-GridPointLifeOutcomes.sql` to the results database after merging, with
+  `202612191200` and `202612191300` if not yet applied.
+- The bench harness for §11.4 (and the stopped §11.5 runs) was a throwaway console project outside the repository (it prepares the
+  exemplar through `MonteCarloRoutes.prepareOn` and calls `estimateOf` and `FiTest.run`); its logs are not in the repo. The §11.4 hours are `estimateOf`'s figures.
