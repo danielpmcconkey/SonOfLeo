@@ -277,3 +277,13 @@ let ``REQ-MC-12.5 no position meets a candidate whose Available Requirement alon
     for p in [ position 0.0 0.0; position 1000.0 1000.0; position 5e6 5e6; position 1e12 1e12 ] do
         check.True($"%A{p} does not meet it", not (meets availableAlone p))
     check.True("with both reachable the large position meets it", meets (requirement 1000.0 1000.0) (position 1e12 1e12))
+
+[<Fact>]
+let ``REQ-MC-12.3 locked funds under half a cent are zero, so only the Available search runs`` () =
+    // Countable wealth exceeds available funds by 5e-10, rounding left once nothing is locked: the Split's locked
+    // funds are zero and the Total search is not run. A cent of difference is locked money and is kept.
+    let dust = ProjectedSplit.compute three.[0] [| life [ 1000.0; 1000.0; 1000.0 ] [ 1000.0 + 5e-10; 1000.0; 1000.0 ] 1.0 |]
+    Assert.Equal(0.0<usdToday>, dust.locked)
+    Assert.Equal<SearchKind list>([ AvailableSearch ], ProjectedSplit.searches dust)
+    let cent = ProjectedSplit.compute three.[0] [| life [ 1000.0; 1000.0; 1000.0 ] [ 1000.01; 1000.0; 1000.0 ] 1.0 |]
+    Assert.True(cent.locked > 0.0<usdToday>, $"a cent is kept; got {cent.locked}")

@@ -1081,7 +1081,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-12.3** For each candidate, under each Assumption Set, the **Projected Split** is the
   available funds and locked funds, in today's dollars, of that set's validation median Life by
   countable wealth at that candidate (§1, Percentile Life), under the first configured
-  correlation value.
+  correlation value. Locked funds under half a cent are zero: they are rounding left by taking
+  available funds from countable wealth, and no account holds them. (Hobson, 2026-12-21, on the
+  first full real-data Run, stopped at a candidate after 59½ by a locked amount of 5e-10.)
   - *Which Lives:* every Assumption Set has its own Projected Split and replays' starting Life
     (REQ-MC-12.7). These, the household's path (REQ-MC-12.8) and the percentile Lives
     (REQ-MC-12.13, §14) all come from the Projection Lives under the first configured correlation

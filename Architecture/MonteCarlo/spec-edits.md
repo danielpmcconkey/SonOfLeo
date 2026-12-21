@@ -279,3 +279,9 @@ Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
 | # | Spec | Edit |
 |---|---|---|
 | V-1 | REQ-MC-2.6 | A taxable line that maps to cash and has no reported cost basis no longer fails the Run; its cost basis is its market value. A money-market fund holds its price and institutions report no basis for it, so the real Start State failed on a brokerage sweep fund. Test: "REQ-MC-2.6 a taxable cash line with no reported cost basis does not fail the Run and takes its market value as its basis". |
+
+## First full real-data Run (2026-12-21, Hobson, local)
+
+| # | Spec | Edit |
+|---|---|---|
+| R-1 | REQ-MC-12.3 | Locked funds under half a cent are zero. After 59½ the median Life's countable wealth minus its available funds left 5e-10, so the Total search ran and gave a Retirement Life a locked amount no account could hold; the Run stopped. Test: "REQ-MC-12.3 locked funds under half a cent are zero, so only the Available search runs". |

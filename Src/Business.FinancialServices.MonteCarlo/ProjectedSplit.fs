@@ -15,9 +15,11 @@ let compute (candidate: Month.Month) (records: ProjectionRecord[]) : ProjectedSp
     let positions = records |> Array.map (positionAt candidate)
     let median = positions |> Array.map (fun (p: TodayPosition) -> float p.countableToday) |> PercentileLife.rank 50
     let position = positions.[median - 1]
+    let locked = position.countableToday - position.availableToday
     { medianLife = median
       available = position.availableToday
-      locked = max 0.0<usdToday> (position.countableToday - position.availableToday) }
+      // REQ-MC-12.3: under half a cent is rounding left by the subtraction, not locked money.
+      locked = if locked < 0.005<usdToday> then 0.0<usdToday> else locked }
 
 /// The Available search holds locked funds at the Split's; the Total search takes the Split's proportion, wholly
 /// available when the Split is zero.
