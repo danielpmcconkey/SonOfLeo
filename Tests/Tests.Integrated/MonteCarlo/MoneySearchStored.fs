@@ -10,7 +10,7 @@ open Xunit
 type MoneySearchStoredTests(_fixture: TestDataFixture) =
 
     [<Fact>]
-    member _.``REQ-MC-12.4 a stored Run holds a grid point for every amount its searches tested and for no other grid amount`` () =
+    member _.``REQ-MC-12.4 for each candidate, Assumption Set, correlation value and search, a stored Run holds a grid point for every amount that search tested and for no other grid amount`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
@@ -26,7 +26,7 @@ type MoneySearchStoredTests(_fixture: TestDataFixture) =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]
-    member _.``REQ-MC-13.7 REQ-MC-12.4 once both correlation values are stored but not the measurement, at a Requirement one value's search never tested progress never gives under that value the other value's shares, or shares of zero`` () =
+    member _.``REQ-MC-13.7 REQ-MC-12.4 once both correlation values are stored but not the measurement, at a Requirement one value's search never tested, progress says that value has no shares there, and gives neither the other value's shares nor shares of zero`` () =
         Assert.Fail "placeholder: not yet written"
 
     [<Fact>]

@@ -190,3 +190,21 @@ True only on some set-ups, so the names may stand but step 9 must check the bodi
 - **F6-C12 REQ-MC-12.14 sees much less.** It now has only about nine amounts a search, clustered at the boundary, many of the
   failing ones decided early on few Lives. A wrong-way move elsewhere is no longer detected. That is Dan's decision as
   quoted, not an error, but "More money never makes a candidate worse" is now checked only there.
+
+## Independent review (step 7, by an agent that had not seen the reasoning or the Src)
+
+It read only the grader prompt, the requirement text as edited (spec-edits F6-1 to F6-7) and the names. 39 of the 47
+names scored 90 or more. Every finding was taken before any Src was written; the tables above keep the first drafts.
+
+| Score | Name (as drafted) | Weakness | Now |
+|---|---|---|---|
+| 72 | `progress` at a Requirement one value never tested "never gives..." | silence satisfies it | "progress says that value has no shares there, and gives neither..." |
+| 74 | the report at such a Requirement "never prints..." | omission satisfies it | "prints ... that value's own measurement ... over all N Lives" |
+| 78 | "a search none of whose confirmations fails has a result, passing or failing" | contradicts itself | "gives a Requirement only when the configured number of grid amounts directly above it ... were tested and passed" |
+| 80 | the report gives no share to an untested amount | the measurement's figures are such a share | "apart from the measurement's figures at a Requirement" |
+| 84 | fewer amounts than the count below the ceiling | false if one fails | "all passing" added |
+| 86 | the greater of two fails | a bound, not an amount | "the Requirement is the least of those" |
+| 87 | a stored Run holds a point for every tested amount | a Run-wide union satisfies it | "for each candidate, Assumption Set, correlation value and search" |
+| 88 | after a failing confirmation | true only where monotone above; "midway" loose | both stated |
+
+Uncovered clause found: REQ-MC-12.6's validation Lives at a Requirement one value's search never tested. Name added.

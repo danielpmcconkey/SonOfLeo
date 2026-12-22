@@ -285,4 +285,27 @@ Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
 | # | Spec | Edit |
 |---|---|---|
 | R-1 | REQ-MC-12.3 | Locked funds under half a cent are zero. After 59½ the median Life's countable wealth minus its available funds left 5e-10, so the Total search ran and gave a Retirement Life a locked amount no account could hold; the Run stopped. Test: "REQ-MC-12.3 locked funds under half a cent are zero, so only the Available search runs". |
-| R-2 | REQ-MC-12.4, 12.14, configuration | The search bisects the grid instead of testing every amount: ceiling first, then halving between the greatest known failure and the least known pass, then a configured number of confirmation amounts above (default 2). A failing confirmation resumes the search above it and is reported. Only tested amounts are stored; REQ-MC-12.14 judges pairs of tested amounts. Replaces the 2026-12-17 "why a grid". Not yet built. |
+| R-2 | REQ-MC-12.4, 12.14, configuration | The search bisects the grid instead of testing every amount: ceiling first, then halving between the greatest known failure and the least known pass, then a configured number of confirmation amounts above (default 2). A failing confirmation resumes the search above it and is reported. Only tested amounts are stored; REQ-MC-12.14 judges pairs of tested amounts. Replaces the 2026-12-17 "why a grid". Built in the sixth build. |
+
+## Sixth build (branch `montecarlo-build-6`): building R-2
+
+The test agent's concerns are in `Tests/Tests.Isolated/MonteCarlo/names/f6-names.md` (F6-C1 to C12).
+
+| # | Spec | Edit | Why |
+|---|---|---|---|
+| F6-1 | REQ-MC-12.4, *Example* | The worked example starts at $1,450,000, not $1,500,000, and gives all nine amounts. | The rule starts "below zero", so sixty amounts lie below the ceiling and the lower middle is $1,450,000. The example treated zero as already failed. The rule is Dan's; the example was wrong (C1). |
+| F6-2 | REQ-MC-12.4, *The search* | An amount the search comes to again keeps its result, is not simulated again, and counts among the confirmations. | The text did not say (C3). No result depends on it. |
+| F6-3 | REQ-MC-12.4, *The search* | A confirmation count below zero, or not a whole number, fails the Run before any Life, naming it. | From the brief; the spec's bands and ceilings said it, the count did not (C5). |
+| F6-4 | REQ-MC-12.4 | The Requirement is the amount *The search* gives, which after a failing confirmation is above a lower amount that passed. | "The least amount that passes" alone would name the lower one (C9). |
+| F6-5 | REQ-MC-12.4, 12.6 | The two correlation values search apart, so the one with the smaller amount may never have tested the Requirement. Its figures there are the measurement's, which runs every validation Life under both values. | The old walk tested every amount under both. The measurement already ran this; nothing new is simulated (C4). |
+| F6-6 | REQ-MC-12.4 *The grid*, 13.7 | "Every grid amount" becomes "every tested amount"; `progress` says when a value's search did not test the Requirement. | Untested amounts have no result (C4, C6, C10). |
+| F6-7 | REQ-MC-14.1 | The report says how the Requirement was found and lists the failing amounts above a passing one. | The brief asks for it; section 14 did not (C8). |
+
+Rulings with no spec edit:
+
+- **C2** (a resumed search runs between the failure and the ceiling, though a lower pass may be known): as written.
+- **C7** (`estimate` has no requirement): none added; it is a convenience command, and the build report compares it with a
+  measured Run.
+- **C11** (one search serving both Requirements can put the Available Requirement above its ceiling after a failing
+  confirmation): follows from the text as written.
+- **C12** (REQ-MC-12.14 now sees about nine amounts, near the boundary): follows from Dan's decision; recorded as a limit.

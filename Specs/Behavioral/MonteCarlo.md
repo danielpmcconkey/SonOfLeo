@@ -1099,16 +1099,17 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   Where the Projected Split's locked funds are zero, the two are equal. When the Projected Split
   is zero, the Total Requirement's tested pairs are wholly available. (2026-12-18) Each is the least amount
   on its search's grid, from zero to its search's ceiling, that passes, found by bisection and
-  confirmed above (*The search*, below).
+  confirmed above (*The search*, below): the amount *The search* gives. Where a confirmation fails,
+  that is above a lower amount that passed.
   - *The grid.* The grid is configured as an ordered list of **bands**, each a step and the
     amount up to which it applies; the last band runs to the ceiling. A band starts where the one
     before it ends (the first at zero). The grid's amounts are zero; then, band by band, the
     band's start plus each multiple of its step, up to and including the band's end and below the
     ceiling; then the ceiling itself. Each search's grid ends at its own ceiling, which is always
     one of its amounts. A band that ends at or beyond a ceiling is cut there, and the bands after
-    it give that search no amounts. Every rule that walks the grid (this one, the failing amounts
-    above a passing one, REQ-MC-12.14, the report's curve, `progress`) walks these amounts;
-    nothing assumes an even step. The bands' steps are the search's resolution: a coarser step
+    it give that search no amounts. Every rule about grid amounts (this one, the failing amounts
+    above a passing one, REQ-MC-12.14, the report, `progress`) is about these amounts, and reads
+    only those the search tested; nothing assumes an even step. The bands' steps are the search's resolution: a coarser step
     tests fewer amounts. A configuration whose bands are empty, whose band ends are not
     increasing from above zero, whose last band gives an end or an earlier band none, or that has a
     step of zero or less, fails the Run before any Life, naming the fault. The default is a $25,000
@@ -1132,19 +1133,24 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     then confirmed: the configured confirmation count of grid amounts directly above it are
     tested (fewer where the ceiling comes first; the ceiling itself has passed). If all pass, it
     is the Requirement. If any fails, the greatest failing confirmation amount becomes the
-    greatest known to fail and the search resumes between it and the ceiling, as before. A
-    confirmation count of zero confirms nothing. Only the amounts the search tests are simulated,
+    greatest known to fail and the search resumes between it and the ceiling, as before. An amount
+    the search comes to again (a confirmation the bisection already tested, a resumed search's
+    middle) keeps its result, is not simulated again, and counts among the confirmations. A
+    confirmation count of zero confirms nothing; one below zero, or not a whole number, fails the
+    Run before any Life, naming it. Only the amounts the search tests are simulated,
     stored and reported; an amount it does not test has no shares.
     - *Example:* bands of $50,000 to a $3,000,000 ceiling, confirmation count 2. The ceiling
-      passes; $1,500,000 fails; $2,250,000 passes; and so on until $1,950,000 fails and
-      $2,000,000 passes with no amount between them. $2,050,000 and $2,100,000 are tested; both
-      pass, so the Requirement is $2,000,000, from about nine amounts instead of sixty-one.
+      passes; $1,450,000 (the lower middle of the sixty amounts below it, zero among them) fails;
+      $2,200,000 passes; $1,800,000 fails; $2,000,000 passes; $1,900,000 and $1,950,000 fail, and
+      no amount lies between $1,950,000 and $2,000,000. $2,050,000 and $2,100,000 are tested; both
+      pass, so the Requirement is $2,000,000, from nine amounts instead of sixty-one.
   - *Unreachable.* A search that does not pass at its ceiling gives no Requirement: that
     Requirement is reported as unreachable at that ceiling, and the other search is unaffected. A
     candidate is **reachable** when both its Requirements are. Every tested amount that fails above a
     passing one is reported. The search runs under each correlation value, the tested pairs taking
     the one Projected Split; each Requirement is the larger of the two. A Requirement unreachable
-    under either value is unreachable.
+    under either value is unreachable. The value whose search gave the smaller amount may never have
+    tested the larger; its figures at the Requirement are the measurement's (REQ-MC-12.6).
   - *Why bisection, not every amount:* Dan, 2026-12-22: "it's never a bad thing to have too
     much money. those cliffs come about due to mismanagement in real life. the simulator is dumb
     and can't project things like large RMDs or IRMAA penalties very well. But you and I can when
@@ -1171,8 +1177,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     (2026-12-17)
 - **REQ-MC-12.6** Each Future set has the configured number N of Futures, and so of Lives for each
   candidate and pair; N below 1,000 fails the Run before any Life is simulated. The Requirement
-  is searched on the validation Future set. At each Requirement the bankruptcy and Stress-free
-  shares are measured once on the test Future set and reported beside the validation figures, each
+  is searched on the validation Future set. At each Requirement every Life of the validation set is
+  run under both correlation values, whether or not that value's search tested the amount, and the
+  bankruptcy and Stress-free shares are measured once on the test Future set and reported beside the validation figures, each
   share *p* with its standard error √(*p*(1 − *p*)/N). The
   test shares are measured under both correlation values. A test share is reported as failing
   when, under either, it misses its threshold by more than two of its own standard errors (*p* the
@@ -1321,13 +1328,16 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
   provisional view of the trend. A `progress <run-id>` command prints, from what is stored: the
   units done and remaining with the projected hours left; for each finished candidate, under each
   set and correlation done, its Available and Total Requirements (or unreachable), the bankruptcy
-  and Stress-free shares at them, and every failing grid amount above a passing one; and the
+  and Stress-free shares at them, and every tested grid amount that failed above a passing one; and the
   Projected Split. Every figure is marked provisional. With `--json` it writes the same as JSON,
   for a script to read. It only reads; it never slows or changes the Run.
-  - Under one correlation value alone, a candidate's Requirement is its least amount at and above
-    which every grid amount passes under that value, and its shares are those its grid point's
+  - Under one correlation value alone, a candidate's Requirement is the amount that value's
+    search gave (its least tested amount at and above which every tested amount passes), and its
+    shares are those its grid point's
     Lives gave (a point decided early counts only the Lives it ran). Once both values are done
     the Requirement is REQ-MC-12.4's, and once it is measured its shares are the measurement's.
+    Until then, a value whose search did not test the Requirement has no shares there, and
+    `progress` says so.
     The hours left are the remaining units' Lives at the seconds per Life the stored units took.
     (2026-12-19) A remaining unit's Lives are not known until it runs, so they are estimated: its
     Retirement Lives as the mean of the stored units of its kind (candidate, measurement,
@@ -1362,7 +1372,9 @@ Layer 2 decision. (2026-12-17)
   Available Requirement and Total Requirement, or that the candidate is unreachable; the Projected
   Split; and, at the Available Requirement and at the Total Requirement, under each correlation
   value: the bankruptcy share with its standard error, the Stress-free share, the median Years
-  Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
+  Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. How the Requirement was found (the
+  least passing amount bisection found, confirmed on the configured number of amounts above it), and
+  every tested amount that failed above a passing one (REQ-MC-12.4). The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
   treatment.
 - **REQ-MC-14.2** A chart over the candidates, under the deciding set: the Available Requirement and
   the Total Requirement (each plotted at the candidates where it is reachable, even where the other

@@ -44,11 +44,11 @@ let ``REQ-MC-12.4 a search runs each amount's Lives at most once, though the hal
 // REQ-MC-12.4 - the confirmations
 
 [<Fact>]
-let ``REQ-MC-12.4 a search none of whose confirmations fails has a result, passing or failing, for each of the configured number of grid amounts directly above its Requirement, and has tested above them only amounts the halving came to`` () =
+let ``REQ-MC-12.4 a search gives a Requirement only when the configured number of grid amounts directly above it, or all up to the ceiling where fewer, were tested and passed, and it has tested above those only amounts the halving came to`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 where fewer grid amounts than the confirmation count lie between the least passing amount and the ceiling, the search confirms those and gives that least passing amount as the Requirement`` () =
+let ``REQ-MC-12.4 where fewer grid amounts than the confirmation count lie between the least passing amount and the ceiling, the search tests every one of them and nothing in place of the missing ones, and, all passing, gives that least passing amount as the Requirement`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -64,7 +64,7 @@ let ``REQ-MC-12.4 every configured confirmation amount is tested even when a low
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 after a failing confirmation the search resumes with the grid amount midway between that failure and the ceiling, and its Requirement is the least passing amount above the failure, not the amount that was being confirmed`` () =
+let ``REQ-MC-12.4 after a failing confirmation the search resumes with the lower middle of the grid amounts between that failure and the ceiling, and, where every amount from some amount over the failure passes and every one between fails, its Requirement is that amount, not the one that was being confirmed`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -72,7 +72,7 @@ let ``REQ-MC-12.4 when both of two confirmation amounts fail, the search resumes
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 when the greater of two confirmation amounts fails and the lesser passes, the Requirement is above the greater, not the lesser`` () =
+let ``REQ-MC-12.4 when the greater of two confirmation amounts fails and the lesser passes, every amount above the greater passing from some amount up, the Requirement is the least of those, not the lesser`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -153,7 +153,7 @@ let ``REQ-MC-14.7 a confirmation count the configuration omitted is printed as 2
 // REQ-MC-14.1, REQ-MC-12.14 - reading results with gaps
 
 [<Fact>]
-let ``REQ-MC-12.4 REQ-MC-14.1 the report gives a share, a verdict or a place in the failing amounts to no grid amount its search did not test`` () =
+let ``REQ-MC-12.4 REQ-MC-14.1 apart from the measurement's figures at a Requirement, the report gives a share, a verdict or a place in the failing amounts to no grid amount its search did not test`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -161,7 +161,7 @@ let ``REQ-MC-12.4 REQ-MC-14.1 the report says each Requirement is the least pass
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-12.4 REQ-MC-14.1 at a Requirement one correlation value's search never tested, the report never prints under that value the other value's shares, or shares of zero`` () =
+let ``REQ-MC-12.4 REQ-MC-14.1 at a Requirement one correlation value's search never tested, the report prints under that value the shares of that value's own measurement at the Requirement, over all N Lives, not the other value's shares and not zero`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -185,4 +185,8 @@ let ``REQ-MC-12.4 on the invented exemplar, each amount a search tests has the s
 
 [<Fact>]
 let ``REQ-MC-12.4 on the invented exemplar, a search with no failing confirmation tests at most one, plus the base-2 logarithm of its grid's size rounded up, plus the confirmation count amounts, where testing every grid amount tests its grid's size`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-12.6 REQ-MC-12.4 at a Requirement one correlation value's search never tested, all N validation Lives are run under that value and its validation shares are theirs`` () =
     Assert.Fail "placeholder: not yet written"
