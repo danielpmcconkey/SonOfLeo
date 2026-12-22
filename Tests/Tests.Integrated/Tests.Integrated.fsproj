@@ -135,6 +135,7 @@
     <Compile Include="MonteCarlo\MonteCarloCli.fs" />
     <Compile Include="MonteCarlo\ResultsStore.fs" />
     <Compile Include="MonteCarlo\MonteCarloResume.fs" />
+    <Compile Include="MonteCarlo\MoneySearchStored.fs" />
   </ItemGroup>
 
   <ItemGroup>
