@@ -41,6 +41,7 @@ type FiTestInputs =
       gridCeiling: float<usdToday>
       // The Available search's ceiling (the ceiling when not configured).
       availableCeiling: float<usdToday>
+      confirmationCount: int
       marketHistory: MarketHistory
       replayStartMonths: Month.Month list
       replayMinimumWindowYears: int
@@ -80,6 +81,7 @@ let inputsFrom
               gridBands = t.gridBands
               gridCeiling = t.gridCeiling
               availableCeiling = availableCeilingOf t
+              confirmationCount = t.confirmationCount
               marketHistory = history
               replayStartMonths = t.replays.startMonths
               replayMinimumWindowYears = t.replays.minimumWindowYears
@@ -105,6 +107,7 @@ type PointResult =
 
 type CorrelationSearch =
     { searchCorrelation: float
+      // The amounts the search tested, ascending.
       points: PointResult[]
       result: GridSearch.SearchResult }
 
@@ -273,8 +276,6 @@ let private amountsOf (ctx: Context) (split: ProjectedSplit) (search: SearchKind
     | AvailableSearch
     | TotalSearch -> ctx.totalAmounts
 
-let private gridCountMost (ctx: Context) = max ctx.totalAmounts.Length ctx.availableAmounts.Length
-
 let private describeScope (scope: Scope) : string =
     $"{scope.assumptionSet}, rules {scope.rulesVersion}, {scope.variant}, correlation {scope.stockBondCorrelation}, {scope.searchKind}"
 
@@ -366,14 +367,13 @@ let private windowEndAt (ctx: Context) (candidate: Month.Month) : Month.Month =
 // ---- the phases of one residency group ----
 
 let private phaseProjections = 0
-let private phaseReplayTable = 1
-let private phaseScans = 2
-let private phaseMeasurement = 3
-let private phaseReplaysAtRequirement = 4
-let private phaseChartLives = 5
-let private phaseApproximation = 6
-let private phasePresentPosition = 7
-let private phasePresentReplays = 8
+let private phaseSearches = 1
+let private phaseMeasurement = 2
+let private phaseReplaysAtRequirement = 3
+let private phaseChartLives = 4
+let private phaseApproximation = 5
+let private phasePresentPosition = 6
+let private phasePresentReplays = 7
 
 // Indexed [correlation × 2 + Future set], each array by n − 1.
 let private projectionPhase (ctx: Context) (groupIndex: int) (group: ResidencyGroup) : Result<ProjectionRecord[][], MonteCarloError> =
@@ -407,141 +407,123 @@ let private projectionPhase (ctx: Context) (groupIndex: int) (group: ResidencyGr
 let private projectionSlot (correlationIndex: int) (futureSet: FutureSetId) : int =
     correlationIndex * futureSets.Length + (if futureSet = Validation then 0 else 1)
 
-// A point's replays run in start-month order and stop at the first that fails: the point fails either way.
-let private replayTablePhase
+/// One search's tested points, ascending by amount, and the replay Lives it ran.
+type private Searched =
+    { searchedKind: SearchKind
+      searchedPoints: PointResult[]
+      searchedReplayLives: int64 }
+
+// Each search of one candidate under one correlation value, one task a search: GridSearch.bisect chooses the amounts.
+// At each, the replays run in start-month order and stop at the first that fails, which fails the amount with no Monte
+// Carlo Life; otherwise validation Lives run in ascending n until the counts decide it. The replays do not depend on the
+// correlation value, so an amount the first value's search tested (`firstSearches`) takes its replays' verdict from there.
+// Which amounts a search comes to depends on its earlier ones, so a Life's key orders it by its place in its own search,
+// and a failing Run names the same Life whatever the threads did.
+let private searchPhase
     (ctx: Context)
     (groupIndex: int)
     (group: ResidencyGroup)
+    (variant: ScopeVariant)
     (splits: ProjectedSplit[])
-    (candidateIndices: int[])
-    : Result<ReplayTable * int64, MonteCarloError> =
-    let variants = group.searchedVariants |> List.toArray
-    let allPass =
-        Array.init variants.Length (fun _ ->
-            Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create (gridCountMost ctx) true)))
-    let items =
-        [| for v in 0 .. variants.Length - 1 do
-               for k in candidateIndices do
-                   for search in searches splits.[k] do
-                       for i in 0 .. (amountsOf ctx splits.[k] search).Length - 1 do
-                           v, k, search, i |]
-    if items |> Array.forall (fun (_, k, _, _) -> ctx.replayStarts.[k].Length = 0) then
-        Ok(createTable allPass, 0L)
-    else
-        let lives = Array.zeroCreate items.Length
-        let work (item: int) =
-            let v, k, search, i = items.[item]
-            let candidate = ctx.candidates.[k]
-            let window = windowEndAt ctx candidate
-            let scope = group |> retirementScope variants.[v] search ctx.correlations.[0]
-            let starts = ctx.replayStarts.[k]
+    (k: int)
+    (c: int)
+    (firstSearches: (SearchKind * PointResult[]) list)
+    : Result<Searched list, MonteCarloError> =
+    let kinds = searches splits.[k] |> List.toArray
+    let found: Searched option[] = Array.zeroCreate kinds.Length
+    let candidate = ctx.candidates.[k]
+    let window = windowEndAt ctx candidate
+    let starts = ctx.replayStarts.[k]
+    let work (task: int) =
+        let search = kinds.[task]
+        let amounts = amountsOf ctx splits.[k] search
+        let scope = group |> retirementScope variant search ctx.correlations.[c]
+        let replayScope = group |> retirementScope variant search ctx.correlations.[0]
+        let replayVerdicts =
+            firstSearches
+            |> List.filter (fun (kind, _) -> kind = search)
+            |> List.collect (fun (_, points) -> points |> Array.toList |> List.map (fun p -> p.amount, not p.failedOnReplay))
+            |> Map.ofList
+        let points = Collections.Generic.SortedDictionary<int, PointResult>()
+        let mutable replayLives = 0L
+        let keyOf (part: int) (life: int) = [| groupIndex; phaseSearches; searchIndex search; points.Count; part; life |]
+        let replaysPass (amount: float<usdToday>) : bool option =
             let rec replayFrom (j: int) =
-                if j < starts.Length then
+                if j = starts.Length then
+                    Some true
+                else
                     let request: LifeRequest =
-                        { scope = scope
+                        { scope = replayScope
                           source = Replay starts.[j]
                           n = splits.[k].medianLife
                           candidate = candidate
-                          pair = pair search splits.[k] (amountsOf ctx splits.[k] search).[i]
+                          pair = pair search splits.[k] amount
                           stopAtWindowEnd = true }
-                    let key = [| groupIndex; phaseReplayTable; v; k; searchIndex search; i; j |]
-                    match retire ctx key request with
-                    | Some outcome ->
-                        lives.[item] <- lives.[item] + 1
-                        if passes ctx.inputs.fundedRatioMinimum window outcome then
-                            replayFrom (j + 1)
-                        else
-                            allPass.[v].[k].[searchIndex search].[i] <- false
-                    | None -> ()
-            replayFrom 0
-        runPhase ctx (items |> Array.map (fun (_, k, _, _) -> monthsLived ctx k)) work
-        |> Result.map (fun () -> createTable allPass, lives |> Array.sumBy int64)
-
-type private ScanTask =
-    { variantIndex: int
-      correlationIndex: int
-      candidateIndex: int
-      scanSearch: SearchKind }
-
-// Each grid point, descending: a failing replay fails it with no Monte Carlo Life; otherwise validation Lives run in
-// ascending n until the counts decide it.
-let private scanPhase
-    (ctx: Context)
-    (groupIndex: int)
-    (group: ResidencyGroup)
-    (splits: ProjectedSplit[])
-    (table: ReplayTable)
-    (candidateIndices: int[])
-    (correlationIndices: int[])
-    : Result<(ScanTask * PointResult[])[], MonteCarloError> =
-    let variants = group.searchedVariants |> List.toArray
-    let tasks =
-        [| for v in 0 .. variants.Length - 1 do
-               for c in correlationIndices do
-                   for k in candidateIndices do
-                       for search in searches splits.[k] do
-                           { variantIndex = v
-                             correlationIndex = c
-                             candidateIndex = k
-                             scanSearch = search } |]
-    let results: PointResult option[][] =
-        tasks |> Array.map (fun task -> Array.zeroCreate (amountsOf ctx splits.[task.candidateIndex] task.scanSearch).Length)
-    let work (taskIndex: int) =
-        let task = tasks.[taskIndex]
-        let k = task.candidateIndex
-        let s = searchIndex task.scanSearch
-        let candidate = ctx.candidates.[k]
-        let scope = group |> retirementScope variants.[task.variantIndex] task.scanSearch ctx.correlations.[task.correlationIndex]
-        let amounts = amountsOf ctx splits.[k] task.scanSearch
-        for i in amounts.Length - 1 .. -1 .. 0 do
-            let amount = amounts.[i]
-            if not (table |> allPass task.variantIndex k s i) then
-                results.[taskIndex].[i] <-
-                    Some
-                        { amount = amount
-                          passed = false
-                          failedOnReplay = true
-                          livesSimulated = 0
-                          bankruptCount = 0
-                          stressFreeCount = 0
-                          bankruptLives = Some LifeBits.empty
-                          stressFreeLives = Some LifeBits.empty }
-            else
-                let tested = pair task.scanSearch splits.[k] amount
-                let bankruptBy = Array.zeroCreate ctx.inputs.lives
-                let stressFreeBy = Array.zeroCreate ctx.inputs.lives
-                let rec live (evaluated: int) (bankrupt: int) (stressFree: int) : PointResult option =
-                    let n = evaluated + 1
-                    let request: LifeRequest =
-                        { scope = scope
-                          source = FromFutureSet Validation
-                          n = n
-                          candidate = candidate
-                          pair = tested
-                          stopAtWindowEnd = false }
-                    let key = [| groupIndex; phaseScans; task.variantIndex; task.correlationIndex; n; k; s; i |]
-                    match retire ctx key request with
+                    match retire ctx (keyOf 0 j) request with
                     | None -> None
                     | Some outcome ->
-                        bankruptBy.[n - 1] <- outcome.bankruptcy.IsSome
-                        stressFreeBy.[n - 1] <- outcome.stressFree
-                        let bankruptNow = bankrupt + (if outcome.bankruptcy.IsSome then 1 else 0)
-                        let stressFreeNow = stressFree + (if outcome.stressFree then 1 else 0)
-                        match PassRule.decide ctx.thresholds n bankruptNow stressFreeNow with
-                        | PassRule.Undecided -> live n bankruptNow stressFreeNow
-                        | decision ->
-                            Some
-                                { amount = amount
-                                  passed = (decision = PassRule.Passes)
-                                  failedOnReplay = false
-                                  livesSimulated = n
-                                  bankruptCount = bankruptNow
-                                  stressFreeCount = stressFreeNow
-                                  bankruptLives = Some(LifeBits.ofArray (Array.sub bankruptBy 0 n))
-                                  stressFreeLives = Some(LifeBits.ofArray (Array.sub stressFreeBy 0 n)) }
-                results.[taskIndex].[i] <- live 0 0 0
-    runPhase ctx (tasks |> Array.map (fun t -> monthsLived ctx t.candidateIndex)) work
-    |> Result.map (fun () -> Array.map2 (fun task (points: PointResult option[]) -> task, points |> Array.map Option.get) tasks results)
+                        replayLives <- replayLives + 1L
+                        if passes ctx.inputs.fundedRatioMinimum window outcome then replayFrom (j + 1) else Some false
+            match replayVerdicts |> Map.tryFind amount with
+            | Some verdict -> Some verdict
+            | None -> replayFrom 0
+        let validate (amount: float<usdToday>) : PointResult option =
+            let tested = pair search splits.[k] amount
+            let bankruptBy = Array.zeroCreate ctx.inputs.lives
+            let stressFreeBy = Array.zeroCreate ctx.inputs.lives
+            let rec live (evaluated: int) (bankrupt: int) (stressFree: int) : PointResult option =
+                let n = evaluated + 1
+                let request: LifeRequest =
+                    { scope = scope
+                      source = FromFutureSet Validation
+                      n = n
+                      candidate = candidate
+                      pair = tested
+                      stopAtWindowEnd = false }
+                match retire ctx (keyOf 1 n) request with
+                | None -> None
+                | Some outcome ->
+                    bankruptBy.[n - 1] <- outcome.bankruptcy.IsSome
+                    stressFreeBy.[n - 1] <- outcome.stressFree
+                    let bankruptNow = bankrupt + (if outcome.bankruptcy.IsSome then 1 else 0)
+                    let stressFreeNow = stressFree + (if outcome.stressFree then 1 else 0)
+                    match PassRule.decide ctx.thresholds n bankruptNow stressFreeNow with
+                    | PassRule.Undecided -> live n bankruptNow stressFreeNow
+                    | decision ->
+                        Some
+                            { amount = amount
+                              passed = (decision = PassRule.Passes)
+                              failedOnReplay = false
+                              livesSimulated = n
+                              bankruptCount = bankruptNow
+                              stressFreeCount = stressFreeNow
+                              bankruptLives = Some(LifeBits.ofArray (Array.sub bankruptBy 0 n))
+                              stressFreeLives = Some(LifeBits.ofArray (Array.sub stressFreeBy 0 n)) }
+            live 0 0 0
+        let failedOnReplay (amount: float<usdToday>) : PointResult =
+            { amount = amount
+              passed = false
+              failedOnReplay = true
+              livesSimulated = 0
+              bankruptCount = 0
+              stressFreeCount = 0
+              bankruptLives = Some LifeBits.empty
+              stressFreeLives = Some LifeBits.empty }
+        let test (i: int) : bool option =
+            replaysPass amounts.[i]
+            |> Option.bind (fun pass -> if pass then validate amounts.[i] else Some(failedOnReplay amounts.[i]))
+            |> Option.map (fun point ->
+                points.[i] <- point
+                point.passed)
+        GridSearch.bisect amounts.Length ctx.inputs.confirmationCount test
+        |> Option.iter (fun _ ->
+            found.[task] <-
+                Some
+                    { searchedKind = search
+                      searchedPoints = Seq.toArray points.Values
+                      searchedReplayLives = replayLives })
+    runPhase ctx (kinds |> Array.map (fun _ -> monthsLived ctx k)) work
+    |> Result.map (fun () -> found |> Array.map Option.get |> Array.toList)
 
 // Every Life of one Future set in ascending n, stopping at the first that fails.
 let private fullSet (ctx: Context) (keyFor: int -> int[]) (requestFor: int -> LifeRequest) : RetirementOutcome[] option =
@@ -666,8 +648,8 @@ let private approximationPhase
             outcomes
         |> Array.toList)
 
-let private sumPoints (scans: (ScanTask * PointResult[])[]) : int64 =
-    scans |> Array.sumBy (fun (_, points) -> points |> Array.sumBy (fun p -> int64 p.livesSimulated))
+let private livesOf (searched: Searched list) : int64 =
+    searched |> List.sumBy (fun s -> s.searchedReplayLives + (s.searchedPoints |> Array.sumBy (fun p -> int64 p.livesSimulated)))
 
 let private context (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Context =
     let candidates = inputs.candidates |> List.toArray
@@ -701,8 +683,8 @@ let private confirmEnoughLives (inputs: FiTestInputs) : Result<unit, MonteCarloE
 
 // ---- the Run's units ----
 
-/// A candidate unit's scans under one correlation value: each search run at the candidate (the Total search only when
-/// the candidate has locked funds), with its grid points in grid order.
+/// A candidate unit's searches under one correlation value: each search run at the candidate (the Total search only when
+/// the candidate has locked funds), with the grid points it tested, ascending by amount.
 type CandidateOutput =
     { candidateSet: RunSet
       candidateCorrelation: int
@@ -799,6 +781,10 @@ let private presentIndexOf (inputs: FiTestInputs) : int option =
     let next = inputs.asOfMonth |> Month.addMonths 1
     inputs.candidates |> List.tryFindIndex ((=) next)
 
+/// The candidate the present position is tested at: the first of the month after the as-of date, when it is one.
+let presentCandidate (inputs: FiTestInputs) : Month.Month option =
+    presentIndexOf inputs |> Option.map (fun k -> List.item k inputs.candidates)
+
 /// Every unit of the Run in the units' order.
 let unitsOf (inputs: FiTestInputs) : UnitKey list =
     UnitOrder.order (groupsOf inputs) 2 inputs.candidates.Length (presentIndexOf inputs).IsSome
@@ -852,7 +838,7 @@ let private talliesOf (ctx: Context) : UnsettledPlans list =
           plans = counts.[2]
           unsettledPlans = counts.[3] })
 
-/// The least passing amount of a search's points (amounts ascending), on the grid that search ran.
+/// The amount a search found, from the points it tested (amounts ascending).
 let private leastPassingOf (points: PointResult[]) : float<usdToday> option =
     (GridSearch.ofDecisions (points |> Array.map _.amount) (points |> Array.map _.passed)).leastPassing
 
@@ -891,26 +877,14 @@ let private candidateUnit
     (firstCorrelationScans: (SearchKind * PointResult[]) list option)
     : Result<CandidateOutput * int64, MonteCarloError> =
     let group = groups.[set.groupIndex]
-    let alone = { group with searchedVariants = [ group.searchedVariants.[set.variantIndex] ] }
-    let replayTable =
-        match firstCorrelationScans with
-        | None -> replayTablePhase ctx set.groupIndex alone state.splits [| k |]
-        | Some(scans: (SearchKind * PointResult[]) list) ->
-            // The replays ran once, under the first correlation value: a point that failed on replay there fails here.
-            let allPass =
-                Array.init 1 (fun _ -> Array.init ctx.candidates.Length (fun _ -> Array.init 2 (fun _ -> Array.create (gridCountMost ctx) true)))
-            for search, points in scans do
-                points |> Array.iteri (fun i p -> allPass.[0].[k].[searchIndex search].[i] <- not p.failedOnReplay)
-            Ok(createTable allPass, 0L)
-    replayTable
-    |> Result.bind (fun (table, replayLives) ->
-        scanPhase ctx set.groupIndex alone state.splits table [| k |] [| c |]
-        |> Result.map (fun scanned ->
-            { candidateSet = set
-              candidateCorrelation = c
-              candidateIndex = k
-              scans = scanned |> Array.toList |> List.map (fun (task, points) -> task.scanSearch, points) },
-            replayLives + sumPoints scanned))
+    let variant = group.searchedVariants.[set.variantIndex]
+    searchPhase ctx set.groupIndex group variant state.splits k c (firstCorrelationScans |> Option.defaultValue [])
+    |> Result.map (fun searched ->
+        { candidateSet = set
+          candidateCorrelation = c
+          candidateIndex = k
+          scans = searched |> List.map (fun s -> s.searchedKind, s.searchedPoints) },
+        livesOf searched)
 
 // At each reachable Requirement of the candidate: every validation and test Life under the unit's correlation value,
 // and, under the first value, the replays lived on for the records.
@@ -1367,41 +1341,64 @@ let runAtStatedLives
 let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrder: TaskOrder) : Result<FiTestResult, MonteCarloError> =
     confirmEnoughLives inputs |> Result.bind (fun () -> runAtStatedLives inputs runner parallelism taskOrder)
 
+/// What one candidate of the deciding set cost, timed on the Run's own units and threads.
 type EstimateSample =
     { sampleCandidate: Month.Month
-      // 1 when the sampled candidate's Projected Split has no locked funds (the Total search is not run), else 2.
-      sampleSearches: int
-      sampleReplayStarts: int
-      scanLives: int64
-      scanSeconds: float
-      replayLives: int64
-      replaySeconds: float }
+      // Over the sampled candidate's searches under both correlation values: the grid amounts tested, and the amounts
+      // on those searches' grids.
+      sampleAmountsTested: int
+      sampleGridAmounts: int
+      sampleProjectionLives: int64
+      sampleProjectionSeconds: float
+      sampleSearchLives: int64
+      sampleSearchSeconds: float
+      sampleMeasurementLives: int64
+      sampleMeasurementSeconds: float }
 
-/// Runs the deciding set's Projection Lives and Projected Split, then the middle candidate's replays and its
-/// first-correlation scans on one thread, each timed apart by the caller's `time` (which runs the work it is given and
-/// returns its seconds): replay Lives stop at the window's end and scan Lives run to the Horizon, so they cost
-/// differently.
-let estimateSample (inputs: FiTestInputs) (runner: ILifeRunner) (time: (unit -> unit) -> float) : Result<EstimateSample, MonteCarloError> =
+/// Runs, as a Run does, the deciding set's Projection Lives, then the middle candidate's units under both correlation
+/// values: its searches and its measurement. Each part is timed apart by the caller's `time` (which runs the work it is
+/// given and returns its seconds), on `parallelism` threads, so the seconds include what a unit's threads leave idle.
+let estimateSample
+    (inputs: FiTestInputs)
+    (runner: ILifeRunner)
+    (parallelism: int)
+    (time: (unit -> unit) -> float)
+    : Result<EstimateSample, MonteCarloError> =
+    let timed (work: unit -> Result<'T, MonteCarloError>) : Result<'T * float, MonteCarloError> =
+        let outcome = ref None
+        let taken = time (fun () -> outcome.Value <- Some(work ()))
+        outcome.Value.Value |> Result.map (fun value -> value, taken)
     confirmEnoughLives inputs
     |> Result.bind (fun () ->
-        let ctx = context inputs runner 1 LongestFirst
-        let group = { (groupsOf inputs).Head with searchedVariants = [ Baseline ] }
-        projectionPhase ctx 0 group
-        |> Result.bind (fun projections ->
+        let ctx = context inputs runner parallelism LongestFirst
+        let groups = groupsOf inputs |> List.toArray
+        let deciding = { groupIndex = 0; variantIndex = 0 }
+        let k = ctx.candidates.Length / 2
+        timed (fun () -> projectionPhase ctx 0 groups.[0])
+        |> Result.bind (fun (projections, projectionSeconds) ->
             let splits = ctx.candidates |> Array.map (fun candidate -> compute candidate projections.[projectionSlot 0 Validation])
-            let k = ctx.candidates.Length / 2
-            let replays = ref (Ok(createTable [||], 0L))
-            let replaySeconds = time (fun () -> replays.Value <- replayTablePhase ctx 0 group splits [| k |])
-            replays.Value
-            |> Result.bind (fun (table, replayLives) ->
-                let scans = ref (Ok [||])
-                let scanSeconds = time (fun () -> scans.Value <- scanPhase ctx 0 group splits table [| k |] [| 0 |])
-                scans.Value
-                |> Result.map (fun scanned ->
+            let state = { projections = projections; splits = splits }
+            let searchBoth () =
+                candidateUnit ctx groups state deciding 0 k None
+                |> Result.bind (fun (first, firstLives) ->
+                    candidateUnit ctx groups state deciding 1 k (Some first.scans)
+                    |> Result.map (fun (second, secondLives) -> [ first.scans; second.scans ], firstLives + secondLives))
+            let measureBoth scans =
+                measurementUnit ctx groups state deciding 0 k scans
+                |> Result.bind (fun (_, firstLives) ->
+                    measurementUnit ctx groups state deciding 1 k scans
+                    |> Result.map (fun (_, secondLives) -> firstLives + secondLives))
+            timed searchBoth
+            |> Result.bind (fun ((scans, searchLives), searchSeconds) ->
+                timed (fun () -> measureBoth scans)
+                |> Result.map (fun (measurementLives, measurementSeconds) ->
+                    let gridAmounts = searches splits.[k] |> List.sumBy (fun search -> (amountsOf ctx splits.[k] search).Length)
                     { sampleCandidate = ctx.candidates.[k]
-                      sampleSearches = (searches splits.[k]).Length
-                      sampleReplayStarts = ctx.replayStarts.[k].Length
-                      scanLives = sumPoints scanned
-                      scanSeconds = scanSeconds
-                      replayLives = replayLives
-                      replaySeconds = replaySeconds }))))
+                      sampleAmountsTested = scans |> List.sumBy (List.sumBy (fun (_, points) -> points.Length))
+                      sampleGridAmounts = ctx.correlations.Length * gridAmounts
+                      sampleProjectionLives = int64 (projections.Length * inputs.lives)
+                      sampleProjectionSeconds = projectionSeconds
+                      sampleSearchLives = searchLives
+                      sampleSearchSeconds = searchSeconds
+                      sampleMeasurementLives = measurementLives
+                      sampleMeasurementSeconds = measurementSeconds }))))

@@ -36,12 +36,3 @@ type ReplayRecord =
       windowEnd: Month.Month
       passed: bool
       outcome: RetirementOutcome }
-
-// Built whole before any scan and only read after: whether every qualifying replay passes, by
-// [variant][candidate][search][grid amount].
-type ReplayTable = private { allPass: bool[][][][] }
-
-let createTable (allPass: bool[][][][]) : ReplayTable = { allPass = allPass }
-
-let allPass (variant: int) (candidate: int) (search: int) (amount: int) (table: ReplayTable) : bool =
-    table.allPass.[variant].[candidate].[search].[amount]

@@ -5,7 +5,12 @@ type ModelVersion = { major: int; minor: int }
 // 2.0: the annual plan's method became configurable, with the estimate the default (follow-up build, 2026-12-19).
 // 3.0: the turning-65 split, the law's spousal benefit, earnings with deferrals added back, the Funded Ratio's
 // healthcare by age and Medicare, and the rule of 55's designated Roth account (fourth build, 2026-12-20).
-let current = { major = 3; minor = 0 }
+// 3.1: the money search bisects the grid and tests only the amounts it needs; what a Life does is unchanged (sixth
+// build, 2026-12-22).
+let current = { major = 3; minor = 1 }
+
+/// Whether a Run of this version tested every amount on its grids, as every version before 3.1 did.
+let testedEveryGridAmount (version: ModelVersion) : bool = (version.major, version.minor) < (3, 1)
 
 type PolicyId = { name: string; version: int }
 

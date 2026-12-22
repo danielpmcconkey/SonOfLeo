@@ -181,6 +181,8 @@ type TestInput =
       gridBands: GridBandInput list option
       gridCeiling: float
       availableCeiling: float option
+      // A float, so that a count that is not whole is refused by name.
+      confirmationCount: float option
       lives: int
       replays: ReplaysInput
       realDiscountRate: float

@@ -492,6 +492,18 @@ let private bandsOf (five: float option list[]) =
 
 // ----- sections -----
 
+// How the Requirement was found: a Run before the search bisected the grid tested every amount on it.
+let private searchText (view: View) : string =
+    if ModelVersion.testedEveryGridAmount view.run.modelVersion then
+        "This Run tested every amount on the grid; the Requirement is the least amount from which every larger amount on the grid passed."
+    else
+        let confirmed =
+            match view.configuration.test.confirmationCount with
+            | 0 -> "No amount above it was tested to confirm it."
+            | 1 -> "The next grid amount above it was then tested to confirm it."
+            | n -> $"The next {n} grid amounts above it were then tested to confirm it."
+        $"It is the least passing amount found by testing the grid's ceiling and then halving the grid between the largest amount known to fail and the smallest known to pass. {confirmed} Amounts the search did not test have no figures."
+
 let private howToRead (view: View) : string =
     let t = view.configuration.test
     let horizon = view.configuration.horizonAge
@@ -503,7 +515,8 @@ let private howToRead (view: View) : string =
             [ "<b>Every amount is in today's dollars</b>: dollars of the as-of date. A simulated future's amounts are shrunk by that future's own inflation, so they compare directly with what you hold now."
               $"<b>A candidate month</b> is a month in which {encode view.primaryName} might stop work for good. The test tries every month from {monthText (List.head view.candidates)} to {monthText (List.last view.candidates)}."
               "<b>Available funds</b> are what you could withdraw in that month with no early-withdrawal penalty: household cash, the brokerage, Roth IRA contributions, the last employer plan from the year you turn 55 (when the plan allows it), and every account once its owner is 59½. <b>Countable wealth</b> is every investment account and household cash, except the HSA."
-              "<b>The Requirement</b> for a month has two figures: the <b>Available Requirement</b> (how much must be reachable then) and the <b>Total Requirement</b> (how much you need in all). Meeting both means retiring that month passes the test. A month with no passing amount up to the grid's ceiling is <b>unreachable</b>."
+              "<b>The Requirement</b> for a month has two figures: the <b>Available Requirement</b> (how much must be reachable then) and the <b>Total Requirement</b> (how much you need in all). Meeting both means retiring that month passes the test. A month that fails at the grid's ceiling is <b>unreachable</b>."
+              $"<b>How the Requirement is found.</b> {searchText view} A tested amount that failed above one that passed is listed with the measurements."
               $"<b>Passing</b> means: across {count t.lives} simulated futures, at most {percent t.maxFailureRate} run out of money before age {horizon} (\"ran out\", or bankrupt), at least {percent t.minStressFreeShare} are stress-free, and every historical replay passes. It is checked under both stock–bond correlations ({correlationsText}), and the larger amount is the Requirement."
               $"<b>Stress-free</b>: never ran out, never had to sell stocks while they were more than {percent t.drawdownDepth} below their peak, and the Funded Ratio (what you hold against what you still need to spend) never fell below {number t.fundedRatioMinimum}."
               "<b>Validation and test futures.</b> The Requirement is found on one batch of simulated futures (validation) and rechecked on a fresh batch it never saw (test). Each share has a standard error (±, in percentage points); a test figure is flagged only when it misses its threshold by more than two of them."
@@ -865,7 +878,7 @@ let private candidateMeasurements (view: View) (group: Group) (month: Month.Mont
                 |> List.map (fun (c, amount) -> $"{correlationText c}: " + (amount |> Option.map today |> Option.defaultValue "none"))
                 |> String.concat "; "
             let ceilingName = match search with | AvailableSearch -> "the Available ceiling" | TotalSearch -> "the grid ceiling"
-            [ [ searchLabel search; unreachableText; $"<td colspan=\"6\" class=\"left\">Unreachable at {ceilingName}, {today (ceilingOf view search)}: it fails under at least one correlation. Least amount from which every larger amount passes, by correlation: {leastText}</td>" ] ]
+            [ [ searchLabel search; unreachableText; $"<td colspan=\"6\" class=\"left\">Unreachable at {ceilingName}, {today (ceilingOf view search)}: it fails under at least one correlation. Least passing amount the search found, by correlation: {leastText}</td>" ] ]
         | Some { amountToday = Some amount } ->
             [ for c in view.correlations do
                   for set in [ Validation; Test ] do
@@ -889,7 +902,7 @@ let private candidateMeasurements (view: View) (group: Group) (month: Month.Mont
                 |> List.choose (fun c ->
                     view.failing.TryFind(key, c)
                     |> Option.map (fun amounts ->
-                        $"In the {searchLabel search} search under correlation {correlationText c}, these amounts failed even though a smaller one passed: "
+                        $"In the {searchLabel search} search under correlation {correlationText c}, these tested amounts failed even though a smaller one passed: "
                         + (amounts |> List.map today |> String.concat ", ")))
             replays @ failing)
     $"<h4>{candidateText view month}</h4>"
@@ -936,7 +949,7 @@ let private requirementsSection (view: View) : string =
     let groups = mainGroups view
     let intro =
         paragraph
-            "One table per forecast, the deciding one first. <b>Projected</b> is the middle simulated future's money at that month (validation set, first correlation), split into what is available and what is still locked; the Requirement's money is tested in the same proportion. <b>Test check</b> flags a month where a share measured on the fresh test futures misses its threshold by more than two standard errors. <b>Failures above a pass</b> marks a month where a larger amount failed even though a smaller one passed (a tax or benefit cliff); the amounts are listed in the measurements."
+            "One table per forecast, the deciding one first. <b>Projected</b> is the middle simulated future's money at that month (validation set, first correlation), split into what is available and what is still locked; the Requirement's money is tested in the same proportion. <b>Test check</b> flags a month where a share measured on the fresh test futures misses its threshold by more than two standard errors. <b>Failures above a pass</b> marks a month where a larger tested amount failed even though a smaller one passed (a tax or benefit cliff, or a fault in the model); the amounts are listed in the measurements."
     section
         "requirements"
         "Requirements by month, for each forecast"
@@ -1257,6 +1270,7 @@ let private usedSection (view: View) : string =
           "Grid bands", "test.gridBands", orDefault [ "test"; "gridBands" ] gridBandsText
           "Grid ceiling (Total search)", "test.gridCeiling", today t.gridCeiling
           "Available search's ceiling", "test.availableCeiling", orDefault [ "test"; "availableCeiling" ] (today (HouseholdConfig.availableCeilingOf t))
+          "Amounts tested above the least passing one to confirm it", "test.confirmationCount", orDefault [ "test"; "confirmationCount" ] (string t.confirmationCount)
           "Simulated futures per set", "test.lives", count t.lives
           "Historical replay start months", "test.replays.startMonths", t.replays.startMonths |> List.map monthText |> String.concat ", "
           "Replay minimum window", "test.replays.minimumWindowYears", years (float t.replays.minimumWindowYears)
@@ -1577,7 +1591,7 @@ let private viewOf (report: MonteCarloReport) : View =
       failing = report.failingAbovePassing |> List.map (fun f -> (f.requirement, f.correlation), f.amountsToday) |> Map.ofList }
 
 /// The report as one self-contained HTML document. Reads only the stored Run, so writing it twice gives the same text.
-// More money never makes a candidate worse: every pair of a search's grid amounts on which a share moved the wrong way
+// More money never makes a candidate worse: every pair of a search's tested amounts on which a share moved the wrong way
 // beyond sampling noise, from the stored grid points.
 let private sanitySection (view: View) : string =
     let steps = view.report.wrongWaySteps
@@ -1589,11 +1603,11 @@ let private sanitySection (view: View) : string =
     let body =
         if steps.IsEmpty then
             method
-            + paragraph "More money never made a month worse: on no pair of amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)."
+            + paragraph "More money never made a month worse: on no pair of tested amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)."
         else
             method
             + paragraph
-                $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference, which compares each simulated future at both amounts). A model in which more money makes things worse is suspect; each is listed below. All are on the {futureSetText Validation} futures, the set the search runs on."
+                $"<span class=\"flag\">⚠</span> On <b>{steps.Length}</b> pair(s) of tested amounts, more money gave a worse result by more than sampling noise (two standard errors of the difference, which compares each simulated future at both amounts). A model in which more money makes things worse is suspect; each is listed below. All are on the {futureSetText Validation} futures, the set the search runs on."
             + table
                 "num"
                 [ "Month"; "Set"; "Search"; "Correlation"; "Share"; "Lower amount"; "Share there (standard error)"; "Higher amount"; "Share there (standard error)"; "Difference (standard error)" ]

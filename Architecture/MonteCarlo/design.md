@@ -55,13 +55,13 @@ Each note gives the point, the class, and the resolution. Classes:
 
 ### 1.1 The search and its cost
 
-**I-1. "Every grid amount that fails above a passing one is reported" needs the whole grid. (a)**
-The Requirement is the least grid amount L at and above which every grid amount passes. Certifying
-L needs every amount from L to the ceiling; reporting every failing amount that has a passing one
-below it needs every amount below L too. So every grid point of every task is decided pass or fail.
-"Above a passing one" means above *any* lower passing amount, not only an adjacent one. A point
-may be decided before all N Lives are simulated when the counts already fix the answer (§11.4);
-that saves time without changing any answer. The listing is made per correlation value.
+**I-1. The search bisects the grid. (a)** (Sixth build; replaces the walk over every amount.) The
+search tests the ceiling, halves by grid index between the greatest known failure and the least
+known pass, then confirms the least pass on the configured number of amounts above it; a failing
+confirmation resumes it above the failure (REQ-MC-12.4, *The search*). Only tested amounts exist in
+the results. "Failing above a passing one" means above *any* lower tested amount that passed. A
+point may be decided before all N Lives are simulated when the counts already fix the answer
+(§11.4); that saves time without changing any answer. The listing is made per correlation value.
 
 **I-2. The Requirement's shares are measured on fully simulated points. (a)** A point decided
 early has no complete shares. At each Requirement the validation set (both correlations) and the
@@ -69,8 +69,8 @@ test set (both correlations) are simulated in full (REQ-MC-12.6: shares, standar
 Years Short).
 
 **I-3. One grid for both searches. (a)** REQ-MC-3.22 gives one step and one ceiling. The Available
-search therefore scans to the same ceiling as the Total search, which is most of the run time
-spent above its answer (§12). The step and ceiling are configuration; the run time is governed by
+search therefore ran to the same ceiling as the Total search, which was most of the run time
+spent above its answer (§12). (The fourth build gave the Available search its own ceiling.) The step and ceiling are configuration; the run time is governed by
 choosing them (E-1 as ruled, §1.5), not by a per-search ceiling.
 
 **I-3a. The ceiling is always a grid point. (a)** REQ-MC-12.4's grid runs "from zero to the
@@ -871,14 +871,15 @@ raises the model version's major number (the Futures change).
 
 ## 6. Parallelism and determinism (REQ-MC-6.3, 6.4)
 
-- **Unit of parallel work:** a task — one (scope, candidate, search kind) scan of the grid — plus
-  the replay, measurement and check tasks of §11. Within a task, Lives run one after another in
+- **Unit of parallel work:** a task — one (scope, candidate, search kind) search of the grid, its
+  replays included — plus the measurement and check tasks of §11. Units run one at a time
+  (REQ-MC-13.6), so a candidate unit has at most two tasks (its two searches) and keeps at most two
+  threads busy; a measurement unit has four; Projection Lives use every thread. Within a task, Lives run one after another in
   ascending n; the task owns its `LifeState` and scratch plan state, reset whole before each Life
   (§3.4). Projection Lives run in parallel over n, each writing its own slots of the snapshot block.
 - **Nothing written during simulation is shared between Lives** (AR-5). Shared data is immutable:
-  run tables, Future arrays and Future-derived tables, snapshots once written, and the replay
-  table, which is built completely in the replay phase (§11.2 step 4) before any scan and only read
-  after. No locks, no caches, no lazily built shared values, no static mutable state
+  run tables, Future arrays and Future-derived tables, and snapshots once written. A search's
+  replay verdicts and points belong to its own task. No locks, no caches, no lazily built shared values, no static mutable state
   (`Checks/check-montecarlo-determinism.sh` catches module-level `let mutable`).
 - **Results are written to preallocated slots** indexed by (task, grid point) or n. All reductions
   (counts, shares, percentiles, sums) run afterwards, single-threaded, in index order, so
@@ -893,14 +894,17 @@ raises the model version's major number (the Futures change).
   n, candidate, search, grid amount). On a failure the shared cancellation flag records the least
   failing index so far; a task skips only work whose index is greater than it, and work below it
   completes. The Run then fails with the least failing index's error, so the same inputs always
-  name the same Life, whatever the threads did.
+  name the same Life, whatever the threads did. Within a candidate unit the index is (search, the
+  amount's place in the search, replay before Monte Carlo, n): which amounts a search comes to depends
+  on its earlier ones, so a search stops at its first failing Life and is ordered whole before or
+  after the other (sixth build).
 - **Degree of parallelism and order are parameters.** `FiTest.run` takes `parallelism: int`
   (default the processor count; `--threads`) and `taskOrder: TaskOrder` (`LongestFirst` or
   `Shuffled seed`), so a test compares a Run's results bit for bit across 1 thread, n threads and a
   shuffled order (AR-14).
 - **Order of work** (AR-4). The unit of residency is a **residency group**: one (search kind,
   rules set, Assumption Set) with **both** correlation values, validation and test sets. Its
-  Futures, Projection Lives, snapshots and replay table stay in memory until every measurement
+  Futures, Projection Lives and snapshots stay in memory until every measurement
   that needs them is done (§11.2), then are dropped. Groups run one after another; within a group,
   tasks are queued to `Parallel.ForEach` in `taskOrder`. Peak memory ≈ 2–3.5 GB (I-6).
 
@@ -1042,7 +1046,7 @@ amounts that the spec gives "in today's dollars" carry the suffix `Today`):
             "assumptionSets": [ "Vanguard", "J.P. Morgan", "BlackRock", "Historical" ],
             "searchStart": "YYYY-MM", "searchEnd": "YYYY-MM",
             "gridBands": [ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": null } ],
-            "gridCeiling": 5000000, "availableCeiling": null, "lives": 1000,
+            "gridCeiling": 5000000, "availableCeiling": null, "confirmationCount": 2, "lives": 1000,
             "replays": { "startMonths": [ "1966-01" ], "minimumWindowYears": 30 },
             "realDiscountRate": 0.02, "withdrawalTaxRate": 0.15,
             "drawdownDepth": 0.2, "fundedRatioMinimum": 1.0,
@@ -1137,7 +1141,7 @@ results can be truncated and regenerated (REQ-MC-13.5).
 | `run_scope` (`mcs`) | `scope_id` | `run_id`, `kind` (`Main`, `ScheduledSocialSecurity`, `SpouseIncome`, `AlternateRules`, `ParameterUncertainty`), `rules_version`, `assumption_set`, `correlation`, `correlation_ordinal` |
 | `projection_life` (`mcpl`) | (`scope_id`, `future_set`, `n`) | `first_candidate` date (the month of each array's first element), `available_today` float8[], `countable_today` float8[], `cumulative_inflation` float8[] — one element per candidate (REQ-MC-11.1); kept for scopes with their own Projection Lives |
 | `projected_split` (`mcps`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`) | `available_today`, `locked_today`, `median_n` |
-| `grid_point` (`mcgp`) | (`scope_id`, `candidate`, `search`, `amount_today`) | `passed`, `decided_by` (`Replay`, `Counts`, `Full`), `lives_evaluated`, `bankrupt_count`, `stress_free_count` |
+| `grid_point` (`mcgp`; only tested amounts have a row) | (`scope_id`, `candidate`, `search`, `amount_today`) | `passed`, `decided_by` (`Replay`, `Counts`, `Full`), `lives_evaluated`, `bankrupt_count`, `stress_free_count` |
 | `requirement` (`mcrq`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`) | `amount_today` (null when unreachable), `least_passing_by_correlation` float8[2] |
 | `requirement_measure` (`mcrm`) | (`requirement` key, `correlation`, `future_set`) | `bankrupt_share`, `bankrupt_se`, `stress_free_share`, `stress_free_se`, `median_years_short` (null when no Life on the Future set went bankrupt; the report shows "none"), `test_failing` |
 | `replay_result` (`mcrr`) | (`run_id`, `kind`, `rules_version`, `assumption_set`, `candidate`, `search`, `amount_today`, `start_month`) | `passed`, `bankrupt_month`, `years_short`, `window_months`, `funded_ratio_at_window_end` (null with `fully_funded_at_window_end`), stored for the Requirement amounts and the present-position test |
@@ -1248,15 +1252,14 @@ result is x_N, and N = 1 gives x₁ for every p (AR-20). Tests pin p = 0, p = 1 
 4. **Projected Split and the replay phase.** Projected Split (REQ-MC-12.3) per candidate from the
    c₁ validation Projection Lives: the median Life by countable wealth in today's dollars (rank
    ⌈N/2⌉, ties by n); its available and locked funds. That Life is also the replays' starting Life.
-   Then, before any scan, build every splice and simulate every qualifying replay at every
-   (candidate, search, grid amount) into a preallocated immutable replay table (AR-5); during this
-   phase a replay Life stops at its window's end (I-16).
+   Replays run within each search, only at the amounts it tests, each stopping at its window's end
+   (I-16); the second correlation value's search takes the verdicts of the amounts the first tested.
 5. **Grid** (I-3a): zero, then each band's start plus each multiple of its step up to its end and below the
    ceiling, then the ceiling, in today's dollars (fourth build, F4-1). Each search ends at its own ceiling: the
    Available search at the Available ceiling, which defaults to the ceiling (F4-2).
    Available search pairs (g, L*); Total search pairs g × (A*, L*)/(A* + L*) (I-4).
-6. **Scan every task of both correlations** (§11.3), reading replays from the table: each scope's
-   least passing amount Lᶜ and failing-above-passing list.
+6. **Search under both correlations** (§11.3): each scope's least passing amount Lᶜ and
+   failing-above-passing list.
 7. **Requirement** = max(L^c₁, L^c₂); unreachable when either is none (REQ-MC-12.4).
 8. **Measure** each Requirement in full on the validation and test sets under both correlations
    (all still resident); replays at the Requirement simulated on for the records; test failures by
@@ -1278,11 +1281,11 @@ result is x_N, and N = 1 gives x₁ for every p (AR-20). Tests pin p = 0, p = 1 
     at the candidate).
 14. Persist, mark the Run `Completed`, then render the report from the stored Run.
 
-### 11.3 Scanning one task (exact)
+### 11.3 One search
 
 ```
-for each grid amount g (any order; descending is used):
-    replays ← the replay table's results for (residency group, candidate, search, g)
+test(g), at most once for each g:
+    replays ← the first correlation value's verdict where its search tested g, else run now
     if any replay fails: point fails (decided by Replay, 0 Lives)
     else
         bankrupt ← 0; stressFree ← 0
@@ -1294,12 +1297,22 @@ for each grid amount g (any order; descending is used):
             if stressFree + remaining < minSF                    → fail (Counts)
             if bankrupt + remaining ≤ maxB and stressFree ≥ minSF → pass (Counts)
         (falls through only at n = N: pass iff bankrupt ≤ maxB and stressFree ≥ minSF)
-L ← least g such that every g′ ≥ g passed (none if the ceiling failed)
-failingAbovePassing ← { g failed : some g′ < g passed }
+
+GridSearch.bisect, over grid indices 0..top:
+    if test(top) fails: unreachable, stop
+    lo ← −1; hi ← top
+    repeat
+        while hi − lo > 1: m ← lo + ⌊(hi − lo)/2⌋; if test(m) passes then hi ← m else lo ← m
+        test hi+1 .. min(hi + confirmationCount, top − 1), every one
+        if any fails: lo ← the greatest that failed; hi ← top
+    until none failed
+    L ← hi
+failingAbovePassing ← { g tested, failed : some tested g′ < g passed }
 ```
 
-Every rule is a consequence of the final counts, so the answer is the one full evaluation would
-give.
+Every rule of `test` is a consequence of the final counts, so its answer is the one full evaluation
+would give. L is the one the walk over every amount gave wherever results are monotone. Read back
+from the stored points, L is the least tested amount at and above which every tested amount passed.
 
 ### 11.4 Exact speedups
 
@@ -1307,8 +1320,7 @@ give.
 2. **Count-based early decision** (§11.3). Failing points stop as soon as they are certain;
    passing points can stop at most ⌊maxFailure × N⌋ Lives early.
 3. **Bankrupt Lives stop** (spec).
-4. **Replay results shared** across the two correlations (I-17), built once per residency group in
-   the replay phase. (Each sensitivity computes its own replays: its rules change the replay Life.)
+4. **Replay results shared** across the two correlations (I-17), at the amounts both test. (Each sensitivity computes its own replays: its rules change the replay Life.)
    A replay in a scan stops at its window's end, where its pass or fail is decided (I-16).
 5. **Shared Futures and Projection Lives** for the scheduled-Social-Security and spouse-income
    sensitivities.
@@ -1317,7 +1329,10 @@ give.
 7. **Constant-time Funded Ratio** (§3.9).
 8. **One search when the Split's locked funds are zero** (I-4).
 
-Not used, because they would change answers: bisection (assumes monotone passing), a warm-started
+9. **Bisection** (sixth build): not exact where results are not monotone; Dan accepted that
+   (2026-12-22), and the confirmations and REQ-MC-12.14 look for it.
+
+Not used, because they would change answers: a warm-started
 plan (changes the fixed point reached), fewer Lives at early grid points.
 
 ---
@@ -1367,11 +1382,14 @@ under ten minutes.
 Life), half of it the sensitivities; about 7.5 hours if the ceiling is 1.5× the expected Total
 Requirement ($3.75 M).** Simultaneous multithreading, if the desktop has it, may take 15–25% off.
 
-The `estimate` command (a Run route, `MonteCarloRoutes.estimate`) builds the deciding set's
-residency group for one candidate (the middle of the search range), times its first-correlation
-scans single-threaded, and prints the per-Life cost measured and the projected duration of the full
-Run on the machine's processor count, so the configuration can be checked before an overnight run.
-The core count is the machine's logical processor count; the estimate does not assume SMT gains.
+The `estimate` command (a Run route, `MonteCarloRoutes.estimate`) runs the deciding set's Projection
+Lives and the middle candidate's own units (both correlation values' searches and measurements) as a
+Run would, on the Run's thread count, and multiplies their wall time by the number of groups,
+candidates and variants (sixth build). Until then it timed one thread and divided by the processor
+count, but a candidate unit keeps at most two threads busy (§6): on eight threads it came out about
+four times too low. It assumes the middle candidate is typical, and leaves out the last unit.
+
+§12.2, §12.3 and §12.4 describe the walk over every amount; `build-report.md` §13 has the measured cost now.
 
 ### 12.4 Verdict (E-1 as ruled)
 
@@ -1449,7 +1467,7 @@ plain invented inputs. Names are indicative; the implementing agent may refine t
 | §10 buckets | `Buckets.targets`; `Buckets.arrange`; `Buckets.refill`; `Buckets.assetClassToReduce`; `ForcedEquitySale.check` |
 | §1 Funded Ratio | `FundedRatio.annuityVectors`; `FundedRatio.compute` |
 | §11 outcomes | the `Life.runRetirement` record; `YearsShort.compute` |
-| §12 the test | `PassRule.decide` (counts, early decision); `Grid.amounts` (ceiling always included); `GridSearch.requirement amounts passOracle` → (least amount, failing above passing); `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.qualifies`, `Replay.window` and `Replay.passes` (the configured window, ended at the Horizon); `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
+| §12 the test | `PassRule.decide` (counts, early decision); `Grid.amounts` (ceiling always included); `GridSearch.bisect gridSize confirmationCount test` → the tested indices and the one found; `GridSearch.ofDecisions` reads the least amount and the failures above a pass from tested points; `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.qualifies`, `Replay.window` and `Replay.passes` (the configured window, ended at the Horizon); `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
 | §12 orchestration | `FiTest.run inputs lifeRunner parallelism taskOrder`: the orchestration takes the Life functions (`ILifeRunner`, §3.11) as an argument, so tests drive it with a stub whose outcomes are chosen per (n, candidate, amount) and N small; a stub that fails chosen Lives shows the lowest-indexed failure is named whatever the order (AR-15) |
 | §6 determinism (REQ-MC-6.4) | `FiTest.run` with the real `ILifeRunner` on the exemplar at small N: identical results at parallelism 1, at n, and under `Shuffled` orders (AR-14) |
 | §13 | `ModelVersion.current`, `GeneratorIdentity`; the results store's round trip (integrated); `run` then `rerun` stores identical results (form 5, REQ-MC-13.4, AR-14); `rerun` under a different code version refuses, naming it |

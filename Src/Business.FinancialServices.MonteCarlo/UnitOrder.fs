@@ -78,8 +78,8 @@ let order (groups: ResidencyGroup list) (correlationCount: int) (candidateCount:
       yield FinalUnit ]
 
 /// The units a unit reads the results of, apart from the last unit, which reads every other and runs once they are all
-/// done. A candidate's replays run once, under the first correlation value: a candidate unit under another value reads
-/// which grid amounts failed on replay from the first value's unit, and a present-position unit under another value
+/// done. A candidate unit under another correlation value than the first reads, from the first value's unit, whether the
+/// replays passed at the grid amounts its search tested, and a present-position unit under another value
 /// reads whether the replays passed from the first value's. A measurement reads its candidate's units under every
 /// correlation value.
 let dependsOn (correlationCount: int) (key: UnitKey) : UnitKey list =

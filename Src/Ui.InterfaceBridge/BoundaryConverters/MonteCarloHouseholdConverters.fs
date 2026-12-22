@@ -315,6 +315,14 @@ let private ``convert [SocialSecurityInput] to [SocialSecurity]`` (problems: Pro
         { earningsRecord = input.spouse.earningsRecord |> record "socialSecurity.spouse.earningsRecord"
           claimingAge = claiming input.spouse.claimingAge } }
 
+let private confirmationCountOf (problems: Problems) (raw: float option) : int =
+    match raw with
+    | None -> HouseholdConfig.defaultConfirmationCount
+    | Some count when count >= 0.0 && count <= float Int32.MaxValue && Math.Floor count = count -> int count
+    | Some count ->
+        problems.Add(HouseholdItemInvalid("test.confirmationCount", string count, "a whole number of zero or more"))
+        HouseholdConfig.defaultConfirmationCount
+
 let private ``convert [TestInput] to [TestParameters]`` (problems: Problems) (input: TestInput) : TestParameters =
     let month (item: string) (raw: string) = problems.Parse(item, raw, parseMonth, placeholderMonth, "a month YYYY-MM")
     { maxFailureRate = input.maxFailureRate
@@ -335,6 +343,7 @@ let private ``convert [TestInput] to [TestParameters]`` (problems: Problems) (in
                    upTo = b.upTo |> Option.map (fun u -> u * 1.0<usdToday>) }: HouseholdConfig.GridBand))
       gridCeiling = input.gridCeiling * 1.0<usdToday>
       availableCeiling = input.availableCeiling |> Option.map (fun a -> a * 1.0<usdToday>)
+      confirmationCount = input.confirmationCount |> confirmationCountOf problems
       lives = input.lives
       replays =
         { startMonths = input.replays.startMonths |> List.mapi (fun i m -> month $"test.replays.startMonths[{i}]" m)

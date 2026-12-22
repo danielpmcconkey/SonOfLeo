@@ -16,6 +16,9 @@ type private ProgressSharesJson =
       bankruptShare: float option
       stressFreeShare: float option
       fromMeasurement: bool
+      // Whether this correlation value's search tested the Requirement; where it did not, there are no shares until the
+      // measurement's.
+      testedAtRequirement: bool
       provisional: bool }
 
 type private ProgressRequirementJson =
@@ -92,7 +95,7 @@ type private ProgressJson =
       // Each set's Projected Split at every candidate, once the set's first unit is stored.
       projectedSplits: ProgressSetSplitJson list
       candidates: ProgressCandidateJson list
-      // Pairs of grid amounts on which more money gave a worse share beyond sampling noise.
+      // Pairs of tested grid amounts on which more money gave a worse share beyond sampling noise.
       wrongWaySteps: WrongWayStepJson list
       // False when the stored grid points hold no per-Life outcomes, so the check used the independent error.
       wrongWayPaired: bool }
@@ -156,15 +159,18 @@ let toText (progress: Progress) : string =
                     let failing =
                         if s.failingAbovePassing.IsEmpty then "none"
                         else s.failingAbovePassing |> List.map (fun a -> "$" + dollars a) |> String.concat ", "
-                    $"Provisional: {name}, correlation {under.progressCorrelation}, {searchToString s.progressSearch}: least passing {amountText s.leastPassing}, bankrupt {share s.bankruptShare}, Stress-free {share s.stressFreeShare}; failing above a passing amount: {failing}"))
+                    $"Provisional: {name}, correlation {under.progressCorrelation}, {searchToString s.progressSearch}: least passing {amountText s.leastPassing}, bankrupt {share s.bankruptShare}, Stress-free {share s.stressFreeShare}; tested amounts failing above a passing one: {failing}"))
         let combined =
             c.requirements
             |> List.map (fun r ->
                 let shares =
                     r.sharesByCorrelation
                     |> List.map (fun s ->
-                        let source = if s.measured then "measured" else "grid point"
-                        $"correlation {s.sharesCorrelation}: bankrupt {share s.sharesBankrupt}, Stress-free {share s.sharesStressFree} ({source})")
+                        if not s.measured && not s.testedAtRequirement && r.requirementAmount.IsSome then
+                            $"correlation {s.sharesCorrelation}: no shares yet (its search did not test this amount)"
+                        else
+                            let source = if s.measured then "measured" else "grid point"
+                            $"correlation {s.sharesCorrelation}: bankrupt {share s.sharesBankrupt}, Stress-free {share s.sharesStressFree} ({source})")
                     |> String.concat "; "
                 $"Provisional: {name}, {searchToString r.requirementSearch} Requirement {requirementText progress r.requirementSearch r.requirementAmount}; {shares}")
         split @ alone @ combined
@@ -178,7 +184,7 @@ let toText (progress: Progress) : string =
     let wrongWay =
         fallback
         @ match progress.wrongWaySteps with
-          | [] -> [ "Provisional: more money never worse: no wrong-way pair" ]
+          | [] -> [ "Provisional: more money never worse: no wrong-way pair among the tested amounts" ]
           | steps -> steps |> List.map (fun w -> "Provisional: more money worse: " + wrongWayLine w)
     header @ splits @ (progress.candidates |> List.collect candidate) @ wrongWay |> String.concat Environment.NewLine
 
@@ -242,6 +248,7 @@ let toJson (progress: Progress) : Result<string, IAppError> =
                                   bankruptShare = s.sharesBankrupt
                                   stressFreeShare = s.sharesStressFree
                                   fromMeasurement = s.measured
+                                  testedAtRequirement = s.testedAtRequirement
                                   provisional = true })
                           provisional = true }) })
           wrongWaySteps =

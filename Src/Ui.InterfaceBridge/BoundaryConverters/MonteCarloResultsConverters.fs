@@ -20,7 +20,7 @@ open Ui.InterfaceBridge.BoundaryConverters.MonteCarloDataConverters
 open Ui.InterfaceBridge.BoundaryConverters.MonteCarloHouseholdConverters
 open Ui.InterfaceBridge.BoundaryConverters.MonteCarloStartStateConverters
 
-/// Grid amounts that failed above the least passing amount of one search, under one correlation.
+/// Tested grid amounts that failed above the least passing amount of one search, under one correlation.
 type FailingAbovePassing =
     { requirement: RequirementKey
       correlation: float
@@ -86,7 +86,7 @@ let ``convert [stored Start State] to [StartStateRouteJson]`` (stored: string) :
 let private requirementOrder (key: RequirementKey) =
     scopeKindToString key.kind, key.rulesVersion, key.assumptionSet, Month.index key.candidate, searchToString key.search
 
-/// For each scope, candidate and search: the grid amounts that failed above the least passing one.
+/// For each scope, candidate and search: the tested grid amounts that failed above the least passing one.
 let ``convert [GridPoint list] to [FailingAbovePassing list]``
     (scopes: RunScope.RunScope list)
     (gridPoints: GridPoint.GridPoint list)
@@ -115,7 +115,7 @@ let ``convert [GridPoint list] to [FailingAbovePassing list]``
     |> convertListOfResultsToResultsList
     |> Result.map (List.choose id >> List.sortBy (fun f -> requirementOrder f.requirement, f.correlation))
 
-/// For each scope, candidate and search: every pair of grid amounts on which the bankruptcy share rose or the
+/// For each scope, candidate and search: every pair of tested grid amounts on which the bankruptcy share rose or the
 /// Stress-free share fell by more than two standard errors of the difference (paired where the points hold per-Life
 /// outcomes, independent where they do not), each amount judged on the Lives it ran.
 let ``convert [GridPoint list] to [WrongWayStepAt list]``
@@ -621,8 +621,9 @@ let ``convert [RunUnit list] to [stored units]``
 
 // ---- an incomplete Run's provisional view ----
 
-/// One search of a candidate under one correlation value alone: its least grid amount at and above which every amount
-/// passes (None: unreachable), the shares its grid point's Lives gave there, and the failing amounts above a passing one.
+/// One search of a candidate under one correlation value alone: the amount it found, its least tested amount at and above
+/// which every tested amount passes (None: unreachable); the shares its grid point's Lives gave there; and the tested
+/// amounts that failed above a passing one.
 type ProgressSearch =
     { progressSearch: SearchKind
       leastPassing: float<usdToday> option
@@ -635,12 +636,14 @@ type ProgressCorrelation =
       progressSearches: ProgressSearch list }
 
 /// One search's Requirement once both correlation values are stored, with its shares under each value:
-/// the measurement's test set once measured, else the grid point's at the Requirement.
+/// the measurement's test set once measured, else the grid point's at the Requirement, which the value's search may not
+/// have tested (it has then no shares until it is measured).
 type ProgressShares =
     { sharesCorrelation: float
       sharesBankrupt: float option
       sharesStressFree: float option
-      measured: bool }
+      measured: bool
+      testedAtRequirement: bool }
 
 type ProgressRequirement =
     { requirementSearch: SearchKind
@@ -717,6 +720,7 @@ let ``convert [stored progress] to [Progress]``
             Some(float p.bankruptCount / float p.livesEvaluated), Some(float p.stressFreeCount / float p.livesEvaluated)
         else
             None, None
+    let pointAt (amount: float<usdToday>) (points: GridPoint.GridPoint[]) = points |> Array.tryFind (fun p -> p.amountToday = amount)
     // The Available Requirement is unreachable above the Available ceiling, also where one search served both.
     let withinCeiling (search: SearchKind) (least: float<usdToday> option) =
         match search with
@@ -805,19 +809,22 @@ let ``convert [stored progress] to [Progress]``
                                     { sharesCorrelation = correlations.[c]
                                       sharesBankrupt = Some m.bankruptShare
                                       sharesStressFree = Some m.stressFreeShare
-                                      measured = true }
+                                      measured = true
+                                      testedAtRequirement = amountToday |> Option.exists (fun a -> (pointAt a points).IsSome) }
                                 | None, Some a ->
-                                    let bankrupt, stressFree =
-                                        points |> Array.tryFind (fun p -> p.amountToday = a) |> Option.map sharesOf |> Option.defaultValue (None, None)
+                                    let point = pointAt a points
+                                    let bankrupt, stressFree = point |> Option.map sharesOf |> Option.defaultValue (None, None)
                                     { sharesCorrelation = correlations.[c]
                                       sharesBankrupt = bankrupt
                                       sharesStressFree = stressFree
-                                      measured = false }
+                                      measured = false
+                                      testedAtRequirement = point.IsSome }
                                 | None, None ->
                                     { sharesCorrelation = correlations.[c]
                                       sharesBankrupt = None
                                       sharesStressFree = None
-                                      measured = false }) })
+                                      measured = false
+                                      testedAtRequirement = false }) })
             { progressKind = kind
               progressRulesVersion = group.rulesVersion
               progressAssumptionSet = group.assumptionSet

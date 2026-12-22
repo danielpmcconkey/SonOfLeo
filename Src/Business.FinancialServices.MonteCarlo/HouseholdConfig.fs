@@ -250,6 +250,8 @@ type TestParameters =
       gridCeiling: float<usdToday>
       // The Available search's ceiling; None is the ceiling.
       availableCeiling: float<usdToday> option
+      // How many grid amounts directly above the least passing one the search tests to confirm it.
+      confirmationCount: int
       lives: int
       replays: Replays
       realDiscountRate: float
@@ -300,6 +302,9 @@ let defaultGridBands: GridBand list =
 
 /// The Available search's ceiling: the configured one, or the ceiling.
 let availableCeilingOf (t: TestParameters) : float<usdToday> = t.availableCeiling |> Option.defaultValue t.gridCeiling
+
+let defaultConfirmationCount = 2
+
 let defaultChainedCpiGap = 0.002
 /// The bracket the bracket fill reaches when none is configured: the 12% bracket.
 let defaultBracketFillTopRate = 0.12

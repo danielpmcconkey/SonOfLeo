@@ -280,6 +280,7 @@ let private exemplarConfiguration: Configuration =
               { step = 50000.0<usdToday>; upTo = None } ]
           gridCeiling = 5000000.0<usdToday>
           availableCeiling = None
+          confirmationCount = HouseholdConfig.defaultConfirmationCount
           lives = 1000
           replays = { startMonths = [ m 1966 1; m 1973 1; m 2000 1 ]; minimumWindowYears = 30 }
           realDiscountRate = 0.02

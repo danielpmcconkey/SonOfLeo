@@ -537,23 +537,23 @@ let private simulateAndStore
 
 // ---- the run-time estimate (design §12) ----
 
-/// Times the deciding set's Projection Lives and the middle candidate's first-correlation replays and scans on one
-/// thread, and projects the full Run's duration on the given number of processors. Writes nothing.
-let estimateOf (processors: int) (prepared: PreparedRun) : Result<Estimate.Estimate * FiTest.EstimateSample, IAppError> =
+/// Runs and times the deciding set's Projection Lives and the middle candidate's units on the given number of threads,
+/// as a Run on those threads would, and projects the full Run's duration from them. Writes nothing.
+let estimateOf (threads: int) (prepared: PreparedRun) : Result<Estimate.Estimate * FiTest.EstimateSample, IAppError> =
     let time (work: unit -> unit) =
         let stopwatch = Stopwatch.StartNew()
         work ()
         seconds stopwatch
-    FiTest.estimateSample prepared.fiTestInputs (LifeRunner.create prepared.runnerInputs) time
+    FiTest.estimateSample prepared.fiTestInputs (LifeRunner.create prepared.runnerInputs) threads time
     |> lift
-    |> Result.map (fun sample -> Estimate.project prepared.fiTestInputs sample processors, sample)
+    |> Result.map (fun sample -> Estimate.project prepared.fiTestInputs sample, sample)
 
-let private estimateText (processors: int) (estimate: Estimate.Estimate) (sample: FiTest.EstimateSample) : string list =
+let private estimateText (threads: int) (estimate: Estimate.Estimate) (sample: FiTest.EstimateSample) : string list =
     [ $"Sampled candidate: {Month.toString sample.sampleCandidate}"
-      $"Seconds per scan Life: {estimate.secondsPerScanLife:G4}"
-      $"Seconds per replay Life: {estimate.secondsPerReplayLife:G4}"
+      $"Grid amounts tested there: {sample.sampleAmountsTested} of {sample.sampleGridAmounts}"
+      $"Sample seconds: Projection Lives {sample.sampleProjectionSeconds:F1}, searches {sample.sampleSearchSeconds:F1}, measurement {sample.sampleMeasurementSeconds:F1}"
       $"Projected Lives: {estimate.projectedLives:F0}"
-      $"Projected hours on {processors} processors: {estimate.projectedHours:F2}" ]
+      $"Projected hours on {threads} threads: {estimate.projectedHours:F2}" ]
     @ (if estimate.exceedsWarning then [ $"Warning: the Run is projected to take more than {Estimate.warningHours:F0} hours." ] else [])
 
 // ---- reading a Run's sources ----
@@ -768,7 +768,7 @@ let validate (options: RunOptions) : Result<string, IAppError> =
 
 /// estimate: the projected duration of the full Run on this machine; writes nothing.
 let estimate (options: RunOptions) : Result<string, IAppError> =
-    let processors = max 1 options.threads
+    let threads = max 1 options.threads
     prepareFor (operationInstant MonteCarloRunRead) options
-    |> Result.bind (estimateOf processors)
-    |> Result.map (fun (estimate, sample) -> estimateText processors estimate sample |> String.concat Environment.NewLine)
+    |> Result.bind (estimateOf threads)
+    |> Result.map (fun (estimate, sample) -> estimateText threads estimate sample |> String.concat Environment.NewLine)

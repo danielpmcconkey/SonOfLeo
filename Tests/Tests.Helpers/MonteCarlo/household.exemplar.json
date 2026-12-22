@@ -141,7 +141,7 @@
     "decidingAssumptionSet": "Vanguard",
     "assumptionSets": [ "Vanguard", "J.P. Morgan", "BlackRock", "Historical" ],
     "searchEnd": "2037-06",
-    "gridBands": [ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": null } ], "gridCeiling": 5000000, "availableCeiling": null, "lives": 1000,
+    "gridBands": [ { "step": 25000, "upTo": 1000000 }, { "step": 50000, "upTo": null } ], "gridCeiling": 5000000, "availableCeiling": null, "confirmationCount": 2, "lives": 1000,
     "replays": { "startMonths": [ "1966-01", "1973-01", "2000-01" ], "minimumWindowYears": 30 },
     "realDiscountRate": 0.02, "withdrawalTaxRate": 0.15,
     "drawdownDepth": 0.2, "fundedRatioMinimum": 1.0,
