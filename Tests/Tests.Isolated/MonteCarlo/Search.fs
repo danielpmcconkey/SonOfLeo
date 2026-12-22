@@ -87,10 +87,13 @@ let private passRuleRun (bankruptCount: int) (stressFreeCount: int) (replayFunde
         else stressed
     run inputs outcome
 
+/// The search's result at the grid amount 100, the ceiling, which every search tests.
+let private at100 (search: CorrelationSearch) : PointResult = search.points |> Array.find (fun p -> p.amount = 100.0<usdToday>)
+
 // Whether the grid amount 100 passed under each correlation, and the Available Requirement.
 let private verdictAt100 (result: FiTestResult) =
     let available = (mainGroup "A" result |> baselineAt 0).availableSearch
-    available.searchesByCorrelation |> List.map (fun c -> c.points.[1].passed), available.requirement
+    available.searchesByCorrelation |> List.map (fun c -> (at100 c).passed), available.requirement
 
 [<Fact>]
 let ``REQ-MC-12.2 a candidate passes when the bankrupt share equals the maximum failure rate, the Stress-free share equals the configured share and every replay passes`` () =
@@ -126,7 +129,7 @@ let ``REQ-MC-12.2 a candidate fails when one historical replay fails, the bankru
     let result, _ = run inputs outcome
     let available = (mainGroup "A" result |> baselineAt 0).availableSearch
     Assert.Equal((([ false; false ], Unreachable)), verdictAt100 result)
-    Assert.Equal<bool list>([ true; true ], available.searchesByCorrelation |> List.map (fun c -> c.points.[1].failedOnReplay))
+    Assert.Equal<bool list>([ true; true ], available.searchesByCorrelation |> List.map (fun c -> (at100 c).failedOnReplay))
 
 [<Fact>]
 let ``REQ-MC-12.2 a candidate with no replay start month covering the window passes or fails on the bankrupt and Stress-free shares alone`` () =
@@ -145,7 +148,7 @@ let private scanAt100 (outcomeAt: int -> RetirementOutcome) =
     let inputs = { oneCandidate with gridCeiling = 100.0<usdToday>; availableCeiling = 100.0<usdToday> }
     let result, _ = run inputs (fun request -> if testedAmount request < 100.0 then bankrupt else outcomeAt request.n)
     let available = (mainGroup "A" result |> baselineAt 0).availableSearch
-    available.searchesByCorrelation |> List.map (fun c -> c.points.[1].passed, c.points.[1].livesSimulated)
+    available.searchesByCorrelation |> List.map (fun c -> (at100 c).passed, (at100 c).livesSimulated)
 
 [<Fact>]
 let ``REQ-MC-12.2 a candidate whose 101 bankrupt Lives are the last 101 of the 1,000, every earlier Life Stress-free, fails, judged on all 1,000 Lives`` () =
@@ -350,8 +353,13 @@ let private passingAt (ceiling: float) (passing: float -> float -> bool) =
     run inputs outcome |> fst |> mainGroup "A" |> baselineAt 0
 
 [<Fact>]
-let ``REQ-MC-12.4 a candidate passing at 100 and 120 upward but failing at 110 has a Requirement of 120, not 100`` () =
+let ``REQ-MC-12.4 a candidate passing at 100 and 120 upward but failing at 110, where the search tests 100 and then 110 to confirm it, has a Requirement of 120, not 100`` () =
+    // Thirteen amounts, two confirmations. The ceiling, 120, passes; 50 and 80 fail; 100 passes and 90 fails; the one
+    // confirmation below the ceiling, 110, fails.
     let c = passingAt 120.0 (fun _ a -> a = 100.0 || a >= 120.0)
+    Assert.Equal<(float * bool) list>(
+        [ 50.0, false; 80.0, false; 90.0, false; 100.0, true; 110.0, false; 120.0, true ],
+        c.availableSearch.searchesByCorrelation.Head.points |> Array.map (fun p -> float p.amount, p.passed) |> Array.toList)
     Assert.Equal(reachable 120.0, c.availableSearch.requirement)
 
 [<Fact>]
@@ -361,17 +369,20 @@ let ``REQ-MC-12.4 a candidate passing at every grid amount from zero has a Requi
 
 [<Fact>]
 let ``REQ-MC-12.4 a candidate failing at the ceiling is unreachable and has no Requirement, though lower grid amounts pass`` () =
-    // Passing 0 to 50, failing at the ceiling 60.
-    let c = passingAt 60.0 (fun _ a -> a < 60.0)
-    Assert.Equal(Unreachable, c.availableSearch.requirement)
-    Assert.True(c.availableSearch.searchesByCorrelation.Head.points.[5].passed, "the grid amount 50 should pass")
+    // Passing 0 to 50, failing at the ceiling 60. The search stops at its ceiling, so that the lower amounts pass is seen
+    // by moving the ceiling to 50: the same candidate's Requirement is then zero.
+    let passes _ a = a < 60.0
+    Assert.Equal(Unreachable, (passingAt 60.0 passes).availableSearch.requirement)
+    Assert.Equal(reachable 0.0, (passingAt 50.0 passes).availableSearch.requirement)
 
 [<Fact>]
-let ``REQ-MC-12.4 every grid amount failing above a passing one is reported, each of two separate cliffs included`` () =
-    // Passing at 10, 30, 50, 60; failing at 0, 20, 40. Reported: 20 and 40 (0 is below every passing amount).
-    let c = passingAt 60.0 (fun _ a -> a = 10.0 || a = 30.0 || a >= 50.0)
+let ``REQ-MC-12.4 every tested amount failing above a tested passing one is reported, each of two separate cliffs included`` () =
+    // Thirty-three amounts to 320, two confirmations; passing at 30, 50 and from 70. The halving comes to 30 (10 and 20
+    // fail below it); its confirmation 40 fails; the search resumes and comes to 50, whose confirmation 60 fails; it
+    // resumes and comes to 70. Reported: 40 and 60 (10 and 20 are below every passing amount).
+    let c = passingAt 320.0 (fun _ a -> a = 30.0 || a = 50.0 || a >= 70.0)
     Assert.Equal<float list list>(
-        [ [ 20.0; 40.0 ]; [ 20.0; 40.0 ] ],
+        [ [ 40.0; 60.0 ]; [ 40.0; 60.0 ] ],
         c.availableSearch.searchesByCorrelation |> List.map (fun s -> s.result.failingAbovePassing |> List.map float))
 
 [<Fact>]
@@ -381,9 +392,13 @@ let ``REQ-MC-12.4 a grid amount failing below every passing amount is not report
     Assert.Equal<float list list>([ []; [] ], c.availableSearch.searchesByCorrelation |> List.map (fun s -> s.result.failingAbovePassing |> List.map float))
 
 [<Fact>]
-let ``REQ-MC-12.4 a grid amount failing above a passing one under the second correlation value only is reported`` () =
-    // First correlation: passing from 10. Second: passing at 10, 20 and from 40, failing at 30.
+let ``REQ-MC-12.4 a tested amount failing above a passing one under the second correlation value only, both values' searches testing it, is reported under the second alone`` () =
+    // First correlation: passing from 10. Second: passing at 10, 20 and from 40, failing at 30. Each search comes to 10 and
+    // tests 20 and 30 to confirm it.
     let c = passingAt 60.0 (fun corr a -> if corr < 0.0 then a >= 10.0 else a >= 10.0 && a <> 30.0)
+    Assert.Equal<bool option list>(
+        [ Some true; Some false ],
+        c.availableSearch.searchesByCorrelation |> List.map (fun s -> s.points |> Array.tryFind (fun p -> p.amount = 30.0<usdToday>) |> Option.map _.passed))
     Assert.Equal<float list list>([ []; [ 30.0 ] ], c.availableSearch.searchesByCorrelation |> List.map (fun s -> s.result.failingAbovePassing |> List.map float))
 
 [<Fact>]
@@ -663,16 +678,14 @@ let ``REQ-MC-12.1 REQ-MC-12.4 with candidate months configured, the Run gives a 
 let private bandOf (step: float) (upTo: float option) : HouseholdConfig.GridBand =
     { step = step * 1.0<usdToday>; upTo = upTo |> Option.map (fun u -> u * 1.0<usdToday>) }
 
-/// One candidate on the bands given, both ceilings at `ceiling`.
+/// One candidate on the bands given, both ceilings at `ceiling`. The confirmation count is more than any grid here holds,
+/// so where every amount passes the search tests every grid amount.
 let private banded (bands: HouseholdConfig.GridBand list) (ceiling: float) : FiTestInputs =
     { oneCandidate with
         gridBands = bands
         gridCeiling = ceiling * 1.0<usdToday>
-        availableCeiling = ceiling * 1.0<usdToday> }
-
-/// The amounts each search's points hold, by search and correlation value, ascending.
-let private pointAmounts (s: SearchOutcome) : float list list =
-    s.searchesByCorrelation |> List.map (fun c -> c.points |> Array.map (fun p -> float p.amount) |> Array.toList)
+        availableCeiling = ceiling * 1.0<usdToday>
+        confirmationCount = 20 }
 
 /// Lives pass in the Available search from `available` (never when None) and in the Total search from `total`.
 let private passesBySearch (available: float option) (total: float option) (request: LifeRequest) : RetirementOutcome =
@@ -725,23 +738,6 @@ let ``REQ-MC-12.4 with two bands, a candidate that passes at every amount from o
     check.Equal("the Total Requirement", reachable 380.0, r.totalRequirement)
 
 [<Fact>]
-let ``REQ-MC-12.4 the Available search tests no grid amount above the Available ceiling, while the Total search tests every grid amount to the ceiling`` () =
-    let check = Check()
-    // Steps of 100, the ceiling 300, the Available ceiling 250 (the default Split: 100 available, 300 locked, so both
-    // searches run). The Available search: 0, 100, 200 and its own ceiling 250; the Total search: 0, 100, 200, 300.
-    let inputs = { oneCandidate with availableCeiling = 250.0<usdToday> }
-    let result, stub = run inputs (passesFrom 0.0)
-    let c = mainGroup "A" result |> baselineAt 0
-    check.Equal("the Available search's amounts", [ [ 0.0; 100.0; 200.0; 250.0 ]; [ 0.0; 100.0; 200.0; 250.0 ] ], pointAmounts c.availableSearch)
-    check.Equal("the Total search's amounts", [ [ 0.0; 100.0; 200.0; 300.0 ]; [ 0.0; 100.0; 200.0; 300.0 ] ], pointAmounts c.totalSearch)
-    let availableAsked =
-        stub.Retirements
-        |> List.filter (fun r -> not (isReplay r) && r.scope.searchKind = AvailableSearch)
-        |> List.map testedAmount
-        |> List.max
-    check.Near(250.0, availableAsked)
-
-[<Fact>]
 let ``REQ-MC-12.4 an Available search failing at the Available ceiling reports the Available Requirement unreachable at the Available ceiling, and the candidate keeps its Total Requirement`` () =
     let check = Check()
     // The Available ceiling 200, the ceiling 300. Available-search Lives pass only from 300 (above the Available
@@ -775,8 +771,9 @@ let ``REQ-MC-12.4 where the Projected Split's locked funds are zero, the one sea
     let inputs = { oneCandidate with availableCeiling = 200.0<usdToday> }
     let result, stub = runWith inputs (fun _ -> flatRecord cs 400.0 400.0 1.0) (passesFrom 200.0)
     let r = (mainGroup "A" result |> baselineAt 0).candidateRequirement
-    // One search: its pairs run to the ceiling, wholly available; no Total-search Life is asked for.
-    let asked = [ 0.0, 0.0; 100.0, 0.0; 200.0, 0.0; 300.0, 0.0 ]
+    // One search: its pairs run to the ceiling, wholly available; no Total-search Life is asked for. It tests 300, then
+    // 100, the lower middle of 0 to 200, which fails, then 200.
+    let asked = [ 100.0, 0.0; 200.0, 0.0; 300.0, 0.0 ]
     check.Equal("the one search's pairs, first correlation", asked, pairsAsked AvailableSearch inputs.firstCorrelation stub)
     check.Equal("the one search's pairs, second correlation", asked, pairsAsked AvailableSearch inputs.secondCorrelation stub)
     check.Equal("no Total-search Life", [], pairsAsked TotalSearch inputs.firstCorrelation stub)

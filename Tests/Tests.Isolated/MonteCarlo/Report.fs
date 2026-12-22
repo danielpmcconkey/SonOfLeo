@@ -47,16 +47,16 @@ module StoredRun = Business.FinancialServices.MonteCarloResults.StoredRun
 // Reading the HTML
 // =============================================================================
 
-let private textOf (html: string) : string =
+let textOf (html: string) : string =
     let stripped = Regex.Replace(html, "<[^>]*>", " ")
     let decoded = WebUtility.HtmlDecode(stripped).Replace('\u00a0', ' ')
     Regex.Replace(decoded, @"\s+", " ").Trim()
 
-let private sectionOf (id: string) (html: string) : string =
+let sectionOf (id: string) (html: string) : string =
     let m = Regex.Match(html, $"<section class=\"mc\" id=\"{id}\">(.*?)</section>", RegexOptions.Singleline)
     if m.Success then m.Groups.[1].Value else failwith $"the report has no section {id}"
 
-type private Table = { headers: string list; rows: string list list }
+type Table = { headers: string list; rows: string list list }
 
 let private tablesOf (html: string) : Table list =
     Regex.Matches(html, "<table[^>]*>(.*?)</table>", RegexOptions.Singleline)
@@ -71,7 +71,7 @@ let private tablesOf (html: string) : Table list =
         { headers = List.head rows; rows = List.tail rows })
     |> Seq.toList
 
-let private tableWithHeader (header: string) (html: string) : Table =
+let tableWithHeader (header: string) (html: string) : Table =
     tablesOf html
     |> List.tryFind (fun t -> t.headers |> List.contains header)
     |> Option.defaultWith (fun () -> failwith $"no table with a column {header}")
@@ -85,7 +85,7 @@ let private chunksBy (tag: string) (html: string) : (string * string) list =
         let stop = if i + 1 < matches.Length then matches.[i + 1].Index else html.Length
         textOf m.Groups.[1].Value, html.Substring(start, stop - start))
 
-let private chunk (tag: string) (heading: string) (html: string) : string =
+let chunk (tag: string) (heading: string) (html: string) : string =
     chunksBy tag html
     |> List.tryFind (fun (h, _) -> h = heading || h.StartsWith(heading + " ("))
     |> Option.map snd
@@ -116,21 +116,21 @@ let private orFail (r: Result<'T, IAppError>) : 'T = r |> Result.defaultWith (fu
 let private runId = Guid.Parse "13131313-0000-4000-8000-000000000013"
 let private mo (year: int) (month: int) = Month.create year month
 // The exemplar's primary Person turns 55 on 14 June 2030: candidates from July 2030.
-let private c1 = mo 2030 7
-let private c2 = mo 2030 8
+let c1 = mo 2030 7
+let c2 = mo 2030 8
 let private c3 = mo 2030 9
 let private c4 = mo 2030 10
-let private rules = "2027.1"
-let private deciding = "Vanguard"
+let rules = "2027.1"
+let deciding = "Vanguard"
 let private jpm = "J.P. Morgan"
 let private setNames = [ "Vanguard"; "J.P. Morgan"; "BlackRock"; "Historical" ]
-let private corr1 = -0.3
-let private corr2 = 0.3
+let corr1 = -0.3
+let corr2 = 0.3
 let private usd (amount: float) : float<usdToday> = amount * 1.0<usdToday>
 
 let private guidOf (text: string) = Guid(MD5.HashData(Encoding.UTF8.GetBytes text))
 
-let private scopeIdOf (kind: ScopeKind) (rulesVersion: string) (set: string) (correlation: float) : Guid =
+let scopeIdOf (kind: ScopeKind) (rulesVersion: string) (set: string) (correlation: float) : Guid =
     guidOf $"{kind}|{rulesVersion}|{set}|{correlation}"
 
 let private scopeOf (kind: ScopeKind) (rulesVersion: string) (set: string) (ordinal: int) (correlation: float) : StoredScope.RunScope =
@@ -142,7 +142,7 @@ let private scopeOf (kind: ScopeKind) (rulesVersion: string) (set: string) (ordi
       correlation = correlation
       correlationOrdinal = ordinal }
 
-let private mainScopes =
+let mainScopes =
     [ for set in setNames do
           scopeOf Main rules set 0 corr1
           scopeOf Main rules set 1 corr2 ]
@@ -155,7 +155,7 @@ let private keyOf (kind: ScopeKind) (rulesVersion: string) (set: string) (candid
       candidate = candidate
       search = search }
 
-let private mainKey (set: string) (candidate: Month.Month) (search: SearchKind) = keyOf Main rules set candidate search
+let mainKey (set: string) (candidate: Month.Month) (search: SearchKind) = keyOf Main rules set candidate search
 
 let private requirementOf (key: RequirementKey) (amount: float option) : StoredRequirement.Requirement =
     { key = key
@@ -177,19 +177,19 @@ let private amounts =
       "BlackRock", [ c1, (950000.0, 1500000.0); c2, (925000.0, 1475000.0); c3, (900000.0, 1450000.0) ]
       "Historical", [ c1, (600000.0, 1000000.0); c2, (575000.0, 975000.0); c3, (550000.0, 950000.0) ] ]
 
-let private baseRequirements =
+let baseRequirements =
     amounts
     |> List.collect (fun (set, byCandidate) ->
         byCandidate |> List.collect (fun (c, (a, t)) -> pairOf Main rules set c (Some a) (Some t)))
 
 /// Replaces a set's Requirements at a candidate.
-let private withPair (set: string) (candidate: Month.Month) (available: float option) (total: float option) (requirements: StoredRequirement.Requirement list) =
+let withPair (set: string) (candidate: Month.Month) (available: float option) (total: float option) (requirements: StoredRequirement.Requirement list) =
     (requirements |> List.filter (fun r -> not (r.key.assumptionSet = set && r.key.kind = Main && r.key.candidate = candidate)))
     @ pairOf Main rules set candidate available total
 
 let private standardError (p: float) = sqrt (p * (1.0 - p) / 1000.0)
 
-let private measureOf
+let measureOf
     (key: RequirementKey)
     (correlation: float)
     (futureSet: FutureSetId)
@@ -208,7 +208,7 @@ let private measureOf
       medianYearsShort = (if bankrupt = 0.0 then None else Some yearsShort)
       testFailing = false }
 
-let private header () : StoredRunHeader.Run =
+let header () : StoredRunHeader.Run =
     { runId = runId
       startedAt = Instant.FromUtc(2026, 12, 16, 8, 0)
       status = Ended(RunCompleted, Instant.FromUtc(2026, 12, 16, 9, 0))
@@ -229,7 +229,7 @@ let private header () : StoredRunHeader.Run =
       rerunOf = None
       inputsSha256 = None }
 
-let private storedRun () : StoredRun.StoredRun =
+let storedRun () : StoredRun.StoredRun =
     { run = header ()
       scopes = mainScopes
       projectionLives = []
@@ -255,7 +255,7 @@ let private exemplarSets =
 let private projectionSettings =
     lazy (RulesProjection.settings rulesData.Value (Some 0.002) None None |> Result.defaultWith (fun e -> failwith $"{e}"))
 
-let private reportOf (stored: StoredRun.StoredRun) : MonteCarloReport =
+let reportOf (stored: StoredRun.StoredRun) : MonteCarloReport =
     { stored = stored
       household = exemplarHousehold.Value
       rulesData = rulesData.Value
@@ -270,7 +270,7 @@ let private write (stored: StoredRun.StoredRun) : string = stored |> reportOf |>
 
 // ----- the requirements section -----
 
-let private groupHtml (label: string) (html: string) = html |> sectionOf "requirements" |> chunk "h3" label
+let groupHtml (label: string) (html: string) = html |> sectionOf "requirements" |> chunk "h3" label
 
 /// A set's summary table: (month, Available Requirement, Total Requirement) by candidate.
 let private requirementCells (label: string) (html: string) : (string * string * string) list =
@@ -279,12 +279,12 @@ let private requirementCells (label: string) (html: string) : (string * string *
 
 /// A candidate's measurement rows under a set: Requirement, amount, correlation, Future set, bankrupt, Stress-free,
 /// median Years Short.
-let private measurementRows (label: string) (month: string) (html: string) : string list list =
+let measurementRows (label: string) (month: string) (html: string) : string list list =
     let candidateHtml = groupHtml label html |> chunk "h4" month
     let t = candidateHtml |> tableWithHeader "Correlation"
     t.rows |> List.map (List.truncate 7)
 
-let private candidateBullets (label: string) (month: string) (html: string) : string list =
+let candidateBullets (label: string) (month: string) (html: string) : string list =
     groupHtml label html |> chunk "h4" month |> bulletsOf
 
 // =============================================================================
@@ -585,7 +585,7 @@ let private gridPointOf (scopeId: Guid) (candidate: Month.Month) (search: Search
       stressFreeLives = None }
 
 [<Fact>]
-let ``REQ-MC-12.4 REQ-MC-14.1 the report lists every grid amount that fails above a passing one`` () =
+let ``REQ-MC-12.4 REQ-MC-14.1 the report lists every tested amount that fails above a passing one`` () =
     // The deciding set's Available search at July 2030 under −0.3: 0 fails, 100,000 passes, 125,000 fails, 150,000
     // passes, 175,000 fails, 200,000 and 225,000 pass. Failing above a passing amount: 125,000 and 175,000. Under +0.3
     // every amount from 100,000 passes, so nothing is listed for it.
@@ -1125,7 +1125,7 @@ let private usedTable (heading: string) (html: string) : Map<string, string> =
     let t = withoutKeys |> sectionOf "used" |> chunk "h3" heading |> tablesOf |> List.head
     t.rows |> List.map (fun r -> r.[0], r.[1]) |> Map.ofList
 
-let private parameters (html: string) = usedTable "Thresholds and parameters" html
+let parameters (html: string) = usedTable "Thresholds and parameters" html
 
 [<Fact>]
 let ``REQ-MC-14.7 the report prints every FI-test threshold the Run used, with the value used, including the maximum failure rate, the stress-free share, the Funded Ratio minimum and the drawdown depth`` () =
@@ -1185,7 +1185,7 @@ let ``REQ-MC-14.7 a parameter the configuration omitted is printed with the defa
     Assert.Equal<string list>([ "Jul 2030" ], monthsIn p.["First candidate month"])
 
 // The exemplar's configuration with the given items taken out.
-let private configurationWithout (paths: string list list) : string =
+let configurationWithout (paths: string list list) : string =
     let root = JsonNode.Parse(Exemplar.json ())
     for path in paths do
         let parent = path |> List.take (path.Length - 1) |> List.fold (fun (node: JsonNode) name -> node.[name]) root
@@ -1194,7 +1194,7 @@ let private configurationWithout (paths: string list list) : string =
 
 // The report of the invented stored Run for a household read from the given configuration, the Run holding it as
 // supplied.
-let private writeConfigured (json: string) : string =
+let writeConfigured (json: string) : string =
     let household =
         match StartState.create Exemplar.asOf Exemplar.persons Exemplar.investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties with
         | Error problems -> failwith $"{problems}"
@@ -1554,7 +1554,7 @@ let private measuredPointOf
       stressFreeLives = None }
 
 /// A stored grid point holding each Life's outcome: Life n bankrupt when `bankrupt n`, Stress-free when `stressFree n`.
-let private outcomePointOf
+let outcomePointOf
     (scopeId: Guid)
     (candidate: Month.Month)
     (search: SearchKind)
@@ -1631,8 +1631,8 @@ let ``REQ-MC-12.14 the Run's report names no wrong-way step when every share mov
         @ withinNoise
     let section = writeWithGridPoints points |> sectionOf "more-money"
     Assert.Equal<string list>(
-        // Every pair, not only neighbours (F4-3): "on no pair of amounts".
-        [ "More money never made a month worse: on no pair of amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
+        // Every pair, not only neighbours (F4-3): "on no pair of tested amounts" (sixth build).
+        [ "More money never made a month worse: on no pair of tested amounts did the share running out of money rise, or the stress-free share fall, by more than sampling noise (two standard errors of the difference)." ],
         paragraphsOf section)
     Assert.Equal<Table list>([], tablesOf section)
 

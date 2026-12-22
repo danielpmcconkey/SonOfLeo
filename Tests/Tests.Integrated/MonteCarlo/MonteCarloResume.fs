@@ -552,8 +552,38 @@ module Resume =
             let second = p.fiTestInputs.secondCorrelation
             fst (stoppedDecorated shared (bankruptWhere (isScanAt second AvailableSearch 10000.0)) 4 p))
 
+    /// The Life's outcome, a replay's or a Future's, made Stress-free with no bankruptcy where `applies` holds of its request.
+    let private fineWhere (applies: LifeRequest -> bool) (request: LifeRequest) (outcome: RetirementOutcome) : RetirementOutcome =
+        if applies request then
+            { outcome with
+                bankruptcy = None
+                stressFree = true
+                replayWindow = Some { windowEnd = request.candidate; fundedRatioAtEndOfLivedWindow = 3.0 } }
+        else
+            outcome
+
+    /// In the Available search under the correlation value, every Life at $0 fine (its replays too) and every Life at
+    /// $10,000 bankrupt. The search comes to $0 and tests $10,000 to confirm it; that fails above $0, which passed, so its
+    /// least passing amount is the ceiling, $20,000.
+    let middleFailing (correlation: float) (request: LifeRequest) (outcome: RetirementOutcome) : RetirementOutcome =
+        let atNothing (r: LifeRequest) =
+            r.scope.stockBondCorrelation = correlation
+            && r.scope.searchKind = AvailableSearch
+            && (match r.pair with
+                | Pair(available, _) -> float available = 0.0
+                | Unrescaled -> false)
+        outcome |> fineWhere atNothing request |> bankruptWhere (isScanAt correlation AvailableSearch 10000.0) request
+
+    /// The Run stopped after its first unit, its Lives as `middleFailing` makes them under the first correlation value.
+    let private middleFailsSlot: Lazy<Guid> option ref = ref None
+
+    let middleFails (fixture: TestDataFixture) : Guid =
+        onceFor middleFailsSlot (fun () ->
+            let p = prepared fixture
+            fst (stoppedDecorated shared (middleFailing p.fiTestInputs.firstCorrelation) 1 p))
+
     /// The Run stopped after its first unit, its Lives in the Available search at $20,000 (the ceiling) under the first
-    /// correlation value made bankrupt: $10,000 passes and the ceiling above it fails.
+    /// correlation value made bankrupt: the search fails at its ceiling and tests nothing else.
     let private ceilingFailsSlot: Lazy<Guid> option ref = ref None
 
     let ceilingFails (fixture: TestDataFixture) : Guid =
@@ -581,8 +611,8 @@ module Resume =
         |> List.tryFind (fun e -> text e "kind" = kind && text e "assumptionSet" = "Vanguard" && text e "candidate" = Month.toString candidate)
 
     /// One search of one candidate under one correlation value, as the grid points stored say it should be reported:
-    /// the least amount at and above which every amount passes (none when the ceiling fails), the shares of that point's
-    /// Lives, and the failing amounts above the lowest passing one.
+    /// the least amount at and above which every tested amount passes (none when the ceiling fails), the shares of that
+    /// point's Lives, and the tested amounts failing above the lowest passing one.
     type Alone =
         { least: float option
           bankrupt: float option
@@ -1157,7 +1187,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.Near(expectedHours, (number json "hoursLeft").Value, expectedHours * 1e-9)
 
     [<Fact>]
-    member _.``REQ-MC-13.7 progress reports, for each candidate finished under a set and correlation value, its Available and Total Requirements, the bankruptcy and Stress-free shares at them, and every failing grid amount above a passing one`` () =
+    member _.``REQ-MC-13.7 progress reports, for each candidate finished under a set and correlation value, its Available and Total Requirements, the bankruptcy and Stress-free shares at them, and every tested amount that failed above a passing one`` () =
         let check = Check()
         let s = sharedStopped fixture 6
         let json = progressJson s.stoppedRunId
@@ -1177,11 +1207,10 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
             // The candidate has locked funds, so both searches: the Available and the Total Requirement.
             for search, name in [ AvailableSearch, "Available"; TotalSearch, "Total" ] do
                 check.Equal<Alone>(aloneFrom (pointsOf s.stoppedRunId Main c (candidate k) search), reportedAlone entry c name, fun a -> { a with least = Some 1.0 })
-        // A failing grid amount above a passing one: the Run whose ceiling ($20,000) fails under the first value
-        // where $10,000 passes.
-        let failing = ceilingFails fixture
+        // A tested amount failing above a passing one: the Run whose $10,000 fails under the first value where $0 passes.
+        let failing = middleFails fixture
         let entry = (entryFor (progressJson failing) "Main" (candidate 0)).Value
-        check.Equal<float list>([ 20000.0 ], (reportedAlone entry (first ()) "Available").failingAbove, fun a -> a @ a)
+        check.Equal<float list>([ 10000.0 ], (reportedAlone entry (first ()) "Available").failingAbove, fun a -> a @ a)
         check.Equal<Alone>(aloneFrom (pointsOf failing Main (first ()) (candidate 0) AvailableSearch), reportedAlone entry (first ()) "Available", fun a -> { a with failingAbove = [] })
 
     [<Fact>]
@@ -1255,7 +1284,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.Equal<string list>([], lines.Tail |> List.filter (fun l -> not (l.StartsWith "Provisional:")), fun e -> e @ [ "perturbed" ])
 
     [<Fact>]
-    member _.``REQ-MC-13.7 under one correlation value alone, progress gives as a candidate's Requirement that value's least grid amount at and above which every grid amount passes`` () =
+    member _.``REQ-MC-13.7 under one correlation value alone, progress gives as a candidate's Requirement that value's least tested amount at and above which every tested amount passes`` () =
         let check = Check()
         let s = sharedStopped fixture 1
         let entry = (entryFor (progressJson s.stoppedRunId) "Main" (candidate 0)).Value
@@ -1345,7 +1374,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
                            |> Seq.map (fun x ->
                                let failing = x.["failingAbovePassingToday"].AsArray() |> Seq.map (fun a -> dollars (a.GetValue<float>())) |> List.ofSeq
                                let failingText = if failing.IsEmpty then "none" else String.concat ", " failing
-                               $"""Provisional: {name}, correlation {c.["correlation"].GetValue<float>()}, {text x "search"}: least passing {amount (number x "leastPassingToday")}, bankrupt {share (number x "bankruptShare")}, Stress-free {share (number x "stressFreeShare")}; failing above a passing amount: {failingText}"""))
+                               $"""Provisional: {name}, correlation {c.["correlation"].GetValue<float>()}, {text x "search"}: least passing {amount (number x "leastPassingToday")}, bankrupt {share (number x "bankruptShare")}, Stress-free {share (number x "stressFreeShare")}; tested amounts failing above a passing one: {failingText}"""))
                        |> List.ofSeq
                    let combined =
                        e.["requirements"].AsArray()
@@ -1353,8 +1382,12 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
                            let shares =
                                r.["shares"].AsArray()
                                |> Seq.map (fun x ->
-                                   let source = if x.["fromMeasurement"].GetValue<bool>() then "measured" else "grid point"
-                                   $"""correlation {x.["correlation"].GetValue<float>()}: bankrupt {share (number x "bankruptShare")}, Stress-free {share (number x "stressFreeShare")} ({source})""")
+                                   let measured = x.["fromMeasurement"].GetValue<bool>()
+                                   let source = if measured then "measured" else "grid point"
+                                   if not measured && not (x.["testedAtRequirement"].GetValue<bool>()) && (number r "requirementToday").IsSome then
+                                       $"""correlation {x.["correlation"].GetValue<float>()}: no shares yet (its search did not test this amount)"""
+                                   else
+                                       $"""correlation {x.["correlation"].GetValue<float>()}: bankrupt {share (number x "bankruptShare")}, Stress-free {share (number x "stressFreeShare")} ({source})""")
                                |> String.concat "; "
                            let requirement =
                                match number r "requirementToday" with
@@ -1365,7 +1398,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
                    split @ alone @ combined))
             // More money never worse (REQ-MC-12.14): each wrong-way step, or the line saying there is none.
             @ (match json.["wrongWaySteps"].AsArray() |> List.ofSeq with
-               | [] -> [ "Provisional: more money never worse: no wrong-way pair" ]
+               | [] -> [ "Provisional: more money never worse: no wrong-way pair among the tested amounts" ]
                | steps -> steps |> List.map wrongWayLineOfJson)
         check.True("too few lines to say anything", fromJson.Length > 5)
         check.Equal<string list>(fromJson, printed.Tail, fun e -> e.Tail)
@@ -1405,14 +1438,14 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress names every wrong-way pair among the stored grid points with the two amounts, both shares and their standard errors, and the difference and its standard error, marked provisional`` () =
         let check = Check()
-        // The Run stopped after its first unit with its Lives at the ceiling ($20,000) of the Available search under the
-        // first value made bankrupt: the bankruptcy share rises from $10,000 to $20,000.
-        let runId = ceilingFails fixture
+        // The Run stopped after its first unit with its Lives in the Available search under the first value fine at $0 and
+        // bankrupt at $10,000: the bankruptcy share rises from $0 to $10,000.
+        let runId = middleFails fixture
         let found = wrongWayFound runId
         check.True(
-            $"no bankruptcy step from $10,000 to $20,000 among the stored points: %A{found}",
+            $"no bankruptcy step from $0 to $10,000 among the stored points: %A{found}",
             found
-            |> List.exists (fun w -> w.wwBankruptcy && w.wwSearch = AvailableSearch && w.wwCorrelation = first () && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
+            |> List.exists (fun w -> w.wwBankruptcy && w.wwSearch = AvailableSearch && w.wwCorrelation = first () && w.wwLower = 0.0 && w.wwHigher = 10000.0))
         // Every step found, each as one printed line marked provisional; no other line speaks of more money worse.
         check.Equal<string list>(found |> List.map progressLineOf |> List.sort, moreMoneyLines runId |> List.sort, fun e -> e.Tail)
 
@@ -1429,13 +1462,13 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
             $"no share moves the wrong way from $10,000 to $20,000: %A{moves}",
             moves |> List.exists (fun (w, _) -> w.wwSearch = AvailableSearch && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
         check.Equal<string list>([], wrongWayFound runId |> List.map progressLineOf, fun e -> e @ [ "perturbed" ])
-        check.Equal<string list>([ "Provisional: more money never worse: no wrong-way pair" ], moreMoneyLines runId, fun e -> e @ e)
+        check.Equal<string list>([ "Provisional: more money never worse: no wrong-way pair among the tested amounts" ], moreMoneyLines runId, fun e -> e @ e)
         check.Equal(0, (progressJson runId).["wrongWaySteps"].AsArray().Count, (+) 1)
 
     [<Fact>]
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress --json holds the same wrong-way pairs, shares, differences and standard errors as the printed progress`` () =
         let check = Check()
-        let runId = ceilingFails fixture
+        let runId = middleFails fixture
         let steps = (progressJson runId).["wrongWaySteps"].AsArray() |> List.ofSeq
         check.True("progress --json names no wrong-way step", not steps.IsEmpty)
         check.Equal<string list>(steps |> List.map wrongWayLineOfJson |> List.sort, moreMoneyLines runId |> List.sort, fun e -> e.Tail)
@@ -1448,9 +1481,9 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     member _.``REQ-MC-12.14 the wrong-way steps a completed Run's report names are exactly those the check finds on the Run's stored grid points`` () =
         let check = Check()
         use made = new Made()
-        // The Run stopped after its first unit with its Lives at the Available search's ceiling under the first value
-        // made bankrupt (a wrong-way step among its grid points), then resumed to its end.
-        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt (first ()) AvailableSearch 20000.0)) 1 (p ())
+        // The Run stopped after its first unit with its Lives in the Available search under the first value fine at $0 and
+        // bankrupt at $10,000 (a wrong-way step among its grid points), then resumed to its end.
+        let runId, _ = stoppedDecorated made (middleFailing (first ())) 1 (p ())
         let resume = resumed made ignore None runId
         check.True($"the resume failed: %A{resume.outcome}", Result.isOk resume.outcome)
         check.True(
@@ -1469,12 +1502,12 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         use made = new Made()
         // The Run with an Available ceiling of $10,000 (the grid's ceiling $20,000), stopped after four units (the first
         // candidate under both correlation values), its Lives in the Available search at $10,000 under the first value
-        // made bankrupt: the Available search fails at its ceiling, so the Available Requirement is unreachable at
+        // made bankrupt: the Available search fails at its ceiling, testing nothing else, so the Available Requirement is unreachable at
         // $10,000; the Total search, run to $20,000, keeps its Requirement, the larger of the two values' least passing.
         let p, _ = prepareWith fixture (fun root -> root.["test"].["availableCeiling"] <- JsonValue.Create 10000.0)
         let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt p.fiTestInputs.firstCorrelation AvailableSearch 10000.0)) 4 p
         let available = pointsOf runId Main (first ()) (candidate 0) AvailableSearch
-        check.Equal<float list>([ 0.0; 10000.0 ], available |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e @ [ 20000.0 ])
+        check.Equal<float list>([ 10000.0 ], available |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e @ [ 20000.0 ])
         let totalLeast =
             [ first (); second () ]
             |> List.map (fun c -> (aloneFrom (pointsOf runId Main c (candidate 0) TotalSearch)).least)
@@ -1497,19 +1530,20 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.True($"the printed Total Requirement: %A{totalLine}", (totalLine |> Option.exists (fun l -> l.Contains $"Total Requirement {totalText};")))
 
     [<Fact>]
-    member _.``REQ-MC-13.7 REQ-MC-12.4 progress gives as a candidate's Requirement the stored second-band grid amount at and above which every grid amount passes, when the candidate passes for good only inside the second band`` () =
+    member _.``REQ-MC-13.7 REQ-MC-12.4 progress gives as a candidate's Requirement the stored second-band grid amount at and above which every tested amount passes, when the candidate passes for good only inside the second band`` () =
         let check = Check()
         use made = new Made()
         // The Run with two grid bands, $10,000 steps up to $10,000 then $5,000 steps to the ceiling ($20,000): amounts
         // $0, $10,000, $15,000 and $20,000. Stopped after its first unit, its Lives in the Available search at $10,000
-        // under the first value made bankrupt: the least amount at and above which every amount passes is $15,000, the
+        // under the first value made bankrupt: the least tested amount at and above which every tested amount passes is $15,000, the
         // second band's, not a multiple of the first band's step.
+        // The search tests $20,000, then $10,000 (the lower middle of $0 to $15,000), then $15,000, and never $0.
         let p, _ =
             prepareWith fixture (fun root ->
                 root.["test"].["gridBands"] <- JsonNode.Parse """[ { "step": 10000, "upTo": 10000 }, { "step": 5000, "upTo": null } ]""")
         let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt p.fiTestInputs.firstCorrelation AvailableSearch 10000.0)) 1 p
         let points = pointsOf runId Main (first ()) (candidate 0) AvailableSearch
-        check.Equal<float list>([ 0.0; 10000.0; 15000.0; 20000.0 ], points |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e.Tail)
+        check.Equal<float list>([ 10000.0; 15000.0; 20000.0 ], points |> List.map (fun g -> float g.amountToday) |> List.sort, fun e -> e.Tail)
         check.Equal<float option>(Some 15000.0, (aloneFrom points).least, Option.map ((+) 5000.0))
         let entry = (entryFor (progressJson runId) "Main" (candidate 0)).Value
         check.Equal<float option>(Some 15000.0, (reportedAlone entry (first ()) "Available").least, Option.map ((+) 5000.0))
@@ -1521,15 +1555,15 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     member _.``REQ-MC-12.14 REQ-MC-13.7 progress on a stored Run holding no per-Life outcomes names its wrong-way pairs judged with the independent error, and says so`` () =
         let check = Check()
         use made = new Made()
-        // A Run as ceilingFails (stopped after its first unit, its Lives at the Available search's ceiling, $20,000, under
-        // the first value made bankrupt), its grid points' per-Life outcomes then cleared, as a Run stored before they
+        // A Run as middleFails (stopped after its first unit, its Lives in the Available search under the first value fine at
+        // $0 and bankrupt at $10,000), its grid points' per-Life outcomes then cleared, as a Run stored before they
         // were kept. Progress judges every pair with the independent error: the pairs it names are exactly those that
         // error finds on the stored points, each marked independent, and one line says so.
-        let runId, _ = stoppedDecorated made (bankruptWhere (isScanAt (first ()) AvailableSearch 20000.0)) 1 (p ())
+        let runId, _ = stoppedDecorated made (middleFailing (first ())) 1 (p ())
         clearLifeOutcomes runId
         check.True("a grid point still holds per-Life outcomes", storedGridPoints runId |> List.forall (fun g -> g.bankruptLives.IsNone && g.stressFreeLives.IsNone))
         let found = wrongWayFound runId
-        check.True($"no wrong-way pair from $10,000 to $20,000: %A{found}", found |> List.exists (fun w -> w.wwBankruptcy && not w.wwPaired && w.wwLower = 10000.0 && w.wwHigher = 20000.0))
+        check.True($"no wrong-way pair from $0 to $10,000: %A{found}", found |> List.exists (fun w -> w.wwBankruptcy && not w.wwPaired && w.wwLower = 0.0 && w.wwHigher = 10000.0))
         let lines = moreMoneyLines runId
         let fallback = "Provisional: more money never worse: the stored grid points hold no per-Life outcomes, so pairs are judged with the independent error"
         check.Equal<string list>(fallback :: (found |> List.map progressLineOf |> List.sort), lines.Head :: (lines.Tail |> List.sort), fun e -> e.Tail)

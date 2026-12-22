@@ -273,7 +273,7 @@ let private describeSteps (steps: WrongWay.WrongWayStep list) =
     steps |> List.map (fun s -> $"{s.share} {float s.lowerAmount}→{float s.higherAmount}: {s.lowerShare}→{s.higherShare}") |> String.concat "; "
 
 [<Fact>]
-let ``REQ-MC-12.14 on any two of a search's grid amounts, a bankruptcy share that rises by more than two standard errors of the difference is named as a wrong-way pair with both amounts, both shares and their standard errors, and the difference and its standard error`` () =
+let ``REQ-MC-12.14 on any two of a search's tested amounts, a bankruptcy share that rises by more than two standard errors of the difference is named as a wrong-way pair with both amounts, both shares and their standard errors, and the difference and its standard error`` () =
     let check = Check()
     // 100 Lives at each amount; Stress-free Lives 21 to 100 at each (no move). Bankrupt Lives 1 to 10 at 100 and 200,
     // then 1 to 21 at 300. Both 100 → 300 and 200 → 300 rise by 11 Lives and fall by none: d = 0.11, the mean of the
@@ -300,7 +300,7 @@ let ``REQ-MC-12.14 on any two of a search's grid amounts, a bankruptcy share tha
         checkDifference check 0.11 (sqrt (0.0979 / 100.0)) true step
 
 [<Fact>]
-let ``REQ-MC-12.14 on any two of a search's grid amounts, a Stress-free share that falls by more than two standard errors of the difference is named as a wrong-way pair with both amounts, both shares and their standard errors, and the difference and its standard error`` () =
+let ``REQ-MC-12.14 on any two of a search's tested amounts, a Stress-free share that falls by more than two standard errors of the difference is named as a wrong-way pair with both amounts, both shares and their standard errors, and the difference and its standard error`` () =
     let check = Check()
     // 100 Lives at each amount; bankrupt Lives 96 to 100 at each (no move). Stress-free Lives 1 to 90 at 100 and 200,
     // then 1 to 79 at 300. Both 100 → 300 and 200 → 300 fall by 11 Lives: d = −0.11, v = 0.11 − 0.0121 = 0.0979,
@@ -424,11 +424,12 @@ let ``REQ-MC-12.14 grid amounts are compared only within one candidate, Assumpti
     let check = Check()
     // FiTest.run with stand-in Lives (FiTestStubs): candidates July and August 2030, Assumption Sets A (deciding) and B,
     // correlations −0.3 and 0.3, grid 0 to 300 by 100, N = 1,000. Every validation Life of August 2030, and of set A
-    // under 0.3 at July 2030, is bankrupt at every amount; every other Life is fine, except set B's Total search under
-    // 0.3 at July 2030, bankrupt from 300. So within each series every share is flat but in that one, whose bankruptcy
-    // share rises from 0 at 0, 100 and 200 (each passed at Life 900) to 1 at 300 (failed at Life 101), its Stress-free
-    // share falling from 1 to 0, every standard error 0: three pairs (0, 100 and 200 against 300) for each share, each
-    // paired over Lives 1 to 101 with a difference of ±1 and a standard error of 0. Compared across candidates, sets,
+    // under 0.3 at July 2030, is bankrupt at every amount (its searches test the ceiling, 300, alone); every other Life is
+    // fine, except in set B's Total search under 0.3 at July 2030, whose Lives 1 to 90 are bankrupt at 300. So within each
+    // series every share is flat but in that one, whose bankruptcy share rises from 0 at 0, 100 and 200 (each passed at
+    // Life 900) to 90 / 990 at 300 (passed at Life 990), its Stress-free share falling from 1 to 900 / 990: three pairs
+    // (0, 100 and 200 against 300) for each share, each paired over Lives 1 to 900 with a difference of ±0.1 and a
+    // standard error of √((0.1 − 0.01) / 900) = 0.01. Compared across candidates, sets,
     // correlation values or searches (fine beside bankrupt at one amount), pairs would appear that are not there.
     let july = Stubs.m 2030 7
     let august = Stubs.m 2030 8
@@ -444,7 +445,8 @@ let ``REQ-MC-12.14 grid amounts are compared only within one candidate, Assumpti
              && request.scope.variant = Baseline
              && request.scope.stockBondCorrelation = 0.3
              && request.scope.searchKind = TotalSearch
-             && Stubs.testedAmount request >= 300.0 then
+             && Stubs.testedAmount request >= 300.0
+             && request.n <= 90 then
             Stubs.bankrupt
         else
             Stubs.fine
@@ -468,10 +470,10 @@ let ``REQ-MC-12.14 grid amounts are compared only within one candidate, Assumpti
               higher = 300.0
               lowerShare = 0.0
               lowerError = 0.0
-              higherShare = 1.0
-              higherError = 0.0 }
+              higherShare = 90.0 / 990.0
+              higherError = sqrt (90.0 / 990.0 * (900.0 / 990.0) / 990.0) }
             step
-        checkDifference check 1.0 0.0 true step
+        checkDifference check 0.1 0.01 true step
     for lower, step in List.zip [ 0.0; 100.0; 200.0 ] (byShare WrongWay.StressFreeShare) do
         checkStep
             check
@@ -480,10 +482,10 @@ let ``REQ-MC-12.14 grid amounts are compared only within one candidate, Assumpti
               higher = 300.0
               lowerShare = 1.0
               lowerError = 0.0
-              higherShare = 0.0
-              higherError = 0.0 }
+              higherShare = 900.0 / 990.0
+              higherError = sqrt (90.0 / 990.0 * (900.0 / 990.0) / 990.0) }
             step
-        checkDifference check -1.0 0.0 true step
+        checkDifference check -0.1 0.01 true step
 
 let private monotoneCandidate = m 2033 1
 let private monotoneLives = 200
@@ -510,7 +512,7 @@ let private pairedWrongWay (points: (float * RetirementOutcome[]) list) : string
               yield! judge "Stress-free share falls" (fun o -> o.stressFree) false ]
 
 [<Fact>]
-let ``REQ-MC-12.14 on the invented exemplar, on a fixed candidate, Assumption Set, correlation value, Future set and search, no pair of grid amounts moves the bankruptcy share up or the Stress-free share down by more than two paired standard errors of the difference`` () =
+let ``REQ-MC-12.14 on the invented exemplar, on a fixed candidate, Assumption Set, correlation value, Future set and search, no pair of tested amounts moves the bankruptcy share up or the Stress-free share down by more than two paired standard errors of the difference`` () =
     let p = prepared.Value
     let set = p.fiTestInputs.decidingAssumptionSet
     let correlation = p.fiTestInputs.firstCorrelation
