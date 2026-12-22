@@ -396,6 +396,7 @@ use. The real configuration is never available to the build. (2026-12-17)
   - the search range and the candidate months (REQ-MC-12.1); the grid's bands (default: a $25,000
     step up to $1,000,000, then a $50,000 step to the ceiling), its ceiling, and the Available
     search's ceiling (default: the ceiling) (REQ-MC-12.4);
+  - the search's confirmation count, a whole number of zero or more (default 2) (REQ-MC-12.4);
   - the annual plan's method (REQ-MC-9.2);
   - the number of Lives in each Future set (REQ-MC-12.6);
   - the replay start months and minimum window (REQ-MC-12.7);
@@ -1097,8 +1098,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 
   Where the Projected Split's locked funds are zero, the two are equal. When the Projected Split
   is zero, the Total Requirement's tested pairs are wholly available. (2026-12-18) Each is the least amount
-  on its search's grid, from zero to its search's ceiling, at and above which every grid amount
-  passes.
+  on its search's grid, from zero to its search's ceiling, that passes, found by bisection and
+  confirmed above (*The search*, below).
   - *The grid.* The grid is configured as an ordered list of **bands**, each a step and the
     amount up to which it applies; the last band runs to the ceiling. A band starts where the one
     before it ends (the first at zero). The grid's amounts are zero; then, band by band, the
@@ -1107,7 +1108,8 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     one of its amounts. A band that ends at or beyond a ceiling is cut there, and the bands after
     it give that search no amounts. Every rule that walks the grid (this one, the failing amounts
     above a passing one, REQ-MC-12.14, the report's curve, `progress`) walks these amounts;
-    nothing assumes an even step. A configuration whose bands are empty, whose band ends are not
+    nothing assumes an even step. The bands' steps are the search's resolution: a coarser step
+    tests fewer amounts. A configuration whose bands are empty, whose band ends are not
     increasing from above zero, whose last band gives an end or an earlier band none, or that has a
     step of zero or less, fails the Run before any Life, naming the fault. The default is a $25,000
     step up to $1,000,000, then a $50,000 step to the ceiling. (Dan, 2026-12-20: "keep at 25k
@@ -1121,15 +1123,42 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     ceiling above the ceiling, fails the Run before any Life, naming it. Where the Projected Split's locked funds are zero and
     one search serves both Requirements, it runs to the ceiling, and the Available Requirement is
     its Requirement when that is at or below the Available ceiling. (2026-12-20; design I-3)
+  - *The search.* The search treats more money as never failing (REQ-MC-12.14 checks the
+    results for any amount that does). It tests the ceiling first; if that fails, the search is
+    unreachable (below) and tests nothing else. Otherwise it holds the least amount known to pass
+    (the ceiling) and the greatest known to fail (none yet, below zero), and tests the grid amount
+    midway between them by grid position (the lower of two middles), keeping whichever half still
+    holds the boundary, until no grid amount lies between them. The least known passing amount is
+    then confirmed: the configured confirmation count of grid amounts directly above it are
+    tested (fewer where the ceiling comes first; the ceiling itself has passed). If all pass, it
+    is the Requirement. If any fails, the greatest failing confirmation amount becomes the
+    greatest known to fail and the search resumes between it and the ceiling, as before. A
+    confirmation count of zero confirms nothing. Only the amounts the search tests are simulated,
+    stored and reported; an amount it does not test has no shares.
+    - *Example:* bands of $50,000 to a $3,000,000 ceiling, confirmation count 2. The ceiling
+      passes; $1,500,000 fails; $2,250,000 passes; and so on until $1,950,000 fails and
+      $2,000,000 passes with no amount between them. $2,050,000 and $2,100,000 are tested; both
+      pass, so the Requirement is $2,000,000, from about nine amounts instead of sixty-one.
   - *Unreachable.* A search that does not pass at its ceiling gives no Requirement: that
     Requirement is reported as unreachable at that ceiling, and the other search is unaffected. A
-    candidate is **reachable** when both its Requirements are. Every grid amount that fails above a
+    candidate is **reachable** when both its Requirements are. Every tested amount that fails above a
     passing one is reported. The search runs under each correlation value, the tested pairs taking
     the one Projected Split; each Requirement is the larger of the two. A Requirement unreachable
     under either value is unreachable.
-  - *Why a grid:* more money does not always pass — a cliff in the ACA credit, a surcharge tier
-    or the passive-loss phase-out can make a larger amount fail. A search that assumes otherwise
-    can stop on the wrong side of one. (2026-12-17)
+  - *Why bisection, not every amount:* Dan, 2026-12-22: "it's never a bad thing to have too
+    much money. those cliffs come about due to mismanagement in real life. the simulator is dumb
+    and can't project things like large RMDs or IRMAA penalties very well. But you and I can when
+    we're actually withdrawing money. That said, I'm fine with testing the next N money conditions
+    up to make sure we don't have something wonky to ferret out of our code, but N should be a low
+    number. If I survive at 1.1MM available, I don't need to test if I'll also survive at 2.1MM
+    available." And on the search: "you know you don't have to test $900k available because $1MM
+    already failed". This replaces the reason of 2026-12-17 for testing every amount (a cliff in
+    the ACA credit, a surcharge tier or the passive-loss phase-out); a confirmation amount that
+    fails is reported, so a defect in the code still shows.
+    - *Resolution:* finer steps than about $25,000 to $50,000 are noise at 1,000 Futures: near
+      a threshold the Stress-free share moves a few points per $50,000, about two of its standard
+      errors. Dan, 2026-12-22, on $25,000: "$25k is an interesting news day". (Hobson's figures,
+      from the first full real-data Run.)
   - *Why two figures:* before 59½ the bridge years can be paid only from available funds; the rest
     of retirement is paid from everything. Money locked in an IRA does not carry the bridge, and a
     large bridge fund does not make up for thin IRAs. One line would pass the second case.
@@ -1222,7 +1251,7 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-12.14** More money never makes a candidate worse. On a fixed candidate, Assumption
   Set, correlation value, Future set and search, as the grid amount rises the bankruptcy share
   does not rise and the Stress-free share does not fall, except by sampling noise. Every pair of
-  that search's grid amounts, not only neighbours, on which either share moves the wrong way by
+  that search's tested amounts, not only neighbours, on which either share moves the wrong way by
   more than two standard errors of the difference is named in the Run's report and in `progress`
   (REQ-MC-13.7), with the two shares and their standard errors, and the difference and its
   standard error. (Dan, 2026-12-19: "Automatic W".)

@@ -285,3 +285,4 @@ Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
 | # | Spec | Edit |
 |---|---|---|
 | R-1 | REQ-MC-12.3 | Locked funds under half a cent are zero. After 59½ the median Life's countable wealth minus its available funds left 5e-10, so the Total search ran and gave a Retirement Life a locked amount no account could hold; the Run stopped. Test: "REQ-MC-12.3 locked funds under half a cent are zero, so only the Available search runs". |
+| R-2 | REQ-MC-12.4, 12.14, configuration | The search bisects the grid instead of testing every amount: ceiling first, then halving between the greatest known failure and the least known pass, then a configured number of confirmation amounts above (default 2). A failing confirmation resumes the search above it and is reported. Only tested amounts are stored; REQ-MC-12.14 judges pairs of tested amounts. Replaces the 2026-12-17 "why a grid". Not yet built. |
