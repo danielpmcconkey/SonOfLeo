@@ -337,11 +337,12 @@ let private optionalItems =
           "carriedFromWorkingLife.capitalLossCarryforward"
           "carriedFromWorkingLife.hsaUnreimbursedExpenses"
           "test.degreesOfFreedom"
-          // REQ-MC-12.4 / 3.22: the grid's bands and the Available ceiling have defaults; a band's end is given by every
+          // REQ-MC-12.4 / 3.22: the grid's bands, the Available ceiling and the confirmation count have defaults; a band's end is given by every
           // band but the last and omitted by the last (its faults are named tests of their own).
           "test.gridBands"
           "test.gridBands[*].upTo"
           "test.availableCeiling"
+          "test.confirmationCount"
           "economy.chainedCpiGap"
           "policy.bracketFillTopRate"
           "policy.annualPlanMethod"

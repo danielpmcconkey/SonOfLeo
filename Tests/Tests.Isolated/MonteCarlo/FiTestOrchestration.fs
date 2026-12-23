@@ -40,12 +40,14 @@ let private groupOf (kind: GroupKind) (rules: string) (result: FiTestResult) =
 
 [<Fact>]
 let ``REQ-MC-12.2 a candidate's pass verdict is reported under each configured correlation value, each judged on that value's own Lives, so two values with different outcomes give different verdicts`` () =
-    // Lives pass from 100 under −0.3 and from 200 under 0.3: grid 0, 100, 200, 300.
+    // Lives pass from 100 under −0.3 and from 200 under 0.3: grid 0, 100, 200, 300. Both searches test 300 and then 100;
+    // the first then tests 0, and 200 to confirm 100; the second tests 200, and never 0.
     let result, _ = run oneCandidate (passesFromWhen (fun r -> r.scope.stockBondCorrelation < 0.0) 100.0)
     let searches = (mainGroup "A" result |> baselineAt 0).availableSearch.searchesByCorrelation
-    Assert.Equal<(float * bool list) list>(
-        [ -0.3, [ false; true; true; true ]; 0.3, [ false; false; true; true ] ],
-        searches |> List.map (fun s -> s.searchCorrelation, s.points |> Array.map _.passed |> Array.toList))
+    Assert.Equal<(float * (float * bool) list) list>(
+        [ -0.3, [ 0.0, false; 100.0, true; 200.0, true; 300.0, true ]
+          0.3, [ 100.0, false; 200.0, true; 300.0, true ] ],
+        searches |> List.map (fun s -> s.searchCorrelation, s.points |> Array.map (fun p -> float p.amount, p.passed) |> Array.toList))
 
 [<Fact>]
 let ``REQ-MC-12.2 no two (Assumption Set, correlation value) pairs share Futures or Projection Lives: the two correlation values' Futures differ, and each set's Lives are simulated under that set's assumptions`` () =

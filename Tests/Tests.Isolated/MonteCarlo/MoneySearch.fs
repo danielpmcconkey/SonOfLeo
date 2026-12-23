@@ -323,11 +323,11 @@ let ``REQ-MC-12.4 after a failing confirmation the search resumes with the lower
 [<Fact>]
 let ``REQ-MC-12.4 when both of two confirmation amounts fail, the search resumes above the greater and tests nothing more below it`` () =
     let check = Check()
-    // Seventeen amounts; 3 passes, 4 and 5 fail, every amount from 6 passes. The halving: 16, 7, 3, 1, 2. The confirmations
-    // 4 and 5 fail; above 5: 10, then 7 (known), then 6; its confirmations 7 (known) and 8.
-    let order = [ 16; 7; 3; 1; 2; 4; 5; 10; 6; 8 ]
-    checkSearch check 17 2 (fun i -> i = 3 || i >= 6) order 6 |> ignore
-    let _, tested = bisected 17 2 (fun i -> i = 3 || i >= 6)
+    // Eighteen amounts; 3 passes, 4 and 5 fail, every amount from 6 passes. The halving: 17, 8, 3, 1, 2. The confirmations
+    // 4 and 5 fail; above 5: 11 (above 4 it would be 10), then 8 (known), then 6; its confirmations 7 and 8 (known).
+    let order = [ 17; 8; 3; 1; 2; 4; 5; 11; 6; 7 ]
+    checkSearch check 18 2 (fun i -> i = 3 || i >= 6) order 6 |> ignore
+    let _, tested = bisected 18 2 (fun i -> i = 3 || i >= 6)
     let after = tested |> List.skipWhile ((<>) 5) |> List.tail
     check.Equal("amounts tested below the greater failure once it is known", [], after |> List.filter (fun i -> i < 5))
 
@@ -396,6 +396,13 @@ let ``REQ-MC-12.4 the Available search tests the Available ceiling first and nev
     for correlation in bothValues do
         check.Equal($"the Available search {correlation}", [ 80.0; 30.0; 50.0; 40.0; 60.0 ], amountsAsked AvailableSearch correlation stub)
         check.Equal($"the Total search {correlation}", [ 160.0; 70.0; 30.0; 50.0; 40.0; 60.0 ], amountsAsked TotalSearch correlation stub)
+    // An Available ceiling between two steps is the Available search's own last amount: steps of 100, the ceiling 300, the
+    // Available ceiling 250, everything passing. Each search: its ceiling, then 100, then 0; 200 confirms 0 (100 is known).
+    let between = { onGrid 100.0 4 2 with availableCeiling = 250.0<usdToday> }
+    let _, stub = runSmall between (passesFrom 0.0)
+    for correlation in bothValues do
+        check.Equal($"the Available search to 250 {correlation}", [ 250.0; 100.0; 0.0; 200.0 ], amountsAsked AvailableSearch correlation stub)
+        check.Equal($"the Total search to 300 {correlation}", [ 300.0; 100.0; 0.0; 200.0 ], amountsAsked TotalSearch correlation stub)
 
 [<Fact>]
 let ``REQ-MC-12.4 an Available search failing at the Available ceiling tests that one amount, and the Total search still halves to its Requirement`` () =
