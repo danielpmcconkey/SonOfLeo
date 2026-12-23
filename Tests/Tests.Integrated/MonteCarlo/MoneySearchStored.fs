@@ -94,8 +94,8 @@ module Gapped =
 
     let private scriptedSlot: Lazy<Guid * MonteCarloRoutes.PreparedRun> option ref = ref None
 
-    /// Stopped after four units: the first candidate under both correlation values, not measured, and the second candidate
-    /// under the first value alone.
+    /// Stopped after four units: the first candidate under both correlation values, before their agreement, and the second
+    /// candidate under the first value alone.
     let scripted (fixture: TestDataFixture) =
         once scriptedSlot (fun () ->
             let p = prepareFine fixture 2
@@ -130,14 +130,15 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
     interface IClassFixture<GappedRunsCleanup>
 
     [<Fact>]
-    member _.``REQ-MC-12.4 for each candidate, Assumption Set, correlation value and search, a stored Run holds a grid point for every amount that search tested and for no other grid amount`` () =
+    member _.``REQ-MC-12.4 for each candidate, Assumption Set, correlation value and search, a stored Run holds a grid point for every amount that search or the candidate's agreement tested and for no other grid amount`` () =
         let check = Check()
         let runId, execution, p = whole fixture
         let inputs = p.fiTestInputs
         let grid = [ for i in 0..20 -> 1000.0 * float i ]
         let points = (results runId).gridPoints
         let requirements = (results runId).requirements
-        // Every Life of the searches and the measurement, by search: the validation Lives asked for at each amount.
+        // Every Life of the searches, the agreement and the measurement, by search (Lives past a deciding one included, at
+        // the same amounts): the validation Lives asked for at each amount.
         let asked =
             execution.recorder.Retirements
             |> List.filter (fun r -> r.source = FromFutureSet Validation && r.pair <> Unrescaled)
@@ -153,16 +154,45 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
         // The main search and the two sensitivities (scheduled Social Security, parameter uncertainty), each under two values,
         // at two candidates, in two searches.
         check.Equal(24, series.Length, (+) 1)
+        let verdicts =
+            series
+            |> List.map (fun (key, rows) -> key, rows |> List.map (fun (_, g) -> float g.amountToday, g.passed) |> Map.ofList)
+            |> Map.ofList
+        // The grid indices the bisection and then the agreement come to on the stored verdicts, as amounts; None where one of
+        // them has no row.
+        let ruledAmounts (kind, set, candidate, search) (correlation: float) : float list option =
+            let verdict (c: float) (i: int) = verdicts.[(kind, set, c, candidate, search)] |> Map.tryFind grid.[i]
+            let values = [ inputs.firstCorrelation; inputs.secondCorrelation ]
+            match values |> List.map (fun c -> GridSearch.bisect grid.Length inputs.confirmationCount (verdict c)) with
+            | [ Some first; Some second ] ->
+                let added = ResizeArray<float * int>()
+                let settled =
+                    match first.foundIndex, second.foundIndex with
+                    | Some foundFirst, Some foundSecond ->
+                        let searched (c: float) (tested: int list) (found: int) : GridSearch.Searched =
+                            { verdicts = tested |> List.map (fun i -> i, (verdict c i).Value); found = found }
+                        GridSearch.agree
+                            grid.Length
+                            inputs.confirmationCount
+                            (searched values.[0] first.testedIndices foundFirst)
+                            (searched values.[1] second.testedIndices foundSecond)
+                            (fun value i ->
+                                added.Add(values.[value], i)
+                                verdict values.[value] i)
+                        |> Option.isSome
+                    | _ -> true
+                let own = if correlation = values.[0] then first.testedIndices else second.testedIndices
+                let agreed = added |> Seq.filter (fun (c, _) -> c = correlation) |> Seq.map snd |> List.ofSeq
+                if settled then Some(own @ agreed |> List.map (fun i -> grid.[i]) |> List.sort) else None
+            | _ -> None
         let problems =
             series
-            |> List.collect (fun ((kind, _, correlation, candidate, search), rows) ->
+            |> List.collect (fun ((kind, set, correlation, candidate, search), rows) ->
                 let rows = rows |> List.map snd
                 let stored = amountsOf rows
-                let passed = rows |> List.map (fun g -> float g.amountToday, g.passed) |> Map.ofList
-                // The amounts the search's rule comes to on these results: every one of them must have a row.
-                let ruled =
-                    GridSearch.bisect grid.Length inputs.confirmationCount (fun i -> passed |> Map.tryFind grid.[i])
-                    |> Option.map (fun b -> b.testedIndices |> List.map (fun i -> grid.[i]) |> List.sort)
+                // The amounts the search's rule comes to on these results, and those the agreement's then does with the other
+                // value's results: every one of them must have a row.
+                let ruled = ruledAmounts (kind, set, candidate, search) correlation
                 // The amounts Lives ran at, but for the Requirement, which the measurement also runs.
                 let requirement =
                     requirements
@@ -261,7 +291,7 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
         check.Equal<string list>([], unstored, fun e -> e @ [ "perturbed" ])
 
     [<Fact>]
-    member _.``REQ-MC-13.7 REQ-MC-12.4 once both correlation values are stored but not the measurement, at a Requirement one value's search never tested, progress says that value has no shares there, and gives neither the other value's shares nor shares of zero`` () =
+    member _.``REQ-MC-13.7 REQ-MC-12.4 once both correlation values are stored but not their agreement, at a Requirement one value's search never tested, progress says that value has no shares there, and gives neither the other value's shares nor shares of zero`` () =
         let check = Check()
         let runId, p = scripted fixture
         let first = p.fiTestInputs.firstCorrelation
@@ -312,16 +342,16 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
     // Beside the names of names/f6-names.md.
 
     [<Fact>]
-    member _.``REQ-MC-13.6 REQ-MC-12.4 a Run resumed between a candidate's two correlation values tests, under the second, the amounts the same Run uninterrupted tested, with the same results`` () =
+    member _.``REQ-MC-13.6 REQ-MC-12.4 a Run resumed between a candidate's two correlation values tests, under the second and in their agreement, the amounts the same Run uninterrupted tested, with the same results`` () =
         let check = Check()
         let runId, _, p = whole fixture
         use made = new Made()
-        // Stopped after the first unit (the first candidate under the first value) and resumed for three more, the last of
-        // them the first candidate under the second value: its search reads the first value's replay verdicts back from the
+        // Stopped after the first unit (the first candidate under the first value) and resumed for four more, the last two of
+        // them the first candidate under the second value and the candidate's agreement: the second value's search reads the first value's replay verdicts back from the
         // grid points stored, at the tested amounts alone.
         let resumedId, _ = stopped made ignore 1 p
-        let resume = resumed made ignore (Some 3) resumedId
-        check.Equal<Guid>(resumedId, stoppedId 3 resume.outcome, fun _ -> Guid.Empty)
+        let resume = resumed made ignore (Some 4) resumedId
+        check.Equal<Guid>(resumedId, stoppedId 4 resume.outcome, fun _ -> Guid.Empty)
         let first = p.fiTestInputs.firstCorrelation
         let second = p.fiTestInputs.secondCorrelation
         for search in [ AvailableSearch; TotalSearch ] do
@@ -332,3 +362,4 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
             check.True($"{search}: no replay failed at an amount both values tested",
                 expected |> List.exists (fun g -> g.decidedBy = ByReplay && (pointsIn runId first |> List.exists (fun f -> f.amountToday = g.amountToday))))
             check.Same($"{search}: the resumed Run's points under the second value differ", expected, pointsIn resumedId second, dropFirst)
+            check.Same($"{search}: the resumed Run's points under the first value differ", pointsIn runId first, pointsIn resumedId first, dropFirst)
