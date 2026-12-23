@@ -44,6 +44,12 @@ let private bisected (size: int) (count: int) (passes: int -> bool) : int option
     | Some b when b.testedIndices = List.ofSeq asked -> b.foundIndex, b.testedIndices
     | other -> failwith $"the search asked for {List.ofSeq asked} and reports {other}"
 
+/// A journal of a Run that starts afresh and keeps nothing.
+let private nothingStored =
+    { new IUnitJournal with
+        member _.Stored() = Ok Map.empty
+        member _.Store _ = Ok() }
+
 /// The least k with 2^k at least `size`: the base-2 logarithm rounded up.
 let private log2Up (size: int) : int = Seq.initInfinite id |> Seq.find (fun k -> pown 2 k >= size)
 
@@ -273,11 +279,15 @@ let ``REQ-MC-12.4 a search gives a Requirement only when the configured number o
               for count in 0..3 do
                   match bisected (top + 1) count passes with
                   | Some found, tested ->
+                      // What every reader of the stored points derives from the tested amounts alone.
+                      let ascending = tested |> List.sort |> List.toArray
+                      let readBack = GridSearch.ofDecisions (ascending |> Array.map (fun i -> float i * 1.0<usdToday>)) (ascending |> Array.map passes)
                       let confirmed = [ found + 1 .. min (found + count) top ]
                       let halved =
                           -1 :: (tested |> List.filter (passes >> not)) |> List.collect (fun failing -> halving passes failing top) |> set
                       let beyond = tested |> List.filter (fun i -> i > found + count && i <> top && not (halved.Contains i))
-                      if not (passes found)
+                      if readBack.leastPassing <> Some(float found * 1.0<usdToday>)
+                         || not (passes found)
                          || not (confirmed |> List.forall (fun i -> passes i && List.contains i tested))
                          || not beyond.IsEmpty then
                           pattern, count, found, tested
@@ -500,7 +510,8 @@ let private countFaults (raw: string) : string list =
     |> problemsOf
     |> List.map (fun problem ->
         match problem with
-        | HouseholdItemInvalid(item, _, _) -> item
+        | HouseholdItemInvalid(item, _, _)
+        | HouseholdValueOutOfRange(item, _, _) -> item
         | other -> $"another fault: {other}")
 
 [<Fact>]
@@ -611,14 +622,14 @@ let ``REQ-MC-12.4 REQ-MC-14.1 the report says each Requirement is the least pass
                         requirements = Report.baseRequirements |> Report.withPair Report.deciding Report.c2 None None } })
         |> Report.textOf
     for count, confirmed in
-        [ 2, "The next 2 grid amounts above it were then tested to confirm it."
-          7, "The next 7 grid amounts above it were then tested to confirm it."
-          1, "The next grid amount above it was then tested to confirm it."
+        [ 2, "Up to 2 grid amounts directly above it, as many as lie below the ceiling, were then tested to confirm it; if one failed, the search went on above it."
+          7, "Up to 7 grid amounts directly above it, as many as lie below the ceiling, were then tested to confirm it; if one failed, the search went on above it."
+          1, "The grid amount directly above it was then tested to confirm it, unless that is the ceiling; if it failed, the search went on above it."
           0, "No amount above it was tested to confirm it." ] do
         let text = textWith count
-        check.True($"count {count}: how the Requirement was found", text.Contains "It is the least passing amount found by testing the grid's ceiling and then halving the grid between the largest amount known to fail and the smallest known to pass.")
+        check.True($"count {count}: how the Requirement was found", text.Contains "Each search tests the grid's ceiling, then halves the grid between the largest amount known to fail and the smallest known to pass until it finds the least passing amount.")
         check.True($"count {count}: {confirmed}", text.Contains confirmed)
-        check.True($"count {count}: an unreachable Requirement is reported", text.Contains "Least passing amount the search found, by correlation")
+        check.True($"count {count}: an unreachable Requirement is reported", text.Contains "Least passing amount found up to it, by correlation")
         check.Equal($"count {count}: claims about every larger amount", [], Text.RegularExpressions.Regex.Matches(text, "(?i)(every|all|any) (larger|higher|greater) (grid )?amounts?") |> Seq.map _.Value |> Seq.toList)
 
 // Grid amounts of $100,000 to $1,600,000, 1,000 Lives. Under the first correlation value amounts pass from $1,000,000 and
@@ -930,6 +941,8 @@ let ``the run-time estimate is the sampled candidate's searches and measurement 
     let inputs = { inputs [ m 2027 1; m 2027 2 ] with assumptionSets = [ "A"; "B" ]; alternateRulesVersions = [ "alt" ]; spouseIncomeConfigured = true }
     let sample: EstimateSample =
         { sampleCandidate = m 2027 2
+          sampleReachable = true
+          sampleSearches = 2
           sampleAmountsTested = 9
           sampleGridAmounts = 16
           sampleProjectionLives = 4000L
@@ -938,15 +951,85 @@ let ``the run-time estimate is the sampled candidate's searches and measurement 
           sampleSearchSeconds = 100.0
           sampleMeasurementLives = 8000L
           sampleMeasurementSeconds = 200.0 }
-    // Lives: 4 x 4,000 + 12 x (500 + 8,000) + 2 x 8,000 = 134,000. Seconds: 4 x 8 + 12 x (100 + 200) + 2 x 200 = 4,032.
+    // The present position runs one pair where the measurement ran two searches' pairs, so it costs half.
+    // Lives: 4 x 4,000 + 12 x (500 + 8,000) + 2 x 4,000 = 126,000. Seconds: 4 x 8 + 12 x (100 + 200) + 2 x 100 = 3,832.
     let e = Estimate.project inputs sample
-    check.Near(134000.0, e.projectedLives)
-    check.Near(1.12, e.projectedHours)
-    check.True("1.12 hours exceeds the warning", not e.exceedsWarning)
-    // Ten times slower, 11.2 hours is past the 10 it warns above.
+    check.Near(126000.0, e.projectedLives)
+    check.Near(3832.0 / 3600.0, e.projectedHours)
+    check.True("1.06 hours exceeds the warning", not e.exceedsWarning)
+    // Ten times slower, 10.6 hours is past the 10 it warns above.
     let slow =
         Estimate.project inputs { sample with sampleProjectionSeconds = 80.0; sampleSearchSeconds = 1000.0; sampleMeasurementSeconds = 2000.0 }
-    check.Near(11.2, slow.projectedHours)
-    check.True("11.2 hours does not exceed the warning", slow.exceedsWarning)
-    // With no present-position candidate its measurements drop out: 134,000 - 16,000.
+    check.Near(38320.0 / 3600.0, slow.projectedHours)
+    check.True("10.6 hours does not exceed the warning", slow.exceedsWarning)
+    // With no present-position candidate its measurements drop out: 126,000 - 8,000.
     check.Near(118000.0, (Estimate.project { inputs with candidates = [ m 2027 2; m 2027 3 ] } sample).projectedLives)
+
+[<Fact>]
+let ``the run-time estimate's sample is the middle candidate's own units under both correlation values, or, where a search there is unreachable, those of the candidate halfway on to the last`` () =
+    let check = Check()
+    let candidates = [ m 2030 7; m 2030 8; m 2030 9; m 2030 10; m 2030 11 ]
+    // Passing from 40 in the Available search and from 70 in the Total under the first value, 20 dearer under the second.
+    let outcome (unreachable: Month.Month list) (r: LifeRequest) =
+        let dearer = if r.scope.stockBondCorrelation = oneCandidate.firstCorrelation then 0.0 else 20.0
+        let least = (if r.scope.searchKind = AvailableSearch then 40.0 else 70.0) + dearer
+        if isReplay r || r.pair = Unrescaled then fine
+        elif List.contains r.candidate unreachable || testedAmount r < least then bankrupt
+        else fine
+    let sampleOf (unreachable: Month.Month list) =
+        let inputs = { onGrid 10.0 17 2 with candidates = candidates; lives = 1000 }
+        let stub = StubRunner(defaultProjection candidates, outcome unreachable)
+        let sample = FiTest.estimateSample inputs stub 2 (fun work -> work (); 1.0) |> Result.defaultWith (fun e -> failwith $"{e}")
+        let run = FiTest.runUnits inputs (StubRunner(defaultProjection candidates, outcome unreachable)) 2 LongestFirst (fun () -> 0.0) id nothingStored
+        let units = (run |> Result.defaultWith (fun e -> failwith $"{e}")).results
+        // The Run's own count of those units' Lives.
+        let livesOf (kind: UnitOrder.UnitKind) =
+            units
+            |> List.filter (fun u ->
+                UnitOrder.kindOf u.unitKey = kind
+                && (match u.unitKey with
+                    | UnitOrder.CandidateUnit(set, _, k)
+                    | UnitOrder.MeasurementUnit(set, _, k) -> set.groupIndex = 0 && set.variantIndex = 0 && candidates[k] = sample.sampleCandidate
+                    | _ -> false))
+            |> List.sumBy _.unitLives
+        sample, livesOf UnitOrder.CandidateKind, livesOf UnitOrder.MeasurementKind
+    let middle, searchLives, measurementLives = sampleOf []
+    check.Equal("the candidate", (m 2030 9, true, 2), (middle.sampleCandidate, middle.sampleReachable, middle.sampleSearches))
+    check.Equal("its searches' Lives", searchLives, middle.sampleSearchLives)
+    check.Equal("its measurement's Lives", (8000L, 8000L), (measurementLives, middle.sampleMeasurementLives))
+    check.Equal("the Projection Lives", 4000L, middle.sampleProjectionLives)
+    // From 160: 70, 30, 50, 40, 60 (Available, first value); 70, 30, 50, 60, 80 (second); 70, 30, 50, 60, 80, 90 (Total,
+    // first); 70, 110, 90, 80, 100 (second). With the ceiling, 6 + 6 + 7 + 6 of the four searches' 17 amounts each.
+    check.Equal("the amounts tested, and on the grids", (25, 68), (middle.sampleAmountsTested, middle.sampleGridAmounts))
+    let later, laterSearch, _ = sampleOf [ m 2030 7; m 2030 8; m 2030 9 ]
+    check.Equal("past an unreachable middle", (m 2030 10, true, laterSearch), (later.sampleCandidate, later.sampleReachable, later.sampleSearchLives))
+    let none, _, _ = sampleOf candidates
+    check.Equal("none reachable", (m 2030 11, false, 0L), (none.sampleCandidate, none.sampleReachable, none.sampleMeasurementLives))
+
+[<Fact>]
+let ``REQ-MC-12.6 where the validation shares at a Requirement miss a threshold under one correlation value, the report says so in the month's row and in its measurements, and a share exactly at its threshold is no miss`` () =
+    let check = Check()
+    let key = Report.mainKey Report.deciding Report.c1 AvailableSearch
+    // 1,000 Lives, at most 10% bankrupt and at least 75% Stress-free.
+    let verdictsWith (bankrupt: float) (stressFree: float) =
+        let measures =
+            [ Report.measureOf key Report.corr1 Validation 0.05 0.9 3.0
+              Report.measureOf key Report.corr2 Validation bankrupt stressFree 3.0 ]
+        let html = reportedWith [] (fun r -> { r with stored = { r.stored with requirementMeasures = measures } })
+        let rows =
+            (Report.groupHtml "Vanguard (deciding)" html |> Report.chunk "h4" "Jul 2030" |> Report.tableWithHeader "Correlation").rows
+            |> List.filter (fun row -> row[0] = "Available" && row[3] = "validation")
+            |> List.map List.last
+        rows, (Report.groupHtml "Vanguard (deciding)" html |> Report.textOf).Contains "does not pass on the validation futures under one correlation"
+    let missed = [ ""; "✗ does not pass here" ], true
+    check.Equal("101 bankrupt", missed, verdictsWith 0.101 0.899)
+    check.Equal("749 Stress-free", missed, verdictsWith 0.05 0.749)
+    check.Equal("100 bankrupt, 750 Stress-free", ([ ""; "" ], false), verdictsWith 0.1 0.75)
+
+[<Fact>]
+let ``REQ-MC-14.7 a stored Run of a model version before the halving search is given no confirmation count`` () =
+    let check = Check()
+    let item = "Amounts tested above the least passing one to confirm it"
+    let shown (version: ModelVersion.ModelVersion) =
+        (reportedWith [] (fun r -> { r with stored = { r.stored with run = { r.stored.run with modelVersion = version } } }) |> Report.parameters)[item]
+    check.Equal("3.0, 3.1", [ "not used: this Run tested every amount"; "2" ], [ shown { major = 3; minor = 0 }; shown { major = 3; minor = 1 } ])

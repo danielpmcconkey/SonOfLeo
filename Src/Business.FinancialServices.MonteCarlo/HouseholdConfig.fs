@@ -402,7 +402,7 @@ let private positive (item: string) (value: float) =
 
 // The grid's bands: not empty; every step above zero; the ends increasing from above zero, given on every band but
 // the last and not on the last; the ceiling at least the first band's step, the Available ceiling at least that and at
-// most the ceiling.
+// most the ceiling; the confirmation count zero or more.
 let private gridBandProblems (t: TestParameters) : MonteCarloError list =
     let bands = t.gridBands |> List.toArray
     let last = bands.Length - 1
@@ -421,11 +421,15 @@ let private gridBandProblems (t: TestParameters) : MonteCarloError list =
                | _ -> []
            | None -> []) ]
         |> List.concat
+    let countProblems =
+        problemUnless (t.confirmationCount >= 0) (fun () ->
+            outOfRange "test.confirmationCount" (string t.confirmationCount) "a whole number of zero or more")
     match bands with
-    | [||] -> [ outOfRange "test.gridBands" "empty" "at least one band" ]
+    | [||] -> outOfRange "test.gridBands" "empty" "at least one band" :: countProblems
     | _ ->
         let firstStep = bands.[0].step
-        [ yield! bands |> Array.mapi bandProblems |> List.concat
+        [ yield! countProblems
+          yield! bands |> Array.mapi bandProblems |> List.concat
           if firstStep > 0.0<usdToday> then
               yield!
                   problemUnless (t.gridCeiling >= firstStep) (fun () ->

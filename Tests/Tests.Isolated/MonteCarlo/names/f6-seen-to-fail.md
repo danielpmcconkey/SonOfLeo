@@ -197,3 +197,19 @@ No existing test showed a Src bug. `LifeExactness`'s hash is unchanged.
 - `MoneySearch` `the run-time estimate is the sampled candidate's searches and measurement times …`
 - `MoneySearchStored` `REQ-MC-13.6 REQ-MC-12.4 a Run resumed between a candidate's two correlation values tests, under the
   second, the amounts the same Run uninterrupted tested, with the same results`
+
+## After the code review
+
+The review (build-report §13.6) changed Src and these tests. Same method (`MC_PERTURB`, one build): each failed in
+exactly the rounds shown, one an assertion, and passed in the next.
+
+| Test | Rounds failed | Why it is new or changed |
+|---|---|---|
+| `the run-time estimate's sample is the middle candidate's own units under both correlation values, or, where a search there is unreachable, those of the candidate halfway on to the last` | 1–7 | New: nothing ran `estimateSample`. |
+| `REQ-MC-12.6 where the validation shares at a Requirement miss a threshold under one correlation value, the report says so …` | 1–3 | New: spec-edits F6-8. Named from the spec's sentence before its Src was tested. |
+| `REQ-MC-14.7 a stored Run of a model version before the halving search is given no confirmation count` | 1 | New: a 3.0 Run was shown the default of 2. |
+| `the run-time estimate is the sampled candidate's searches and measurement times …` | 1–6 | A present position costs one search's share of a measurement, not all of it. |
+| `REQ-MC-12.4 a search gives a Requirement only when the configured number of grid amounts directly above it …` | 1–8 seen (its later rounds as in the table above) | Also checks, over every pattern, that the amount read back from the tested points is the one found. |
+| `REQ-MC-12.4 REQ-MC-14.1 the report says each Requirement is the least passing amount found by halving …` | 1–8 seen (as above) | The wording now holds at the ceiling and after a failed confirmation. |
+| `REQ-MC-3.1 REQ-MC-3.22 REQ-MC-12.4 a negative confirmation count …` | 1 | The negative count is now refused beside the grid's other settings. |
+| `REQ-MC-14.7 a confirmation count the configuration omitted is printed as 2, marked default` | 1–2 | Its stored Run is now one of the current model version. |

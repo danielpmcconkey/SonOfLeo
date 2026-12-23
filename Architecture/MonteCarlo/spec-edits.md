@@ -299,7 +299,8 @@ The test agent's concerns are in `Tests/Tests.Isolated/MonteCarlo/names/f6-names
 | F6-4 | REQ-MC-12.4 | The Requirement is the amount *The search* gives, which after a failing confirmation is above a lower amount that passed. | "The least amount that passes" alone would name the lower one (C9). |
 | F6-5 | REQ-MC-12.4, 12.6 | The two correlation values search apart, so the one with the smaller amount may never have tested the Requirement. Its figures there are the measurement's, which runs every validation Life under both values. | The old walk tested every amount under both. The measurement already ran this; nothing new is simulated (C4). |
 | F6-6 | REQ-MC-12.4 *The grid*, 13.7 | "Every grid amount" becomes "every tested amount"; `progress` says when a value's search did not test the Requirement. | Untested amounts have no result (C4, C6, C10). |
-| F6-7 | REQ-MC-14.1 | The report says how the Requirement was found and lists the failing amounts above a passing one. | The brief asks for it; section 14 did not (C8). |
+| F6-7 | REQ-MC-14.1 | The report says how the Requirement was found (its confirmations may be cut short by the ceiling or fail) and lists the failing amounts above a passing one. | The brief asks for it; section 14 did not (C8). |
+| F6-8 | REQ-MC-12.6 | Where the validation shares at a Requirement miss the thresholds under the value whose own search did not test it, the report says so; the Requirement stands. | The old walk guaranteed a pass under both values; bisection takes the second on trust. Whether a miss should move the Requirement is Dan's (build-report §13, question 20). |
 
 Rulings with no spec edit:
 

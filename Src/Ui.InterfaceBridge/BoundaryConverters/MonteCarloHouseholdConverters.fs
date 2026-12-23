@@ -318,7 +318,7 @@ let private ``convert [SocialSecurityInput] to [SocialSecurity]`` (problems: Pro
 let private confirmationCountOf (problems: Problems) (raw: float option) : int =
     match raw with
     | None -> HouseholdConfig.defaultConfirmationCount
-    | Some count when count >= 0.0 && count <= float Int32.MaxValue && Math.Floor count = count -> int count
+    | Some count when abs count <= float Int32.MaxValue && Math.Floor count = count -> int count
     | Some count ->
         problems.Add(HouseholdItemInvalid("test.confirmationCount", string count, "a whole number of zero or more"))
         HouseholdConfig.defaultConfirmationCount

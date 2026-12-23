@@ -537,7 +537,7 @@ let private simulateAndStore
 
 // ---- the run-time estimate (design §12) ----
 
-/// Runs and times the deciding set's Projection Lives and the middle candidate's units on the given number of threads,
+/// Runs and times the deciding set's Projection Lives and one candidate's units on the given number of threads,
 /// as a Run on those threads would, and projects the full Run's duration from them. Writes nothing.
 let estimateOf (threads: int) (prepared: PreparedRun) : Result<Estimate.Estimate * FiTest.EstimateSample, IAppError> =
     let time (work: unit -> unit) =
@@ -554,6 +554,8 @@ let private estimateText (threads: int) (estimate: Estimate.Estimate) (sample: F
       $"Sample seconds: Projection Lives {sample.sampleProjectionSeconds:F1}, searches {sample.sampleSearchSeconds:F1}, measurement {sample.sampleMeasurementSeconds:F1}"
       $"Projected Lives: {estimate.projectedLives:F0}"
       $"Projected hours on {threads} threads: {estimate.projectedHours:F2}" ]
+    @ (if sample.sampleReachable then []
+       else [ "Warning: the sampled candidate has no Requirement at the ceiling, which takes little time to find; a Run whose candidates have one takes longer than this." ])
     @ (if estimate.exceedsWarning then [ $"Warning: the Run is projected to take more than {Estimate.warningHours:F0} hours." ] else [])
 
 // ---- reading a Run's sources ----

@@ -1181,7 +1181,9 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
   run under both correlation values, whether or not that value's search tested the amount, and the
   bankruptcy and Stress-free shares are measured once on the test Future set and reported beside the validation figures, each
   share *p* with its standard error √(*p*(1 − *p*)/N). The
-  test shares are measured under both correlation values. A test share is reported as failing
+  test shares are measured under both correlation values. Where the validation shares at a
+  Requirement miss REQ-MC-12.2's thresholds under the value whose own search did not test it, the
+  report says so; the Requirement stands. A test share is reported as failing
   when, under either, it misses its threshold by more than two of its own standard errors (*p* the
   test share). (2026-12-18)
   - *Why:* the search stops at the least passing amount, so the validation shares sit at their
@@ -1372,8 +1374,8 @@ Layer 2 decision. (2026-12-17)
   Available Requirement and Total Requirement, or that the candidate is unreachable; the Projected
   Split; and, at the Available Requirement and at the Total Requirement, under each correlation
   value: the bankruptcy share with its standard error, the Stress-free share, the median Years
-  Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. How the Requirement was found (the
-  least passing amount bisection found, confirmed on the configured number of amounts above it), and
+  Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. How the Requirement was found (by
+  bisection, confirmed on up to the configured number of amounts above it, the search going on above any that failed), and
   every tested amount that failed above a passing one (REQ-MC-12.4). The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
   treatment.
 - **REQ-MC-14.2** A chart over the candidates, under the deciding set: the Available Requirement and

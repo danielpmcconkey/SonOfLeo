@@ -1344,6 +1344,10 @@ let run (inputs: FiTestInputs) (runner: ILifeRunner) (parallelism: int) (taskOrd
 /// What one candidate of the deciding set cost, timed on the Run's own units and threads.
 type EstimateSample =
     { sampleCandidate: Month.Month
+      // Whether every search there passed at its ceiling. When none did at any candidate tried, a Run whose candidates are
+      // reachable takes longer than the sample shows.
+      sampleReachable: bool
+      sampleSearches: int
       // Over the sampled candidate's searches under both correlation values: the grid amounts tested, and the amounts
       // on those searches' grids.
       sampleAmountsTested: int
@@ -1355,8 +1359,9 @@ type EstimateSample =
       sampleMeasurementLives: int64
       sampleMeasurementSeconds: float }
 
-/// Runs, as a Run does, the deciding set's Projection Lives, then the middle candidate's units under both correlation
-/// values: its searches and its measurement. Each part is timed apart by the caller's `time` (which runs the work it is
+/// Runs, as a Run does, the deciding set's Projection Lives, then one candidate's units under both correlation values: its
+/// searches and its measurement. The candidate is the middle one; where a search there is unreachable, which costs almost
+/// nothing, it is the one halfway from there to the last, and so on to the last. Each part is timed apart by the caller's `time` (which runs the work it is
 /// given and returns its seconds), on `parallelism` threads, so the seconds include what a unit's threads leave idle.
 let estimateSample
     (inputs: FiTestInputs)
@@ -1373,27 +1378,35 @@ let estimateSample
         let ctx = context inputs runner parallelism LongestFirst
         let groups = groupsOf inputs |> List.toArray
         let deciding = { groupIndex = 0; variantIndex = 0 }
-        let k = ctx.candidates.Length / 2
         timed (fun () -> projectionPhase ctx 0 groups.[0])
         |> Result.bind (fun (projections, projectionSeconds) ->
             let splits = ctx.candidates |> Array.map (fun candidate -> compute candidate projections.[projectionSlot 0 Validation])
             let state = { projections = projections; splits = splits }
-            let searchBoth () =
+            let searchBoth (k: int) () =
                 candidateUnit ctx groups state deciding 0 k None
                 |> Result.bind (fun (first, firstLives) ->
                     candidateUnit ctx groups state deciding 1 k (Some first.scans)
                     |> Result.map (fun (second, secondLives) -> [ first.scans; second.scans ], firstLives + secondLives))
-            let measureBoth scans =
+            let measureBoth (k: int) scans =
+                // The unit measures nothing at an unreachable Requirement.
                 measurementUnit ctx groups state deciding 0 k scans
                 |> Result.bind (fun (_, firstLives) ->
                     measurementUnit ctx groups state deciding 1 k scans
                     |> Result.map (fun (_, secondLives) -> firstLives + secondLives))
-            timed searchBoth
-            |> Result.bind (fun ((scans, searchLives), searchSeconds) ->
-                timed (fun () -> measureBoth scans)
+            let last = ctx.candidates.Length - 1
+            let rec sampled (k: int) =
+                timed (searchBoth k)
+                |> Result.bind (fun ((scans, lives), taken) ->
+                    let reachable = scans |> List.forall (List.forall (fun (_, points) -> (leastPassingOf points).IsSome))
+                    if reachable || k >= last then Ok(k, reachable, scans, lives, taken) else sampled ((k + last + 1) / 2))
+            sampled (ctx.candidates.Length / 2)
+            |> Result.bind (fun (k, reachable, scans, searchLives, searchSeconds) ->
+                timed (fun () -> measureBoth k scans)
                 |> Result.map (fun (measurementLives, measurementSeconds) ->
                     let gridAmounts = searches splits.[k] |> List.sumBy (fun search -> (amountsOf ctx splits.[k] search).Length)
                     { sampleCandidate = ctx.candidates.[k]
+                      sampleReachable = reachable
+                      sampleSearches = (searches splits.[k]).Length
                       sampleAmountsTested = scans |> List.sumBy (List.sumBy (fun (_, points) -> points.Length))
                       sampleGridAmounts = ctx.correlations.Length * gridAmounts
                       sampleProjectionLives = int64 (projections.Length * inputs.lives)

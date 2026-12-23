@@ -5,8 +5,8 @@ open App.Utility.IAppError
 open App.Utility.Result
 open Business.FinancialServices.MonteCarloResults.ResultsContext
 
-/// Everything the report reads of a stored Run. Grid points are left out: the report shows none, and a full Run
-/// stores hundreds of thousands.
+/// Everything the report reads of a stored Run. Grid points are left out: the report reads them apart, for the
+/// failing amounts above a passing one and the more-money check.
 type StoredRun =
     { run: Run.Run
       scopes: RunScope.RunScope list

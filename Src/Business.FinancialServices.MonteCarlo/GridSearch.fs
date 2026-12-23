@@ -28,10 +28,9 @@ type Bisection =
     { testedIndices: int list
       foundIndex: int option }
 
-/// The search for the least passing amount on a grid of `gridSize` ascending amounts, by index (REQ-MC-12.4, The
-/// search). It tests the ceiling, and nothing else when that fails; then halves between the greatest known failure
-/// (none at first, below the grid) and the least known pass, taking the lower of two middles, until they are
-/// neighbours; then tests the `confirmationCount` amounts directly above the least pass, short of the ceiling. The
+/// The search for the least passing amount on a grid of `gridSize` ascending amounts, by index. It tests the
+/// ceiling, and nothing else when that fails; then halves between the greatest known failure (none at first, below the
+/// grid) and the least known pass, taking the lower of two middles, until they are neighbours; then tests the `confirmationCount` amounts directly above the least pass, short of the ceiling. The
 /// greatest of them to fail becomes the greatest known failure, and the search resumes between it and the ceiling.
 /// `test` is asked for each index at most once. When it gives None (the Run has failed) the search stops and gives None.
 let bisect (gridSize: int) (confirmationCount: int) (test: int -> bool option) : Bisection option =

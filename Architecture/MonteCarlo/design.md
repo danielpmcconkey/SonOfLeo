@@ -19,9 +19,9 @@ clarifications (class (b)) are written into the spec (`spec-edits.md`).
 funds, Requirement, …) are used as the spec defines them. *REQ-MC-x.y* cites the spec. A
 **scope** is one (search kind of the Run, rules set, Assumption Set, correlation value): the main
 test has eight (four sets × two correlations); the sensitivities add more (§11). A **task** is one
-(scope, candidate, search) scan of the grid. A **residency group** is one (search kind, rules set,
-Assumption Set) with both correlation values: the unit whose Futures, Projection Lives and replay
-table are held in memory together (§6).
+(scope, candidate, search) search of the grid. A **residency group** is one (search kind, rules set,
+Assumption Set) with both correlation values: the unit whose Futures and Projection Lives
+are held in memory together (§6).
 
 Contents:
 1. Interpretation notes
@@ -240,8 +240,8 @@ for the records, but passes or fails on the window."*
 **I-17. Replays do not depend on the correlation value. (a)** A replay's Future is history, its
 starting Life is the first correlation's validation median Life, its plan and Funded Ratio use the
 Assumption Set's expected values. So a replay's result for (residency group, candidate, tested
-pair) is the same under both correlation values. It is computed once, in the replay phase (§11.2
-step 4), into an immutable table both correlations' scans read (AR-5).
+pair) is the same under both correlation values. It is computed once at an amount both
+correlation values' searches test: the second takes the first's verdict (§11.2 step 4).
 
 **I-18. Earnings record years before the as-of year. (a)/(b)** The configured record is the
 primary Person's taxed earnings for years before the as-of year (a year absent from it is a zero, as
@@ -796,8 +796,7 @@ inflation; income split by the Historical Assumption Set's stock and bond income
 the Assumption Sets file (÷ 12), never written into code (AR-22). For a replay Life the core builds
 a **splice**: the starting Projection Life's Future up to the candidate, history after it; §3.3's
 tables are computed on the splice (index and Peak continuous, I-13; rules values projected on the
-Life's actual inflation path). Every splice of a residency group is built in the replay phase
-(§11.2 step 4), before any scan, and is read-only after (AR-5).
+Life's actual inflation path).
 
 ---
 
@@ -1329,8 +1328,8 @@ from the stored points, L is the least tested amount at and above which every te
 7. **Constant-time Funded Ratio** (§3.9).
 8. **One search when the Split's locked funds are zero** (I-4).
 
-9. **Bisection** (sixth build): not exact where results are not monotone; Dan accepted that
-   (2026-12-22), and the confirmations and REQ-MC-12.14 look for it.
+Bisection (sixth build) is not exact where results are not monotone. Dan accepted that (2026-12-22);
+the confirmations and REQ-MC-12.14 look for it.
 
 Not used, because they would change answers: a warm-started
 plan (changes the fixed point reached), fewer Lives at early grid points.
@@ -1383,11 +1382,11 @@ Life), half of it the sensitivities; about 7.5 hours if the ceiling is 1.5× the
 Requirement ($3.75 M).** Simultaneous multithreading, if the desktop has it, may take 15–25% off.
 
 The `estimate` command (a Run route, `MonteCarloRoutes.estimate`) runs the deciding set's Projection
-Lives and the middle candidate's own units (both correlation values' searches and measurements) as a
-Run would, on the Run's thread count, and multiplies their wall time by the number of groups,
+Lives and the middle candidate's own units (both correlation values' searches and measurements; a later
+candidate's where the middle one is unreachable) as a Run would, on the Run's thread count, and multiplies their wall time by the number of groups,
 candidates and variants (sixth build). Until then it timed one thread and divided by the processor
 count, but a candidate unit keeps at most two threads busy (§6): on eight threads it came out about
-four times too low. It assumes the middle candidate is typical, and leaves out the last unit.
+four times too low. It assumes the sampled candidate is typical, and leaves out the last unit.
 
 §12.2, §12.3 and §12.4 describe the walk over every amount; `build-report.md` §13 has the measured cost now.
 
@@ -1485,7 +1484,7 @@ How each finding of `arch-review-design.md` was settled (rulings: `design-ruling
 | AR-2 spousal benefit | Not accepted as a fix: E-4 ruled to keep I-35 (pay the smaller) as a flagged least-favourable reading; the reviewer was right that it departed from the spec's words, and REQ-MC-7.2 was edited to match (plan review PR-6; I-35, `flags.md`). |
 | AR-3 replay window | Ruled from the spec's text: the window is the configured minimum window from the candidate, ended at the Horizon; I-16 replaced and its clarification rewritten (I-16, REQ-MC-12.7). |
 | AR-4 order of work | Accepted: residency groups hold both correlations until every measurement is done; memory revised to 2–3.5 GB; chart Lives re-simulated (§6, §11.2, I-6). |
-| AR-5 shared mutable replay cache | Accepted: a replay phase builds every splice and replay result into an immutable table before any scan (§6, §11.2 step 4, I-17). |
+| AR-5 shared mutable replay cache | Accepted: a replay phase builds every splice and replay result into an immutable table before any scan (§6, §11.2 step 4, I-17). Superseded in the sixth build: a replay runs in the search that tests its amount, and its verdict is that task's own. |
 | AR-6 reused LifeState | Accepted: one backing array per state, reset whole from the snapshot by construction; tested (§3.4). |
 | AR-7 Funded Ratio healthcare | Literal reading built (month's level × inflation plus medical trend, no age curve, no Medicare switch) and flagged; I-21's age-curve clause and its clarification dropped; timing and monthly discount kept (I-21, §3.9). |
 | AR-8 tax treatments as computability | Accepted as flags: I-31 and I-12 reclassified (c), flagged, no configuration change (`flags.md`). |

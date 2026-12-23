@@ -1199,7 +1199,7 @@ let writeConfigured (json: string) : string =
         match StartState.create Exemplar.asOf Exemplar.persons Exemplar.investmentAccounts Exemplar.cashAccounts Exemplar.liabilities Exemplar.properties with
         | Error problems -> failwith $"{problems}"
         | Ok s -> json |> MonteCarloHouseholdConverters.readHouseholdConfig s |> orFail
-    { reportOf { storedRun () with run = { header () with householdConfig = json } } with household = household }
+    { reportOf { storedRun () with run = { header () with householdConfig = json; modelVersion = Business.FinancialServices.MonteCarlo.ModelVersion.current } } with household = household }
     |> MonteCarloReportWriter.write
 
 // The report of a stored Run for a household read from the given configuration, the Run holding it as supplied.
