@@ -4,7 +4,7 @@ module Tests.Isolated.MonteCarlo.UnitOrder
 // identity under any order). Named from the spec alone (names/f2-names.md).
 //
 // The order is read from the Run's own list of its units (FiTest.unitsOf), each unit described by what it is for: its
-// kind (candidate, measurement, present position, last), the set it belongs to (an Assumption Set's main search or a
+// kind (candidate, agreement, measurement, present position, last), the set it belongs to (an Assumption Set's main search or a
 // sensitivity, named by kind, rules set, Assumption Set and variant), its correlation value and its candidate. The
 // inputs are the stand-in Run's (FiTestStubs.inputs): correlations -0.3 then 0.3, the as-of month 2026-12, so 2027-01
 // is the present-position candidate when it is a candidate. Every expected order is written out by hand from the spec.
@@ -45,11 +45,13 @@ type private SetName =
 
 type private UnitKind =
     | Candidate
+    | Agreement
     | Measurement
     | Present
     | Last
 
-/// A unit, described without the Run's indices: its kind, set, correlation value (as configured) and candidate.
+/// A unit, described without the Run's indices: its kind, set, correlation value (as configured; none for an agreement,
+/// which spans both) and candidate.
 type private Described =
     { kind: UnitKind
       set: SetName option
@@ -74,6 +76,7 @@ let private describe (inputs: FiTestInputs) (key: UnitKey) : Described =
               variant = group.searchedVariants.[s.variantIndex] }
     match key with
     | CandidateUnit(s, c, k) -> { kind = Candidate; set = setOf s; correlation = Some correlations.[c]; candidate = Some candidates.[k] }
+    | AgreementUnit(s, k) -> { kind = Agreement; set = setOf s; correlation = None; candidate = Some candidates.[k] }
     | MeasurementUnit(s, c, k) -> { kind = Measurement; set = setOf s; correlation = Some correlations.[c]; candidate = Some candidates.[k] }
     | PresentUnit(s, c) -> { kind = Present; set = setOf s; correlation = Some correlations.[c]; candidate = None }
     | FinalUnit -> { kind = Last; set = None; correlation = None; candidate = None }
@@ -96,13 +99,14 @@ let private everySet =
         alternateRulesVersions = [ "alt-1"; "alt-2" ]
         spouseIncomeConfigured = true }
 
-/// The order's consecutive runs of units of one set under one correlation value, each named (set, value). A
-/// measurement unit needs both values' candidate units, so it is counted with the second value; the last unit is its
+/// The order's consecutive runs of units of one set under one correlation value, each named (set, value). An
+/// agreement and a measurement unit need both values' candidate units, so they are counted with the second value; the last unit is its
 /// own run, named by no set.
 let private blocks (order: Described list) : (SetName option * float option) list =
     order
     |> List.map (fun u ->
         match u.kind with
+        | Agreement
         | Measurement -> u.set, Some second
         | _ -> u.set, u.correlation)
     |> List.fold (fun acc label ->
@@ -190,24 +194,6 @@ let ``REQ-MC-13.8 the sensitivities run after every Assumption Set, in the order
         fun e -> e.Tail @ [ e.Head ])
 
 [<Fact>]
-let ``REQ-MC-13.8 REQ-MC-13.6 a candidate's measurement unit runs immediately after the later of its two correlation values' candidate units`` () =
-    let check = Check()
-    let order = orderOf everySet |> List.toArray
-    let indexOf (u: Described) = order |> Array.findIndex ((=) u)
-    let candidateUnits = order |> Array.filter (fun u -> u.kind = Candidate && u.correlation = Some first)
-    // Every set's candidates under the first value: 8 sets (A, B, C, scheduled Social Security, the spouse's income, two
-    // alternate rules sets, parameter uncertainty), 2 candidates.
-    check.Equal(16, candidateUnits.Length, (+) 1)
-    for u in candidateUnits do
-        let atFirst = indexOf u
-        let atSecond = indexOf { u with correlation = Some second }
-        let later = max atFirst atSecond
-        let measurements =
-            [ { u with kind = Measurement; correlation = Some first }; { u with kind = Measurement; correlation = Some second } ]
-        // The two units that follow the later candidate unit are the candidate's measurement under each value.
-        check.Equal<Set<Described>>(set measurements, set order.[later + 1 .. later + 2], fun e -> Set.add u e)
-
-[<Fact>]
 let ``REQ-MC-13.8 REQ-MC-13.6 a set's present-position unit under a correlation value runs after every candidate unit of that set under that value`` () =
     let check = Check()
     let order = orderOf everySet |> List.toArray
@@ -228,7 +214,7 @@ let ``REQ-MC-13.8 every unit of a Run appears in its order exactly once`` () =
     let check = Check()
     let order = orderOf everySet
     // The Run's units by the spec (REQ-MC-13.6): every set's candidate unit and measurement unit for each candidate
-    // under each value, each Assumption Set's present-position unit under each value, and the last unit.
+    // under each value and its agreement, each Assumption Set's present-position unit under each value, and the last unit.
     let sets =
         [ mainOf "A"; mainOf "B"; mainOf "C" ]
         @ [ { mainOf "A" with variant = ScheduledSocialSecurity }
@@ -242,6 +228,8 @@ let ``REQ-MC-13.8 every unit of a Run appears in its order exactly once`` () =
                   for k in [ m 2027 1; m 2027 2 ] do
                       yield { kind = Candidate; set = Some s; correlation = Some c; candidate = Some k }
                       yield { kind = Measurement; set = Some s; correlation = Some c; candidate = Some k }
+              for k in [ m 2027 1; m 2027 2 ] do
+                  yield { kind = Agreement; set = Some s; correlation = None; candidate = Some k }
           for s in [ "A"; "B"; "C" ] do
               for c in [ first; second ] do
                   yield { kind = Present; set = Some(mainOf s); correlation = Some c; candidate = None }

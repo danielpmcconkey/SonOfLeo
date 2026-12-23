@@ -502,7 +502,12 @@ let private searchText (view: View) : string =
             | 0 -> "No amount above it was tested to confirm it."
             | 1 -> "The grid amount directly above it was then tested to confirm it, unless that is the ceiling; if it failed, the search went on above it."
             | n -> $"Up to {n} grid amounts directly above it, as many as lie below the ceiling, were then tested to confirm it; if one failed, the search went on above it."
-        $"Each search tests the grid's ceiling, then halves the grid between the largest amount known to fail and the smallest known to pass until it finds the least passing amount. {confirmed} Amounts the search did not test have no figures. Each correlation is searched on its own, so the one that needs less may first be tried at the Requirement in the measurement; if it misses a threshold there on the validation futures, the measurement says so."
+        let across =
+            if ModelVersion.requirementsPassedUnderBothCorrelations view.run.modelVersion then
+                "Each correlation is searched on its own; the one that found the smaller amount then tests the larger, and if it fails there its search goes on above it, until both have passed at the Requirement."
+            else
+                "Each correlation was searched on its own, and this Run did not test whether the one that found the smaller amount also passes at the larger, so the Requirement may not hold under both."
+        $"Each search tests the grid's ceiling, then halves the grid between the largest amount known to fail and the smallest known to pass until it finds the least passing amount. {confirmed} Amounts the search did not test have no figures. {across}"
 
 let private howToRead (view: View) : string =
     let t = view.configuration.test
@@ -826,15 +831,7 @@ let private retirementSection (view: View) : string =
         | NoneReachable -> paragraph "No month tested has a Requirement under the deciding forecast, so there is no retirement to chart."
     section "one-retirement" "One retirement, year by year" body
 
-// Whether a Requirement's validation shares miss a threshold: possible only under the correlation value whose search did
-// not test that amount.
-let private validationMisses (view: View) (m: StoredMeasure.RequirementMeasure) : bool =
-    let t = view.configuration.test
-    let countOf (share: float) = int (Math.Round(share * float t.lives))
-    m.futureSet = Validation
-    && not (PassRule.passesCounts (PassRule.thresholds t.maxFailureRate t.minStressFreeShare t.lives) (countOf m.bankruptShare) (countOf m.stressFreeShare))
-
-let private measureCells (view: View) (measure: StoredMeasure.RequirementMeasure option) : string list =
+let private measureCells (measure: StoredMeasure.RequirementMeasure option) : string list =
     match measure with
     | None -> [ "—"; "—"; "—"; "—" ]
     | Some m ->
@@ -846,7 +843,6 @@ let private measureCells (view: View) (measure: StoredMeasure.RequirementMeasure
             match m.futureSet with
             | Test when m.testFailing -> "<span class=\"fail\">✗ misses by more than 2 SE</span>"
             | Test -> "<span class=\"pass\">✓ within</span>"
-            | _ when validationMisses view m -> "<span class=\"fail\">✗ does not pass here</span>"
             | _ -> ""
         [ $"{percent m.bankruptShare} <span class=\"muted\">{plusMinus m.bankruptStandardError}</span>"
           $"{percent m.stressFreeShare} <span class=\"muted\">{plusMinus m.stressFreeStandardError}</span>"
@@ -892,7 +888,7 @@ let private candidateMeasurements (view: View) (group: Group) (month: Month.Mont
             [ for c in view.correlations do
                   for set in [ Validation; Test ] do
                       [ searchLabel search; today amount; correlationText c; futureSetText set ]
-                      @ measureCells view (view.measures.TryFind(key, c, set)) ]
+                      @ measureCells (view.measures.TryFind(key, c, set)) ]
     let rows = rowsFor AvailableSearch @ rowsFor TotalSearch
     let extras =
         [ AvailableSearch; TotalSearch ]
@@ -929,12 +925,6 @@ let private groupBlock (view: View) (group: Group) (openSummary: bool) : string 
                     view.correlations
                     |> List.exists (fun c ->
                         view.measures.TryFind(keyOf view group m search, c, Test) |> Option.exists _.testFailing))
-            let validationMissing =
-                [ AvailableSearch; TotalSearch ]
-                |> List.exists (fun search ->
-                    view.correlations
-                    |> List.exists (fun c ->
-                        view.measures.TryFind(keyOf view group m search, c, Validation) |> Option.exists (validationMisses view)))
             let failingAbove =
                 [ AvailableSearch; TotalSearch ]
                 |> List.exists (fun search -> view.correlations |> List.exists (fun c -> view.failing.ContainsKey(keyOf view group m search, c)))
@@ -943,9 +933,7 @@ let private groupBlock (view: View) (group: Group) (openSummary: bool) : string 
               requirementText view (keyOf view group m TotalSearch)
               split |> Option.map (fun s -> today s.availableToday) |> Option.defaultValue "—"
               split |> Option.map (fun s -> today s.lockedToday) |> Option.defaultValue "—"
-              ([ if testFailing then "<span class=\"fail\">✗ a test figure misses</span>"
-                 if validationMissing then "<span class=\"fail\">✗ does not pass on the validation futures under one correlation</span>" ]
-               |> String.concat "<br>")
+              (if testFailing then "<span class=\"fail\">✗ a test figure misses</span>" else "")
               (if failingAbove then "yes" else "") ])
     let summaryTable =
         table
@@ -966,7 +954,7 @@ let private requirementsSection (view: View) : string =
     let groups = mainGroups view
     let intro =
         paragraph
-            "One table per forecast, the deciding one first. <b>Projected</b> is the middle simulated future's money at that month (validation set, first correlation), split into what is available and what is still locked; the Requirement's money is tested in the same proportion. <b>Test check</b> flags a month where a share measured on the fresh test futures misses its threshold by more than two standard errors, or where the Requirement does not pass on the validation futures under the correlation whose own search needed less. <b>Failures above a pass</b> marks a month where a larger tested amount failed even though a smaller one passed (a tax or benefit cliff, or a fault in the model); the amounts are listed in the measurements."
+            "One table per forecast, the deciding one first. <b>Projected</b> is the middle simulated future's money at that month (validation set, first correlation), split into what is available and what is still locked; the Requirement's money is tested in the same proportion. <b>Test check</b> flags a month where a share measured on the fresh test futures misses its threshold by more than two standard errors. <b>Failures above a pass</b> marks a month where a larger tested amount failed even though a smaller one passed (a tax or benefit cliff, or a fault in the model); the amounts are listed in the measurements."
     section
         "requirements"
         "Requirements by month, for each forecast"

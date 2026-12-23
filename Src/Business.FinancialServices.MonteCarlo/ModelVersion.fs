@@ -7,10 +7,16 @@ type ModelVersion = { major: int; minor: int }
 // healthcare by age and Medicare, and the rule of 55's designated Roth account (fourth build, 2026-12-20).
 // 3.1: the money search bisects the grid and tests only the amounts it needs; what a Life does is unchanged (sixth
 // build, 2026-12-22).
-let current = { major = 3; minor = 1 }
+// 3.2: the two correlation values' searches agree on each Requirement, which can raise one; what a Life does is
+// unchanged (seventh build, 2026-12-23).
+let current = { major = 3; minor = 2 }
 
 /// Whether a Run of this version tested every amount on its grids, as every version before 3.1 did.
 let testedEveryGridAmount (version: ModelVersion) : bool = (version.major, version.minor) < (3, 1)
+
+/// Whether every Requirement of a Run of this version passed under both correlation values: every version before 3.1
+/// tested both at every amount, 3.1 tested each value's own search alone, and from 3.2 the searches agree.
+let requirementsPassedUnderBothCorrelations (version: ModelVersion) : bool = (version.major, version.minor) <> (3, 1)
 
 type PolicyId = { name: string; version: int }
 

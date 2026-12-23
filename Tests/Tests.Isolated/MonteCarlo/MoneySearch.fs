@@ -933,7 +933,7 @@ let ``REQ-MC-14.1 a stored Run of a model version before the halving search is r
     check.Equal("said by 3.0, 3.1", [ true; false ], [ { ModelVersion.major = 3; ModelVersion.minor = 0 }; { ModelVersion.major = 3; ModelVersion.minor = 1 } ] |> List.map (fun v -> (textOf v).Contains walked))
 
 [<Fact>]
-let ``the run-time estimate is the sampled candidate's searches and measurement times the Run's candidates and searched variants, plus each group's Projection Lives and each Assumption Set's present position`` () =
+let ``the run-time estimate is the sampled candidate's searches, their agreement and its measurement times the Run's candidates and searched variants, plus each group's Projection Lives and each Assumption Set's present position`` () =
     let check = Check()
     // Two Assumption Sets, one alternate rules set and the spouse's income: 6 searched variants (A, B, scheduled Social
     // Security, the spouse's income, the alternate rules, parameter uncertainty) and 4 groups of Projection Lives (A, B,
@@ -949,21 +949,24 @@ let ``the run-time estimate is the sampled candidate's searches and measurement 
           sampleProjectionSeconds = 8.0
           sampleSearchLives = 500L
           sampleSearchSeconds = 100.0
+          sampleAgreementLives = 300L
+          sampleAgreementSeconds = 40.0
           sampleMeasurementLives = 8000L
           sampleMeasurementSeconds = 200.0 }
     // The present position runs one pair where the measurement ran two searches' pairs, so it costs half.
-    // Lives: 4 x 4,000 + 12 x (500 + 8,000) + 2 x 4,000 = 126,000. Seconds: 4 x 8 + 12 x (100 + 200) + 2 x 100 = 3,832.
+    // Lives: 4 x 4,000 + 12 x (500 + 300 + 8,000) + 2 x 4,000 = 129,600. Seconds: 4 x 8 + 12 x (100 + 40 + 200)
+    // + 2 x 100 = 4,312.
     let e = Estimate.project inputs sample
-    check.Near(126000.0, e.projectedLives)
-    check.Near(3832.0 / 3600.0, e.projectedHours)
-    check.True("1.06 hours exceeds the warning", not e.exceedsWarning)
-    // Ten times slower, 10.6 hours is past the 10 it warns above.
+    check.Near(129600.0, e.projectedLives)
+    check.Near(4312.0 / 3600.0, e.projectedHours)
+    check.True("1.2 hours exceeds the warning", not e.exceedsWarning)
+    // Ten times slower, 12 hours is past the 10 it warns above.
     let slow =
-        Estimate.project inputs { sample with sampleProjectionSeconds = 80.0; sampleSearchSeconds = 1000.0; sampleMeasurementSeconds = 2000.0 }
-    check.Near(38320.0 / 3600.0, slow.projectedHours)
-    check.True("10.6 hours does not exceed the warning", slow.exceedsWarning)
-    // With no present-position candidate its measurements drop out: 126,000 - 8,000.
-    check.Near(118000.0, (Estimate.project { inputs with candidates = [ m 2027 2; m 2027 3 ] } sample).projectedLives)
+        Estimate.project inputs { sample with sampleProjectionSeconds = 80.0; sampleSearchSeconds = 1000.0; sampleAgreementSeconds = 400.0; sampleMeasurementSeconds = 2000.0 }
+    check.Near(43120.0 / 3600.0, slow.projectedHours)
+    check.True("12 hours does not exceed the warning", slow.exceedsWarning)
+    // With no present-position candidate its measurements drop out: 129,600 - 8,000.
+    check.Near(121600.0, (Estimate.project { inputs with candidates = [ m 2027 2; m 2027 3 ] } sample).projectedLives)
 
 [<Fact>]
 let ``the run-time estimate's sample is the middle candidate's own units under both correlation values, or, where a search there is unreachable, those of the candidate halfway on to the last`` () =
@@ -1005,26 +1008,6 @@ let ``the run-time estimate's sample is the middle candidate's own units under b
     check.Equal("past an unreachable middle", (m 2030 10, true, laterSearch), (later.sampleCandidate, later.sampleReachable, later.sampleSearchLives))
     let none, _, _ = sampleOf candidates
     check.Equal("none reachable", (m 2030 11, false, 0L), (none.sampleCandidate, none.sampleReachable, none.sampleMeasurementLives))
-
-[<Fact>]
-let ``REQ-MC-12.6 where the validation shares at a Requirement miss a threshold under one correlation value, the report says so in the month's row and in its measurements, and a share exactly at its threshold is no miss`` () =
-    let check = Check()
-    let key = Report.mainKey Report.deciding Report.c1 AvailableSearch
-    // 1,000 Lives, at most 10% bankrupt and at least 75% Stress-free.
-    let verdictsWith (bankrupt: float) (stressFree: float) =
-        let measures =
-            [ Report.measureOf key Report.corr1 Validation 0.05 0.9 3.0
-              Report.measureOf key Report.corr2 Validation bankrupt stressFree 3.0 ]
-        let html = reportedWith [] (fun r -> { r with stored = { r.stored with requirementMeasures = measures } })
-        let rows =
-            (Report.groupHtml "Vanguard (deciding)" html |> Report.chunk "h4" "Jul 2030" |> Report.tableWithHeader "Correlation").rows
-            |> List.filter (fun row -> row[0] = "Available" && row[3] = "validation")
-            |> List.map List.last
-        rows, (Report.groupHtml "Vanguard (deciding)" html |> Report.textOf).Contains "does not pass on the validation futures under one correlation"
-    let missed = [ ""; "✗ does not pass here" ], true
-    check.Equal("101 bankrupt", missed, verdictsWith 0.101 0.899)
-    check.Equal("749 Stress-free", missed, verdictsWith 0.05 0.749)
-    check.Equal("100 bankrupt, 750 Stress-free", ([ ""; "" ], false), verdictsWith 0.1 0.75)
 
 [<Fact>]
 let ``REQ-MC-14.7 a stored Run of a model version before the halving search is given no confirmation count`` () =

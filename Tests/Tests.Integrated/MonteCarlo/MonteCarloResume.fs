@@ -10,7 +10,7 @@ module Tests.Integrated.MonteCarlo.MonteCarloResume
 // rules set and two candidates: the month after the as-of month (so the present-position test runs) and the one after
 // that. Its units, in REQ-MC-13.8's order, are the deciding set's (Main, Vanguard) candidate units under the first
 // correlation value, its present-position unit, its candidate units under the second value each followed by the
-// candidate's two measurement units, its second present-position unit; the same for the scheduled Social Security
+// candidate's agreement and its two measurement units, its second present-position unit; the same for the scheduled Social Security
 // sensitivity and parameter uncertainty (no present-position units); then the last unit.
 //
 // The Runs are made in process through MonteCarloRoutes.runPreparedWith / runPreparedStoppingAfter / resumeWith, on the
@@ -677,7 +677,25 @@ module Resume =
             | Scopes.ParameterUncertaintySensitivity -> ScopeKind.ParameterUncertainty
         kind, group.rulesVersion, group.assumptionSet
 
-    /// Of a whole Run's rows, those the given units store (REQ-MC-13.6): a candidate unit's grid points; a measurement
+    /// A whole Run's grid points at one candidate of a set under one correlation value, split into those its own searches
+    /// tested, by the search's rule on the stored verdicts, and those the candidate's agreement added.
+    let searchedAndAgreed (inputs: FiTest.FiTestInputs) (whole: Results) (s: UnitOrder.RunSet) (c: int) (k: int) =
+        let kind, rules, set = setScope inputs s
+        let candidate = List.item k inputs.candidates
+        let here =
+            whole.gridPoints |> List.filter (fun ((sk, sr, sa, _, ordinal), g) -> sk = kind && sr = rules && sa = set && ordinal = c && g.candidate = candidate)
+        let searchesRun = here |> List.map (fun (_, g) -> g.search) |> List.distinct
+        let searched =
+            [ for search in searchesRun do
+                  let ceiling = if search = AvailableSearch && searchesRun.Length = 2 then inputs.availableCeiling else inputs.gridCeiling
+                  let grid = Grid.amounts inputs.gridBands ceiling
+                  let verdict i = here |> List.tryPick (fun (_, g) -> if g.search = search && g.amountToday = grid.[i] then Some g.passed else None)
+                  for i in (GridSearch.bisect grid.Length inputs.confirmationCount verdict).Value.testedIndices -> search, grid.[i] ]
+            |> Set.ofList
+        here |> List.partition (fun (_, g) -> searched.Contains((g.search, g.amountToday)))
+
+    /// Of a whole Run's rows, those the given units store (REQ-MC-13.6): a candidate unit's grid points, and those an
+    /// agreement added to them; a measurement
     /// unit's measures under its value (and, under the first value, the candidate's Requirements and replays); a
     /// present-position unit's rows; the last unit's rows that span candidates; and a set's Projection Lives and
     /// Projected Splits with its first unit. The scopes are written with the header.
@@ -692,6 +710,7 @@ module Resume =
             |> List.choose (fun u ->
                 match u with
                 | UnitOrder.CandidateUnit(s, _, _)
+                | UnitOrder.AgreementUnit(s, _)
                 | UnitOrder.MeasurementUnit(s, _, _)
                 | UnitOrder.PresentUnit(s, _) -> Some s.groupIndex
                 | UnitOrder.FinalUnit -> None)
@@ -706,8 +725,8 @@ module Resume =
             |> List.collect (fun u ->
                 match u with
                 | UnitOrder.CandidateUnit(s, c, k) ->
-                    let kind, rules, set = setScope inputs s
-                    whole.gridPoints |> List.filter (fun ((sk, sr, sa, _, ordinal), g) -> sk = kind && sr = rules && sa = set && ordinal = c && g.candidate = candidates.[k])
+                    fst (searchedAndAgreed inputs whole s c k)
+                | UnitOrder.AgreementUnit(s, k) -> [ 0; 1 ] |> List.collect (fun c -> snd (searchedAndAgreed inputs whole s c k))
                 | _ -> [])
             |> List.sort
           requirements =

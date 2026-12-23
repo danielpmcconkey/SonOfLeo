@@ -11,6 +11,7 @@ type RunSet = { groupIndex: int; variantIndex: int }
 /// candidates are indices into the Run's correlation values and configured candidates.
 type UnitKey =
     | CandidateUnit of set: RunSet * correlation: int * candidate: int
+    | AgreementUnit of set: RunSet * candidate: int
     | MeasurementUnit of set: RunSet * correlation: int * candidate: int
     | PresentUnit of set: RunSet * correlation: int
     | FinalUnit
@@ -18,6 +19,7 @@ type UnitKey =
 /// A unit's kind.
 type UnitKind =
     | CandidateKind
+    | AgreementKind
     | MeasurementKind
     | PresentKind
     | FinalKind
@@ -25,6 +27,7 @@ type UnitKind =
 let kindOf (key: UnitKey) : UnitKind =
     match key with
     | CandidateUnit _ -> CandidateKind
+    | AgreementUnit _ -> AgreementKind
     | MeasurementUnit _ -> MeasurementKind
     | PresentUnit _ -> PresentKind
     | FinalUnit -> FinalKind
@@ -61,9 +64,9 @@ let hasPresentUnit (groups: ResidencyGroup list) (set: RunSet) : bool =
     set.variantIndex = 0 && (List.item set.groupIndex groups).kind = MainSearch
 
 /// Every unit of a Run in the units' order. Each set runs under the first correlation value and then the second, its
-/// candidates coarse to fine; a candidate's two measurement units follow its second correlation value's unit, and a
-/// set's present-position unit under a value follows its candidate units under that value. The last unit spans the
-/// candidates.
+/// candidates coarse to fine; a candidate's agreement follows its second correlation value's unit, its two measurement
+/// units follow the agreement, and a set's present-position unit under a value follows its candidate units under that
+/// value. The last unit spans the candidates.
 let order (groups: ResidencyGroup list) (correlationCount: int) (candidateCount: int) (presentPosition: bool) : UnitKey list =
     let candidates = coarseToFine candidateCount
     [ for set in setsInOrder groups do
@@ -71,6 +74,7 @@ let order (groups: ResidencyGroup list) (correlationCount: int) (candidateCount:
               for k in candidates do
                   yield CandidateUnit(set, c, k)
                   if c = correlationCount - 1 then
+                      yield AgreementUnit(set, k)
                       for measured in 0 .. correlationCount - 1 do
                           yield MeasurementUnit(set, measured, k)
               if presentPosition && hasPresentUnit groups set then
@@ -80,13 +84,14 @@ let order (groups: ResidencyGroup list) (correlationCount: int) (candidateCount:
 /// The units a unit reads the results of, apart from the last unit, which reads every other and runs once they are all
 /// done. A candidate unit under another correlation value than the first reads, from the first value's unit, whether the
 /// replays passed at the grid amounts its search tested, and a present-position unit under another value
-/// reads whether the replays passed from the first value's. A measurement reads its candidate's units under every
-/// correlation value.
+/// reads whether the replays passed from the first value's. An agreement reads its candidate's units under every
+/// correlation value, and a measurement reads the agreement and what it reads.
 let dependsOn (correlationCount: int) (key: UnitKey) : UnitKey list =
     match key with
     | CandidateUnit(set, c, k) when c > 0 -> [ CandidateUnit(set, 0, k) ]
     | PresentUnit(set, c) when c > 0 -> [ PresentUnit(set, 0) ]
-    | MeasurementUnit(set, _, k) -> [ for c in 0 .. correlationCount - 1 -> CandidateUnit(set, c, k) ]
+    | AgreementUnit(set, k) -> [ for c in 0 .. correlationCount - 1 -> CandidateUnit(set, c, k) ]
+    | MeasurementUnit(set, _, k) -> [ AgreementUnit(set, k) ]
     | CandidateUnit _
     | PresentUnit _
     | FinalUnit -> []
@@ -113,6 +118,7 @@ let private setName (groups: ResidencyGroup list) (set: RunSet) : string =
 let name (groups: ResidencyGroup list) (candidates: Month.Month[]) (key: UnitKey) : string =
     match key with
     | CandidateUnit(set, c, k) -> $"candidate|{setName groups set}|c{c}|{Month.toString candidates.[k]}"
+    | AgreementUnit(set, k) -> $"agreement|{setName groups set}|{Month.toString candidates.[k]}"
     | MeasurementUnit(set, c, k) -> $"measurement|{setName groups set}|c{c}|{Month.toString candidates.[k]}"
     | PresentUnit(set, c) -> $"present|{setName groups set}|c{c}"
     | FinalUnit -> "final"

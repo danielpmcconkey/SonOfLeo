@@ -551,7 +551,7 @@ let estimateOf (threads: int) (prepared: PreparedRun) : Result<Estimate.Estimate
 let private estimateText (threads: int) (estimate: Estimate.Estimate) (sample: FiTest.EstimateSample) : string list =
     [ $"Sampled candidate: {Month.toString sample.sampleCandidate}"
       $"Grid amounts tested there: {sample.sampleAmountsTested} of {sample.sampleGridAmounts}"
-      $"Sample seconds: Projection Lives {sample.sampleProjectionSeconds:F1}, searches {sample.sampleSearchSeconds:F1}, measurement {sample.sampleMeasurementSeconds:F1}"
+      $"Sample seconds: Projection Lives {sample.sampleProjectionSeconds:F1}, searches {sample.sampleSearchSeconds:F1}, agreement {sample.sampleAgreementSeconds:F1}, measurement {sample.sampleMeasurementSeconds:F1}"
       $"Projected Lives: {estimate.projectedLives:F0}"
       $"Projected hours on {threads} threads: {estimate.projectedHours:F2}" ]
     @ (if sample.sampleReachable then []

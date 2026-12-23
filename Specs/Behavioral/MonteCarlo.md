@@ -1155,7 +1155,10 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     Requirement. If it fails, that value's search resumes above it, as after a failing
     confirmation, and the Requirement is again the larger of the two values' amounts. This repeats
     until each value's search has passed at the Requirement, or either is unreachable. An amount
-    already tested keeps its result, as above. So every Requirement has passed on the validation
+    already tested keeps its result, as above. A candidate's Available and Total Requirements agree
+    separately, each where it is reachable under both values. A resumed search confirms the amount
+    it finds before the other value tests it; a value that passes at the other's amount tests
+    nothing above it. The one test is made whatever the confirmation count, zero included. So every Requirement has passed on the validation
     Future set under both correlation values. (Dan, 2026-12-23, agreeing with Hobson's
     recommendation on the sixth build's question 20: "I agree with both". Hobson's reason: a
     failure above a passing amount is what the confirmations exist to catch, and the walk over
@@ -1326,7 +1329,8 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     the first value, with its replays at the Requirement, which run once), and the present-position
     test (REQ-MC-12.10) under one correlation value are units of their own. (Replays with the
     first value's measurement: 2026-12-19) A candidate's agreement (REQ-MC-12.4) spans both
-    correlation values; it is a unit of its own, stored before the candidate's measurements.
+    correlation values; it is a unit of its own, stored before the candidate's measurements. Every
+    candidate has one under each set, also where there is nothing to test.
     (2026-12-23) A set's Projected Split and stored Projection Lives are stored
     with its first unit. Results that span candidates (the household's path, the position check,
     the percentile Lives, the chart's Lives, the counts of unsettled plans) are the Run's last
@@ -1347,13 +1351,14 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     search gave (its least tested amount at and above which every tested amount passes), and its
     shares are those its grid point's
     Lives gave (a point decided early counts only the Lives it ran). Once both values are done
-    the Requirement is REQ-MC-12.4's, and once it is measured its shares are the measurement's.
-    Until then, a value whose search did not test the Requirement has no shares there, and
-    `progress` says so.
+    the Requirement is the larger of their two amounts; a value whose search did not test it has
+    no shares there, and `progress` says so. Once the candidate's agreement is stored the
+    Requirement is REQ-MC-12.4's, with each value's shares from its own Lives there, and once it is
+    measured its shares are the measurement's. (Agreement: 2026-12-23)
     The hours left are the remaining units' Lives at the seconds per Life the stored units took.
     (2026-12-19) A remaining unit's Lives are not known until it runs, so they are estimated: its
-    Retirement Lives as the mean of the stored units of its kind (candidate, measurement,
-    present position, last; of every stored unit when none of its kind is), plus 2 × 2 × N
+    Retirement Lives as the mean of the stored units of its kind (candidate, agreement,
+    measurement, present position, last; of every stored unit when none of its kind is), plus 2 × 2 × N
     Projection Lives for each set whose Projection Lives have not yet run (the sensitivities that
     reuse the deciding set's share its). Each set's Projected Split is reported at every candidate
     once its first unit is stored. (2026-12-19)
@@ -1372,7 +1377,8 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     spouse's income, each alternate rules set as configured, parameter uncertainty); each set or
     sensitivity runs under the first correlation value, then the second, its candidates coarse to
     fine as above. A candidate's
-    measurement runs as soon as both its correlation values' units are stored; a present-position
+    agreement runs as soon as both its correlation values' units are stored, and its measurement
+    as soon as the agreement is; a present-position
     unit runs after its set's candidate units under that correlation value. (2026-12-19)
 - **REQ-MC-13.9** A Run keeps its configured threads busy. The Lives at one tested amount (and a
   measurement's, and the Projection Lives) are simulated in parallel across the threads, not one
@@ -1387,6 +1393,11 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     real-data Run averaged 1.6 of 8 cores over 43 hours (Hobson's measurement, 2026-12-23). Dan,
     2026-12-23, agreeing with Hobson's recommendation on the sixth build's question 21: "I agree
     with both".
+  - *The Life named.* One thread runs the units in REQ-MC-13.8's order; within a candidate's unit
+    or its agreement, the Available search before the Total, each search's amounts in the order it
+    tests them, and at each amount the replays in the configured order and then Lives in ascending
+    *n*. The replays at one amount run in parallel in the same way: those past the first that
+    fails are discarded. (2026-12-23)
 
 ## 14. The report
 
@@ -1398,7 +1409,7 @@ Layer 2 decision. (2026-12-17)
   Split; and, at the Available Requirement and at the Total Requirement, under each correlation
   value: the bankruptcy share with its standard error, the Stress-free share, the median Years
   Short among bankrupt Lives (none, not zero, when no Life is bankrupt) (2026-12-18), each replay's result, and the validation and test figures. How the Requirement was found (by
-  bisection, confirmed on up to the configured number of amounts above it, the search going on above any that failed), and
+  bisection, confirmed on up to the configured number of amounts above it, the search going on above any that failed, and the two correlation values made to agree on it), and
   every tested amount that failed above a passing one (REQ-MC-12.4). The sensitivities (REQ-MC-12.12). The Start State's Portfolio by tax
   treatment.
 - **REQ-MC-14.2** A chart over the candidates, under the deciding set: the Available Requirement and

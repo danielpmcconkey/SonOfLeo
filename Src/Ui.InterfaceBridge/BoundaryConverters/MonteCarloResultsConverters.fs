@@ -367,7 +367,7 @@ let private combineRows (a: RunRows) (b: RunRows) : RunRows =
       householdPath = a.householdPath @ b.householdPath
       unsettledPlans = a.unsettledPlans @ b.unsettledPlans }
 
-/// One unit's rows: a candidate unit's grid points, a measurement unit's measures (and, under the first correlation
+/// One unit's rows: a candidate unit's grid points, those an agreement added to them, a measurement unit's measures (and, under the first correlation
 /// value, the candidate's Requirements and the replays at them), a present-position unit's rows, or the last unit's
 /// rows that span candidates; with the group's Projection Lives and Projected Splits when it is the group's first unit
 /// stored. Together a Run's units give the rows of the whole Run.
@@ -389,31 +389,35 @@ let ``convert [UnitResult] to [RunRows]``
           assumptionSet = group.assumptionSet
           candidate = candidates.[k]
           search = search }
+    let gridPointsOf (set: UnitOrder.RunSet) (c: int) (k: int) (scans: (SearchKind * FiTest.PointResult[]) list) =
+        let group, kind = setOf set
+        let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlations.[c]
+        scans
+        |> List.collect (fun (search, points) ->
+            points
+            |> Array.toList
+            |> List.map (fun p ->
+                let point: GridPoint.GridPoint =
+                    { scopeId = scopeId
+                      candidate = candidates.[k]
+                      search = search
+                      amountToday = p.amount
+                      passed = p.passed
+                      decidedBy = decidedBy inputs.lives p
+                      livesEvaluated = p.livesSimulated
+                      bankruptCount = p.bankruptCount
+                      stressFreeCount = p.stressFreeCount
+                      bankruptLives = p.bankruptLives
+                      stressFreeLives = p.stressFreeLives }
+                point))
     let own: Result<RunRows, IAppError> =
         match unit.output with
         | FiTest.CandidateDone o ->
-            let group, kind = setOf o.candidateSet
-            let scopeId = scopeIdOf runId kind group.rulesVersion group.assumptionSet correlations.[o.candidateCorrelation]
-            let points =
-                o.scans
-                |> List.collect (fun (search, points) ->
-                    points
-                    |> Array.toList
-                    |> List.map (fun p ->
-                        let point: GridPoint.GridPoint =
-                            { scopeId = scopeId
-                              candidate = candidates.[o.candidateIndex]
-                              search = search
-                              amountToday = p.amount
-                              passed = p.passed
-                              decidedBy = decidedBy inputs.lives p
-                              livesEvaluated = p.livesSimulated
-                              bankruptCount = p.bankruptCount
-                              stressFreeCount = p.stressFreeCount
-                              bankruptLives = p.bankruptLives
-                              stressFreeLives = p.stressFreeLives }
-                        point))
-            Ok { emptyRows with gridPoints = points }
+            Ok { emptyRows with gridPoints = gridPointsOf o.candidateSet o.candidateCorrelation o.candidateIndex o.scans }
+        | FiTest.AgreementDone o ->
+            Ok
+                { emptyRows with
+                    gridPoints = o.addedScans |> List.mapi (fun c scans -> gridPointsOf o.agreementSet c o.agreementCandidate scans) |> List.concat }
         | FiTest.MeasurementDone o ->
             let group, kind = setOf o.measurementSet
             let k = o.measurementCandidate
@@ -637,7 +641,7 @@ type ProgressCorrelation =
 
 /// One search's Requirement once both correlation values are stored, with its shares under each value:
 /// the measurement's test set once measured, else the grid point's at the Requirement, which the value's search may not
-/// have tested (it has then no shares until it is measured).
+/// have tested until the candidate's agreement is stored (it has no shares there until then).
 type ProgressShares =
     { sharesCorrelation: float
       sharesBankrupt: float option
