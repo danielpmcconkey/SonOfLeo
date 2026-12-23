@@ -95,7 +95,7 @@ let bisect (gridSize: int) (confirmationCount: int) (test: int -> bool option) :
         | None -> None
 
 /// One correlation value's finished search, by grid index: every verdict it has, and the index it found.
-type Searched =
+type FinishedSearch =
     { verdicts: (int * bool) list
       found: int }
 
@@ -103,7 +103,7 @@ type Searched =
 /// larger as one more confirmation; a failure there resumes its search above it, and the larger of the two is taken
 /// again, until both have passed at it. Gives the index both passed at, or None when `test` does (the Run has failed).
 /// `test` is given 0 for the first value or 1 for the second, and an index that value has no verdict for.
-let agree (gridSize: int) (confirmationCount: int) (first: Searched) (second: Searched) (test: int -> int -> bool option) : int option =
+let agree (gridSize: int) (confirmationCount: int) (first: FinishedSearch) (second: FinishedSearch) (test: int -> int -> bool option) : int option =
     let verdicts = [| first; second |] |> Array.mapi (fun value searched -> Verdicts(searched.verdicts, test value))
     let rec settle (found: int[]) =
         if found.[0] = found.[1] then

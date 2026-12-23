@@ -169,7 +169,7 @@ type MoneySearchStoredTests(fixture: TestDataFixture, _cleanup: GappedRunsCleanu
                 let settled =
                     match first.foundIndex, second.foundIndex with
                     | Some foundFirst, Some foundSecond ->
-                        let searched (c: float) (tested: int list) (found: int) : GridSearch.Searched =
+                        let searched (c: float) (tested: int list) (found: int) : GridSearch.FinishedSearch =
                             { verdicts = tested |> List.map (fun i -> i, (verdict c i).Value); found = found }
                         GridSearch.agree
                             grid.Length

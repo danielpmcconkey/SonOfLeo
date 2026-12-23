@@ -4,7 +4,9 @@ Named from `Specs/Behavioral/MonteCarlo.md` alone, as edited at d909c29 (REQ-MC-
 file under `Src/`, no design or build report, and no test body was read, but for the opening lines (header, comments,
 `open`s, first helper lines) of `MoneySearch.fs` and `MoneySearchStored.fs` and three
 helper lines a search for names turned up. Existing test *names* were read. Each name
-is committed as a failing placeholder: 22 + 11 isolated, 6 integrated. "F7-C*n*" is a concern at the end.
+is committed as a failing placeholder: 22 + 11 isolated, 6 integrated.
+The tables are the first draft: the review at the end replaced, split and added names, and the files hold them as they
+stand. "F7-C*n*" is a concern at the end.
 
 ## Names: `Tests.Isolated/MonteCarlo/Agreement.fs`
 
@@ -195,4 +197,5 @@ files hold the names as replaced. In file order (Agreement 1-22, Threads 23-33, 
 
 Uncovered clauses it named, all added: an amount met again in a resumed search keeps its result; the Life named when a
 measurement's or the Projection Lives fail; eight Lives at once at an amount the agreement tests; a remaining agreement's
-Lives while none is stored. The committed files hold 48 names.
+Lives while none is stored. The committed files hold 48 names: 24, 14 and
+10 (the tenth, `REQ-MC-13.7 progress on a completed Run of model version 3.1…`, came from the code review after Src).

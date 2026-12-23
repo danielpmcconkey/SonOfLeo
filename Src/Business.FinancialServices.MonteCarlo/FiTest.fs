@@ -665,7 +665,7 @@ let private agreementPhase
             |> Option.map (fun point ->
                 added.[c].[i] <- point
                 point.passed)
-        let searched (points: PointResult[]) : GridSearch.Searched option =
+        let searched (points: PointResult[]) : GridSearch.FinishedSearch option =
             let indexOf (amount: float<usdToday>) = Array.BinarySearch(amounts, amount)
             leastPassingOf points
             |> Option.map (fun least ->
@@ -689,7 +689,6 @@ let private agreementPhase
 let private fullSets
     (ctx: Context)
     (sets: int)
-    (cost: int)
     (keyFor: int -> int -> int[])
     (requestFor: int -> int -> LifeRequest)
     : Result<RetirementOutcome[][], MonteCarloError> =
@@ -699,7 +698,7 @@ let private fullSets
         let set = item / lives
         let n = item % lives + 1
         retire ctx (keyFor set n) (requestFor set n) |> Option.iter (fun outcome -> outcomes.[set].[n - 1] <- outcome)
-    runPhase ctx (Array.create (sets * lives) cost) work |> Result.map (fun () -> outcomes)
+    runPhase ctx (Array.create (sets * lives) 1) work |> Result.map (fun () -> outcomes)
 
 // The candidate's replays at each of several Requirements, lived on for the records, in parallel over all of them.
 let private replayRecords
@@ -1128,7 +1127,7 @@ let private measurementUnit
           candidate = ctx.candidates.[k]
           pair = pair search split amount
           stopAtWindowEnd = false }
-    fullSets ctx items.Length (monthsLived ctx k) keyFor requestFor
+    fullSets ctx items.Length keyFor requestFor
     |> Result.bind (fun outcomes ->
         (if c = 0 then replayRecords ctx reached.Length replayKeyFor replayRequestFor k else Ok [||])
         |> Result.map (fun replayed -> outcomes |> Array.map TestShare.measure, replayed))
@@ -1192,7 +1191,7 @@ let private presentUnit
           candidate = next
           pair = Unrescaled
           stopAtWindowEnd = false }
-    fullSets ctx futureSets.Length 1 (fun fs n -> [| groupIndex; phasePresentPosition; c; fs; n |]) requestFor
+    fullSets ctx futureSets.Length (fun fs n -> [| groupIndex; phasePresentPosition; c; fs; n |]) requestFor
     |> Result.bind (fun measured ->
         // The replays run once, under the first correlation value; under another, the verdict reads whether they passed.
         (if firstCorrelationReplaysPassed.IsNone then
@@ -1556,10 +1555,11 @@ type EstimateSample =
       sampleMeasurementLives: int64
       sampleMeasurementSeconds: float }
 
-/// Runs, as a Run does, the deciding set's Projection Lives, then one candidate's units under both correlation values: its
-/// searches, their agreement and its measurement. The candidate is the middle one; where a search there is unreachable, which costs almost
-/// nothing, it is the one halfway from there to the last, and so on to the last. Each part is timed apart by the caller's `time` (which runs the work it is
-/// given and returns its seconds), on `parallelism` threads, so the seconds include what a unit's threads leave idle.
+/// Runs, as a Run does, the deciding set's Projection Lives, then one candidate's units under both correlation values:
+/// its searches, their agreement and its measurement. The candidate is the middle one; where a search there is
+/// unreachable, which costs almost nothing, it is the one halfway from there to the last, and so on to the last. Each
+/// part is timed apart by the caller's `time` (which runs the work it is given and returns its seconds), on
+/// `parallelism` threads, so the seconds include what a unit's threads leave idle.
 let estimateSample
     (inputs: FiTestInputs)
     (runner: ILifeRunner)

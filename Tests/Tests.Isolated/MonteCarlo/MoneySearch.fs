@@ -1043,11 +1043,11 @@ let ``REQ-MC-14.7 a stored Run of a model version before the halving search is g
     check.Equal("3.0, 3.1", [ "not used: this Run tested every amount"; "2" ], [ shown { major = 3; minor = 0 }; shown { major = 3; minor = 1 } ])
 
 [<Fact>]
-let ``REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having tested whether both correlations pass at its Requirements, and Runs of 3.0 and 3.2 are not`` () =
+let ``REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having made its two correlations' searches agree, and Runs of 3.0 and 3.2 are not`` () =
     let check = Check()
     let textOf (minor: int) =
         reportedWith [] (fun r -> { r with stored = { r.stored with run = { r.stored.run with modelVersion = { major = 3; minor = minor } } } }) |> Report.textOf
-    let untested = "this Run did not test whether the one that found the smaller amount also passes at the larger, so the Requirement may not hold under both."
+    let untested = "this Run did not make the two agree: where a validation row of the measurements misses a threshold, the Requirement does not hold under that correlation."
     check.Equal("said by 3.0, 3.1, 3.2", [ false; true; false ], [ 0; 1; 2 ] |> List.map (fun minor -> (textOf minor).Contains untested))
     // A 3.2 Run says that they agreed; neither earlier version does.
     let agreed = "until both have passed at the Requirement."

@@ -14,9 +14,9 @@ let current = { major = 3; minor = 2 }
 /// Whether a Run of this version tested every amount on its grids, as every version before 3.1 did.
 let testedEveryGridAmount (version: ModelVersion) : bool = (version.major, version.minor) < (3, 1)
 
-/// Whether every Requirement of a Run of this version passed under both correlation values: every version before 3.1
-/// tested both at every amount, 3.1 tested each value's own search alone, and from 3.2 the searches agree.
-let requirementsPassedUnderBothCorrelations (version: ModelVersion) : bool = (version.major, version.minor) <> (3, 1)
+/// Whether a Run of this version makes the two correlation values' searches agree on each Requirement, as every version
+/// from 3.2 does. (Before 3.1 there was nothing to agree on: both values were tested at every amount.)
+let correlationsAgree (version: ModelVersion) : bool = (version.major, version.minor) >= (3, 2)
 
 type PolicyId = { name: string; version: int }
 

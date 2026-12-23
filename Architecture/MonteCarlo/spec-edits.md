@@ -328,7 +328,7 @@ The test agent's concerns are in `Tests/Tests.Isolated/MonteCarlo/names/f7-names
 | F7-2 | REQ-MC-13.6 | Every candidate has one agreement unit under each set, also where there is nothing to test. | Units are counted before any runs (C7). |
 | F7-3 | REQ-MC-13.7 | Between the second value's unit and the agreement, `progress` gives the larger of the two amounts, as before; after the agreement, the agreed amount with each value's own shares. Agreement is a kind of unit of its own for the hours left. | R-3 left this requirement as it was (C6). |
 | F7-4 | REQ-MC-13.8 | The agreement runs as soon as both values' units are stored, and the measurement as soon as the agreement is. | It still said the measurement follows the two units directly, which REQ-MC-13.6 now forbids (C6). |
-| F7-5 | REQ-MC-13.9, *The Life named* | The order one thread takes, which decides the Life a failing Run names; replays at one amount run in parallel under the same rule. | "The Life one thread would have named" needs the order (C9). |
+| F7-5 | REQ-MC-13.9, *The Life named* | The order one thread takes, which decides the Life a failing Run names; replays at one amount run in parallel under the same rule; a measurement's Lives in the order the Run already used. | "The Life one thread would have named" needs the order (C9). |
 | F7-6 | REQ-MC-14.1 | "How the Requirement was found" includes the agreement. | The report explains the method (C12). |
 
 Rulings with no spec edit:
@@ -341,6 +341,6 @@ Rulings with no spec edit:
   how it is built.
 - **C10** (what "identical" leaves out): ids, times and the thread count.
 - **C11, C12** (a Requirement found by 3.1 was not agreed, and is compared with a later one as like with like): by
-  REQ-MC-13.3 the change is minor, so it is. A report of a stored 3.1 Run now says that Run did not test whether both
-  correlations pass at its Requirements.
+  REQ-MC-13.3 the change is minor, so it is. A report of a stored 3.1 Run now says its two searches
+  were not made to agree, and that a validation row that misses a threshold means the Requirement does not hold there.
 - **C13** (what the unsettled-plan counts cover): what one thread counts.

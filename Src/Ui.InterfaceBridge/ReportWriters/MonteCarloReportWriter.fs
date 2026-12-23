@@ -503,10 +503,10 @@ let private searchText (view: View) : string =
             | 1 -> "The grid amount directly above it was then tested to confirm it, unless that is the ceiling; if it failed, the search went on above it."
             | n -> $"Up to {n} grid amounts directly above it, as many as lie below the ceiling, were then tested to confirm it; if one failed, the search went on above it."
         let across =
-            if ModelVersion.requirementsPassedUnderBothCorrelations view.run.modelVersion then
+            if ModelVersion.correlationsAgree view.run.modelVersion then
                 "Each correlation is searched on its own; the one that found the smaller amount then tests the larger, and if it fails there its search goes on above it, until both have passed at the Requirement."
             else
-                "Each correlation was searched on its own, and this Run did not test whether the one that found the smaller amount also passes at the larger, so the Requirement may not hold under both."
+                "Each correlation was searched on its own, and this Run did not make the two agree: where a validation row of the measurements misses a threshold, the Requirement does not hold under that correlation."
         $"Each search tests the grid's ceiling, then halves the grid between the largest amount known to fail and the smallest known to pass until it finds the least passing amount. {confirmed} Amounts the search did not test have no figures. {across}"
 
 let private howToRead (view: View) : string =

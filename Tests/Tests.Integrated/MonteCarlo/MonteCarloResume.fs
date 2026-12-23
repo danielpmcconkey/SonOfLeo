@@ -117,6 +117,17 @@ module Resume =
                 [ { name = "@run_id"; value = UniqueId runId } ]
                 ExactlyOne)
 
+    /// Deletes a stored Run's units whose names begin as given with plain SQL, as a Run made before that kind of unit was
+    /// has none.
+    let deleteUnits (runId: Guid) (nameBegins: string) =
+        within true (fun t ->
+            executeResultsNonQuery
+                t
+                "delete from montecarlo.run_unit where run_id = @run_id and starts_with(unit_name, @name_begins);"
+                [ { name = "@run_id"; value = UniqueId runId }
+                  { name = "@name_begins"; value = CharString nameBegins } ]
+                AnyQuantityIsAcceptable)
+
     /// Clears the per-Life outcomes of a stored Run's grid points with plain SQL, as a Run stored before they were kept
     /// holds none (REQ-MC-12.14's fallback).
     let clearLifeOutcomes (runId: Guid) =

@@ -40,7 +40,7 @@ Threads' lines are of its final text; two of its tests gained checks after the f
 | `MoneySearch` `REQ-MC-12.4 on the invented exemplar, a search with no failing confirmation tests at most one, plus the base-2 logarithm of its grid's size rounded u…` | 1–3 | 904, 905, 906 |
 | `MoneySearch` `REQ-MC-12.4 the amounts each correlation value's own search tests, before the two values agree, follow from that value's own outcomes: changing the o…` | 1–4 | 487, 489, 487, 489 |
 | `MoneySearch` `REQ-MC-12.6 REQ-MC-12.4 at a Requirement one correlation value's own search never tested, only the agreement, all N validation Lives are run under th…` | 1–6 | 670, 672, 914, 917, 918, 919 |
-| `MoneySearch` `REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having tested whether both correlations pass at its Requirements, and Ru…` | 1–2 | 1051, 1054 |
+| `MoneySearch` `REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having made its two correlations' searches agree, and Ru…` | 1–2 | 1051, 1054 |
 | `MoneySearch` `the run-time estimate is the sampled candidate's searches, their agreement and its measurement times the Run's candidates and searched variants, plus…` | 1–6 | 985, 986, 987, 991, 992, 994 |
 | `Threads` `REQ-MC-13.9 REQ-MC-12.4 where Lives return errors at an amount only the agreement tests, in both of a candidate's searches, the Run names, on two thr…` | 1–4 | 452, 453, 452, 453 |
 | `Threads` `REQ-MC-13.9 REQ-MC-6.4 on one thread, two threads, eight threads and in a shuffled order, the FI test's results are identical bit for bit, each teste…` | 1–18 | 194, 195, 196, 198, 199, 201, 202, 203, … (10 lines) |

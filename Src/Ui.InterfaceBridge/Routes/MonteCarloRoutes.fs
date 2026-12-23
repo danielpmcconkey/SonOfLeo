@@ -746,7 +746,7 @@ let progress (runId: Guid) (asJson: bool) : Result<string, IAppError> =
                 match header.status with
                 | Ended(RunCompleted, _) -> true
                 | _ -> false
-            let view = ``convert [stored progress] to [Progress]`` runId complete prepared.fiTestInputs units points splits measures wrongWay
+            let view = ``convert [stored progress] to [Progress]`` runId header.modelVersion complete prepared.fiTestInputs units points splits measures wrongWay
             if asJson then MonteCarloProgressWriter.toJson view else Ok(MonteCarloProgressWriter.toText view)))
 
 /// report: the stored Run's report, from stored content only.

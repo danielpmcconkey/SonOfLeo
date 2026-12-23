@@ -685,6 +685,7 @@ type Progress =
 /// candidate's figures read from its stored grid points and measurements.
 let ``convert [stored progress] to [Progress]``
     (runId: Guid)
+    (version: ModelVersion.ModelVersion)
     (complete: bool)
     (inputs: FiTest.FiTestInputs)
     (units: RunUnit.RunUnit list)
@@ -696,7 +697,9 @@ let ``convert [stored progress] to [Progress]``
     let groups = FiTest.groupsOfRun inputs |> List.toArray
     let candidates = inputs.candidates |> List.toArray
     let correlations = [| inputs.firstCorrelation; inputs.secondCorrelation |]
-    let all = FiTest.unitsOf inputs |> List.map (fun key -> FiTest.unitNameOf inputs key, key)
+    // A Run of a version whose searches do not agree has no agreement units, stored or to come.
+    let hasUnit (key: UnitOrder.UnitKey) = UnitOrder.kindOf key <> UnitOrder.AgreementKind || ModelVersion.correlationsAgree version
+    let all = FiTest.unitsOf inputs |> List.filter hasUnit |> List.map (fun key -> FiTest.unitNameOf inputs key, key)
     let doneNames = units |> List.map _.unitName |> Set.ofList
     let remaining = all |> List.filter (fun (name, _) -> not (doneNames.Contains name))
     let keyOf = all |> Map.ofList

@@ -21,11 +21,11 @@ open Xunit
 //
 // The Run is MoneySearchStored.fs's: two candidates, one Assumption Set and two sensitivities, N = 1,000, $1,000 steps to a
 // $20,000 ceiling, a confirmation count of 2, one replay start month. Its Lives' outcomes at a tested pair are chosen here,
-// so what each search and each agreement tests is worked by hand below. Five such Runs are shared, made on first use and
+// so what each search and each agreement tests is worked by hand below. Six such Runs are made, five of them shared, on first use and
 // deleted when the class's tests are done: one uninterrupted on one thread, its progress read after each unit; one stopped
 // after four units (just before the first candidate's agreement) and one after five (just after it), on four threads, each
 // read as it stood stopped and then resumed to its end; and two made again from the first one's stored inputs, on eight
-// threads and on two. Every assertion goes through MonteCarloResume's Check, so MC_PERTURB=n perturbs the n-th.
+// threads and on two. The sixth is turned into one of model version 3.1. Every assertion goes through MonteCarloResume's Check, so MC_PERTURB=n perturbs the n-th.
 
 module Agreed =
     open Harness
@@ -151,6 +151,15 @@ module Agreed =
             let p = header original.uninterruptedId |> MonteCarloRoutes.sourcesOf |> Result.bind MonteCarloRoutes.prepare |> orFail
             let runId, e = wholeOn (scriptedRecorder p) threads shared ignore p
             snapshot runId e.directory)
+
+    /// The progress of a completed Run as model version 3.1 stored it, which had no agreement units: the same Run made again,
+    /// its header's version changed and its agreement units deleted. In its own Run, as it changes the rows.
+    let progressOfVersion31 (fixture: TestDataFixture) : JsonNode =
+        let p = prepared fixture
+        let runId, _ = wholeOn (scriptedRecorder p) 4 shared ignore p
+        setColumn runId "model_minor" "1"
+        deleteUnits runId "agreement|"
+        progressJson runId
 
     /// The Run stopped after k units, what was stored and what progress said then, and the same Run resumed to its end.
     type StoppedThenResumed =
@@ -365,6 +374,15 @@ type AgreementStoredTests(fixture: TestDataFixture, _cleanup: AgreedRunsCleanup)
         // The same of a Run stopped on either side of the first.
         check.Equal<int * int>((4, 29), units (stoppedAfter fixture 4).progressThen, fun (d, r) -> d + 1, r)
         check.Equal<int * int>((5, 28), units (stoppedAfter fixture 5).progressThen, fun (d, r) -> d, r + 1)
+
+    [<Fact>]
+    member _.``REQ-MC-13.7 progress on a completed Run of model version 3.1, whose units held no agreement, counts no unit remaining and no hours left`` () =
+        let check = Check()
+        let json = progressOfVersion31 fixture
+        // The 33 units above less the 6 agreements.
+        check.Equal<int>(27, json.["unitsDone"].GetValue<int>(), (+) 1)
+        check.Equal<int>(0, json.["unitsRemaining"].GetValue<int>(), (+) 1)
+        check.Equal<float>(0.0, json.["hoursLeft"].GetValue<float>(), (+) 1.0)
 
     [<Fact>]
     member _.``REQ-MC-13.7 progress takes a remaining agreement's Lives as the mean of the stored agreements' Lives, where the other kinds' means differ`` () =

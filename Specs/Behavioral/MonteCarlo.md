@@ -1397,7 +1397,8 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     or its agreement, the Available search before the Total, each search's amounts in the order it
     tests them, and at each amount the replays in the configured order and then Lives in ascending
     *n*. The replays at one amount run in parallel in the same way: those past the first that
-    fails are discarded. (2026-12-23)
+    fails are discarded. A measurement's Lives go by Future set (validation, then test), then *n*,
+    then the search. (2026-12-23)
 
 ## 14. The report
 
