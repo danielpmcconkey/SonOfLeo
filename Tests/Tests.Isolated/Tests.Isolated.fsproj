@@ -86,6 +86,8 @@
     <Compile Include="MonteCarlo\RunChecks.fs" />
     <Compile Include="MonteCarlo\Sanity.fs" />
     <Compile Include="MonteCarlo\MoneySearch.fs" />
+    <Compile Include="MonteCarlo\Agreement.fs" />
+    <Compile Include="MonteCarlo\Threads.fs" />
   </ItemGroup>
 
   <ItemGroup>
