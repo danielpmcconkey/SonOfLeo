@@ -1191,3 +1191,139 @@ None. Every earlier question is answered or recorded (§11.1), and the build hit
   `202612191200` and `202612191300` if not yet applied.
 - The bench harness for §11.4 (and the stopped §11.5 runs) was a throwaway console project outside the repository (it prepares the
   exemplar through `MonteCarloRoutes.prepareOn` and calls `estimateOf` and `FiTest.run`); its logs are not in the repo. The §11.4 hours are `estimateOf`'s figures.
+
+---
+
+## 13. Sixth build: the money search bisects (branch `montecarlo-build-6`)
+
+Branch `montecarlo-build-6`, made from `montecarlo-build-5`. `main` was not touched. There is no §12: the fifth build
+did not add a section to this report. Everything below is on the invented exemplar; no household facts were used. The
+process was the original brief's: the tests were named from the spec before the Src was read (`names/f6-names.md`),
+each was seen to fail (`names/f6-seen-to-fail.md`), and every spec edit is logged in `spec-edits.md` under "Sixth
+build".
+
+**In short.** On three exemplar candidates the new search found the same six amounts as the old walk, testing 53
+amounts instead of 546, in about a fifth of the time. `estimate` was 5% under the measured Run. The model version is
+3.1. There are two questions for Dan (§13.8).
+
+### 13.1 Every spec edit
+
+All are in `Specs/Behavioral/MonteCarlo.md`. None changes the rule Dan wrote.
+
+| # | Where | What changed | Why |
+|---|---|---|---|
+| F6-1 | REQ-MC-12.4, *Example* | The worked example's first middle is $1,450,000, not $1,500,000, and all nine amounts are listed. | By the rule as written, sixty amounts lie below the ceiling, zero included, and the lower middle is $1,450,000. The example had treated zero as already failed. |
+| F6-2 | REQ-MC-12.4, *The search* | An amount the search comes to again keeps its result, is not simulated again, and counts among the confirmations. | The text did not say. No result depends on it. |
+| F6-3 | REQ-MC-12.4, *The search* | A confirmation count that is negative or not a whole number fails the Run before any Life, naming it. | From the brief. |
+| F6-4 | REQ-MC-12.4 | The Requirement is the amount *The search* gives. | After a failing confirmation, that is above a lower amount that passed; "the least amount that passes" would name the lower one. |
+| F6-5 | REQ-MC-12.4, 12.6 | Where one correlation value's search never tested the Requirement, its figures there are the measurement's. | The two values search apart, and the larger amount is the Requirement. The measurement already runs every validation Life there under both, so nothing extra is simulated. See question 20. |
+| F6-6 | REQ-MC-12.4 *The grid*, 13.7 | "Every grid amount" becomes "every tested amount"; `progress` says when a value's search did not test the Requirement. | Untested amounts have no result. |
+| F6-7 | REQ-MC-14.1 (what the report shows) | The report says how the Requirement was found and lists the failing amounts above a passing one. | From the brief; section 14 did not say it. |
+| F6-8 | REQ-MC-12.6 (the validation futures) | Where the validation shares at a Requirement miss the thresholds under the value that never tested it, the report says so, and the Requirement stands. | The old walk tested both values at every amount. See question 20. |
+
+### 13.2 What was built
+
+- **The search** follows REQ-MC-12.4. What happens at one amount (replay, early stop, both verdicts, the measurement at
+  the Requirement) is as it was.
+- **`confirmationCount`** sits beside `gridBands`, `gridCeiling` and `availableCeiling`. The default is 2, and the
+  exemplar states 2.
+- **Gaps.** Only tested amounts are stored. The report, `progress`, the curve, the failures above a pass and the
+  more-money-is-never-worse check (REQ-MC-12.14) all read the tested amounts and nothing else. The database schema did
+  not change, so there is no migration to apply.
+- **Runs stored by an older version** are still reported as having tested every amount.
+
+### 13.3 Model version: 3.1
+
+The minor part was bumped, from 3.0. The rule (REQ-MC-13.3) bumps the major part when what a Life does changes. Here a
+Life does exactly what it did, and only which amounts get Lives changed. The `LifeExactness` hash is unchanged.
+
+### 13.4 Old walk against new search, measured
+
+Exemplar, Vanguard set, correlation −0.3, N = 1,000, the default bands, Total ceiling $3.75 M, Available ceiling
+$3.25 M, four threads. Each row covers one candidate's two searches.
+
+| Candidate | Available / Total amount found, old and new | Amounts tested, old → new | Lives, old → new | Seconds, old → new |
+|---|---|---|---|---|
+| 2031-07 | $2.60 M / $3.25 M, the same | 182 → 17 | 58,711 → 13,696 | 1,198 → 257 |
+| 2032-07 | $2.35 M / $2.95 M, the same | 182 → 18 | 66,411 → 15,076 | 1,251 → 247 |
+| 2033-07 | $2.05 M / $2.55 M, the same | 182 → 18 | 75,232 → 15,314 | 1,294 → 243 |
+| **All three** | **six of six the same** | **546 → 53** | **200,354 → 44,086** | **3,743 → 747** |
+
+- That is about 10 times fewer amounts, 4.5 times fewer Lives and 5 times less time. Lives fall less than amounts
+  because the old walk already dropped a failing amount after about 250 Lives.
+- The old walk was monotone in all six searches: no amount failed above a passing one. At every amount both versions
+  tested, the counts were identical.
+- The old walk's times may be up to about 10% too high, because builds and tests were running on the machine's other two
+  cores. Per Life it took 18.7 ms against the new search's 16.9 ms. The Lives are the clean comparison.
+- Only the −0.3 correlation was compared on this larger grid. A test in the suite compares both values, end to end, on
+  a coarser exemplar grid.
+
+### 13.5 `estimate` against a measured Run
+
+The same three candidates, with one Assumption Set, both correlation values and the sensitivities, run in full:
+
+| | Lives | Wall time, 4 threads |
+|---|---|---|
+| `estimate`, made before the Run | 440,888 | 5,776 s |
+| Measured | 467,528 | 6,069 s |
+| Difference | 6% under | **5% under** |
+
+In that whole Run each search tested 8 to 10 amounts, and no confirmation failed.
+
+**Why the old estimate was about four times too low.** It divided one thread's time by the number of processors. But
+units run one at a time, and a candidate's unit has only two pieces of work, its Available and its Total search, so it
+never keeps more than two threads busy. `estimate` now runs one middle candidate's real units on the real thread count
+and scales up from their wall time. The price is that `estimate` itself takes longer: 8 minutes here.
+
+**Limits.** It assumes the sampled candidate is typical. It was checked on 4 threads, not on Dan's 8. This build did not
+measure how long Dan's real Run will take, and the ratio above should not be read as a promise for it.
+
+### 13.6 Independent reviews
+
+- **Names.** A separate reviewer graded the first 47 names: 39 scored 90 or more. The 8 weak names were replaced and one
+  uncovered clause was named, all before the Src was written.
+- **Code.** A separate reviewer raised 11 findings, 5 medium and 6 low. All were fixed, with tests. The main ones: a
+  validation miss was not flagged in the report (now F6-8); `estimate` was wrong when its sample candidate was
+  unreachable; the report's wording was untrue at the ceiling and after a failed confirmation; older stored Runs were
+  shown a confirmation count they never had.
+
+### 13.7 Tests and checks
+
+| Gate | Result |
+|---|---|
+| Build | 0 warnings, 0 errors |
+| Isolated | 1,926 / 1,926 |
+| Integrated | 1,951 / 1,951 |
+| `Checks/run-all.sh` | 15 pass; traceability skipped (off `main`) |
+
+- **New tests:** 48 names from the spec, plus 4 written beside them and 3 from the code review. They are in
+  `MoneySearch.fs` and `MoneySearchStored.fs`, with a few in the existing files.
+- **Seen to fail:** every new or changed assertion that could be perturbed was. Eight deliberate faults were also put
+  into the search itself. Seven were caught at once; the eighth was caught after one test was strengthened.
+- **Existing tests renegotiated:** those that encoded the walk over every amount. One was retired and replaced, some were
+  renamed (mostly "grid amount" to "tested amount"), and others kept their names with changed bodies. Each is listed
+  with its reason in `names/f6-seen-to-fail.md`.
+
+**A limit that follows from the decision:** the more-money-is-never-worse check now sees about nine amounts per search,
+most of them near the boundary. A cliff elsewhere on the grid would not be seen.
+
+### 13.8 Questions for Dan
+
+None of the five escalation triggers was hit, and nothing is waiting on these.
+
+**20. Should a Requirement move up when it misses on the validation futures under the correlation that never tested
+it?** The Requirement is the larger of the two correlations' amounts. The other correlation found a smaller amount, so
+it may never have tested the larger one. The old walk had always tested both. Today the report flags the miss and the
+Requirement stands. Moving it up would be safer against retiring too early, but it would change what the test tells the
+household, so it was not done.
+
+**21. Should the Lives inside one search run in parallel?** Because a candidate's unit uses at most two threads (§13.5),
+about three quarters of an 8-core machine sits idle during the searches. Running a search's Lives in parallel could
+keep every result identical and cut the time further. It was outside this brief ("Only which amounts get tested
+changes"), so it was not done. Recommended as the next speed step.
+
+### 13.9 Housekeeping
+
+- The bench for §13.4 and §13.5 was a throwaway console project outside the repository, and its logs are not in the repo.
+- A Run can only be resumed or rerun by the code version that started it, as before. A Run started before this build
+  cannot be continued on it, so the next Run starts fresh.
