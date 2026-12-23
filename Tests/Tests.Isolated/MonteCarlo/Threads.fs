@@ -21,7 +21,7 @@ let ``REQ-MC-13.9 on any number of threads the Lives counted at a tested amount 
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-13.9 REQ-MC-9.2 a Life simulated past the one that decides its amount, with an unsettled plan, adds nothing to the count of unsettled plans`` () =
+let ``REQ-MC-13.9 REQ-MC-9.2 the count of unsettled plans is exactly that of the Lives up to and including the one that decides each amount, where Lives simulated past it have unsettled plans too`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -32,11 +32,19 @@ let ``REQ-MC-13.9 a Life past the one that decides its amount that was simulated
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-13.9 where several Lives at one amount fail, some at or before the Life that would decide it and some past it, the Run names the lowest-numbered of them on one thread, two threads, eight threads and in a shuffled order, though a higher one fails first`` () =
+let ``REQ-MC-13.9 where several Lives at one amount return errors, at least one before its verdict is settled and at least one after, the Run names the lowest-numbered of them on one thread, two threads, eight threads and in a shuffled order, though a higher-numbered one errors first`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-13.9 REQ-MC-12.4 where Lives fail at an amount only the agreement tests, under both of a candidate's searches, the Run names the same Life on two threads, eight threads and in a shuffled order as on one thread`` () =
+let ``REQ-MC-13.9 REQ-MC-12.4 where Lives return errors at an amount only the agreement tests, in both of a candidate's searches, the Run names, on two threads, eight threads and in a shuffled order, the Life one thread names: the lowest-numbered failing Life of the Available search`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-13.9 where several Lives of one measurement return errors, the Run names the same Life on two threads, eight threads and in a shuffled order as on one thread`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-13.9 where several Projection Lives return errors, the Run names the same Life on two threads, eight threads and in a shuffled order as on one thread`` () =
     Assert.Fail "placeholder: not yet written"
 
 // =============================================================================
@@ -44,6 +52,10 @@ let ``REQ-MC-13.9 REQ-MC-12.4 where Lives fail at an amount only the agreement t
 
 [<Fact>]
 let ``REQ-MC-13.9 with eight threads configured and one search running, eight Lives at one tested amount are in progress at once: Lives that each wait for eight to have started all finish`` () =
+    Assert.Fail "placeholder: not yet written"
+
+[<Fact>]
+let ``REQ-MC-13.9 with eight threads configured, eight Lives at an amount the agreement tests are in progress at once: Lives that each wait for eight to have started all finish`` () =
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
@@ -55,5 +67,5 @@ let ``REQ-MC-13.9 with eight threads configured, eight Projection Lives are in p
     Assert.Fail "placeholder: not yet written"
 
 [<Fact>]
-let ``REQ-MC-13.9 never more Lives are in progress at once than the configured threads, though a candidate's two searches run together`` () =
+let ``REQ-MC-13.9 never more Lives are in progress at once than the configured threads, in a candidate's two searches together, its agreement, a measurement or the Projection Lives`` () =
     Assert.Fail "placeholder: not yet written"

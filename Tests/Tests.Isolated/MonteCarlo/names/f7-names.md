@@ -179,3 +179,20 @@ True of a search alone, or on some set-ups; step 9 must check what the bodies ru
 - **F7-C13 Which Lives the unsettled-plan counts cover.** REQ-MC-9.2 says "the Run counts the unsettled plans in each
   Assumption Set" but not whether a Life run at several amounts, or again by the measurement, counts each time. Read:
   whatever one thread counts, the agreement's counted Lives included.
+
+## Independent review (step 7, by an agent that had seen neither the reasoning nor the Src)
+
+It read the grader prompt, the requirement text and the 39 names. 17 scored 90 or more, 22 between 74 and 89. Every
+finding was taken before any Src was read by the test side or committed; the tables above keep the first drafts, the
+files hold the names as replaced. In file order (Agreement 1-22, Threads 23-33, stored 34-39):
+
+| Names | Finding | Settled |
+|---|---|---|
+| 2, 34, 37 | two claims in one name | split in two |
+| 17, 4, 28 | ambiguous ("the smaller value", "the first value", "fail") | reworded |
+| 6, 26, 14, 22 | one-sided: a trivial wrong answer satisfies it | closed (the amount directly below failed; the exact count; the exact amount) |
+| 5, 12, 13, 15, 16, 19, 21, 29, 33, 36, 38 | missing or unclear condition | reworded |
+
+Uncovered clauses it named, all added: an amount met again in a resumed search keeps its result; the Life named when a
+measurement's or the Projection Lives fail; eight Lives at once at an amount the agreement tests; a remaining agreement's
+Lives while none is stored. The committed files hold 48 names.
