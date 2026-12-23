@@ -1149,8 +1149,18 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
     candidate is **reachable** when both its Requirements are. Every tested amount that fails above a
     passing one is reported. The search runs under each correlation value, the tested pairs taking
     the one Projected Split; each Requirement is the larger of the two. A Requirement unreachable
-    under either value is unreachable. The value whose search gave the smaller amount may never have
-    tested the larger; its figures at the Requirement are the measurement's (REQ-MC-12.6).
+    under either value is unreachable.
+  - *Agreement.* The value whose search gave the smaller amount may never have tested the larger.
+    It then tests it, as one more confirmation. If it passes, that value has passed at the
+    Requirement. If it fails, that value's search resumes above it, as after a failing
+    confirmation, and the Requirement is again the larger of the two values' amounts. This repeats
+    until each value's search has passed at the Requirement, or either is unreachable. An amount
+    already tested keeps its result, as above. So every Requirement has passed on the validation
+    Future set under both correlation values. (Dan, 2026-12-23, agreeing with Hobson's
+    recommendation on the sixth build's question 20: "I agree with both". Hobson's reason: a
+    failure above a passing amount is what the confirmations exist to catch, and the walk over
+    every amount, which tested both values everywhere, moved the Requirement above any such
+    failure.)
   - *Why bisection, not every amount:* Dan, 2026-12-22: "it's never a bad thing to have too
     much money. those cliffs come about due to mismanagement in real life. the simulator is dumb
     and can't project things like large RMDs or IRMAA penalties very well. But you and I can when
@@ -1178,12 +1188,10 @@ Version 1's rules data, with a source for every value, is `Specs/Data/MonteCarlo
 - **REQ-MC-12.6** Each Future set has the configured number N of Futures, and so of Lives for each
   candidate and pair; N below 1,000 fails the Run before any Life is simulated. The Requirement
   is searched on the validation Future set. At each Requirement every Life of the validation set is
-  run under both correlation values, whether or not that value's search tested the amount, and the
+  run under both correlation values, and the
   bankruptcy and Stress-free shares are measured once on the test Future set and reported beside the validation figures, each
   share *p* with its standard error √(*p*(1 − *p*)/N). The
-  test shares are measured under both correlation values. Where the validation shares at a
-  Requirement miss REQ-MC-12.2's thresholds under the value whose own search did not test it, the
-  report says so; the Requirement stands. A test share is reported as failing
+  test shares are measured under both correlation values. A test share is reported as failing
   when, under either, it misses its threshold by more than two of its own standard errors (*p* the
   test share). (2026-12-18)
   - *Why:* the search stops at the least passing amount, so the validation shares sit at their
@@ -1317,7 +1325,9 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
   - A candidate's measurement at its Requirement (REQ-MC-12.6) under one correlation value (under
     the first value, with its replays at the Requirement, which run once), and the present-position
     test (REQ-MC-12.10) under one correlation value are units of their own. (Replays with the
-    first value's measurement: 2026-12-19) A set's Projected Split and stored Projection Lives are stored
+    first value's measurement: 2026-12-19) A candidate's agreement (REQ-MC-12.4) spans both
+    correlation values; it is a unit of its own, stored before the candidate's measurements.
+    (2026-12-23) A set's Projected Split and stored Projection Lives are stored
     with its first unit. Results that span candidates (the household's path, the position check,
     the percentile Lives, the chart's Lives, the counts of unsettled plans) are the Run's last
     unit, computed after every other from stored values and values regenerated from the Run's
@@ -1364,6 +1374,19 @@ The results tables are a Layer 2 decision, not this spec's. (2026-12-17)
     fine as above. A candidate's
     measurement runs as soon as both its correlation values' units are stored; a present-position
     unit runs after its set's candidate units under that correlation value. (2026-12-19)
+- **REQ-MC-13.9** A Run keeps its configured threads busy. The Lives at one tested amount (and a
+  measurement's, and the Projection Lives) are simulated in parallel across the threads, not one
+  after another. The decision at an amount is still made on Lives 1 to *k* in ascending *n*, as on
+  one thread: a Life simulated beyond the one that decides it is discarded, and is not counted,
+  stored or reported, nor in the counts of unsettled plans. A discarded Life never fails the Run;
+  a failing Run names the Life one thread would have named. Every stored result and report,
+  including the Lives each tested amount counted, is identical on any number of threads
+  (REQ-MC-6.4, REQ-MC-13.4).
+  - *Why:* a candidate's unit holds at most two searches, and each search ran its Lives one after
+    another, so a Run kept at most two threads busy (sixth build, §13.5). The first full
+    real-data Run averaged 1.6 of 8 cores over 43 hours (Hobson's measurement, 2026-12-23). Dan,
+    2026-12-23, agreeing with Hobson's recommendation on the sixth build's question 21: "I agree
+    with both".
 
 ## 14. The report
 

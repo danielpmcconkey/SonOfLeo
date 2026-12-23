@@ -287,6 +287,13 @@ Rulings on the test agent's step-9 concerns (`names/f4-step9-concerns.md`):
 | R-1 | REQ-MC-12.3 | Locked funds under half a cent are zero. After 59½ the median Life's countable wealth minus its available funds left 5e-10, so the Total search ran and gave a Retirement Life a locked amount no account could hold; the Run stopped. Test: "REQ-MC-12.3 locked funds under half a cent are zero, so only the Available search runs". |
 | R-2 | REQ-MC-12.4, 12.14, configuration | The search bisects the grid instead of testing every amount: ceiling first, then halving between the greatest known failure and the least known pass, then a configured number of confirmation amounts above (default 2). A failing confirmation resumes the search above it and is reported. Only tested amounts are stored; REQ-MC-12.14 judges pairs of tested amounts. Replaces the 2026-12-17 "why a grid". Built in the sixth build. |
 
+## Sixth build answered (2026-12-23, Hobson, branch `montecarlo-build-7`)
+
+| # | Spec | Edit |
+|---|---|---|
+| R-3 | REQ-MC-12.4, 12.6, 13.6 | Question 20: the two correlation values' searches agree. The value whose search gave the smaller amount tests the Requirement as one more confirmation, and a failure there resumes its search above it, until both have passed at the Requirement. F6-8's flag ("the Requirement stands") goes; the agreement is a unit of its own. |
+| R-4 | REQ-MC-13.9 (new) | Question 21: the Lives at one tested amount run in parallel, the decision still made on Lives 1 to *k* in ascending *n*; Lives past the deciding one are discarded, never counted and never failing the Run. Results identical on any number of threads. |
+
 ## Sixth build (branch `montecarlo-build-6`): building R-2
 
 The test agent's concerns are in `Tests/Tests.Isolated/MonteCarlo/names/f6-names.md` (F6-C1 to C12).
