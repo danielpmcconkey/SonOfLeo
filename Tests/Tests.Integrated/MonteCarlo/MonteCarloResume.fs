@@ -10,12 +10,12 @@ module Tests.Integrated.MonteCarlo.MonteCarloResume
 // rules set and two candidates: the month after the as-of month (so the present-position test runs) and the one after
 // that. Its units, in REQ-MC-13.8's order, are the deciding set's (Main, Vanguard) candidate units under the first
 // correlation value, its present-position unit, its candidate units under the second value each followed by the
-// candidate's agreement and its two measurement units, its second present-position unit; the same for the scheduled Social Security
-// sensitivity and parameter uncertainty (no present-position units); then the last unit.
+// candidate's agreement and its two measurement units, its second present-position unit; the same for the scheduled
+// Social Security sensitivity and parameter uncertainty (no present-position units); then the last unit: 33 in all.
 //
 // The Runs are made in process through MonteCarloRoutes.runPreparedWith / runPreparedStoppingAfter / resumeWith, on the
 // real Life runner wrapped to record every Retirement Life asked for. The Runs many tests read (the uninterrupted
-// Run, and Runs stopped after 1 and 6 units) are made once, on first use, and deleted when the class's tests are done;
+// Run, and Runs stopped after 1 and 7 units) are made once, on first use, and deleted when the class's tests are done;
 // every other Run is deleted by the test that made it.
 //
 // Every assertion goes through Check: with MC_PERTURB=n set, the n-th assertion of every test has its expected value
@@ -193,7 +193,8 @@ module Resume =
 
     // ---- making Runs ----
 
-    /// The real Life runner, recording every Retirement Life asked of it; `decorate` may change a Life's outcome.
+    /// The real Life runner, recording every Retirement Life asked of it; `decorate` may change a Life's outcome. On more
+    /// than one thread that includes Lives past the one that decides an amount, which the Run discards (REQ-MC-13.9).
     type Recorder(decorate: LifeRequest -> RetirementOutcome -> RetirementOutcome) =
         let retirements = ConcurrentQueue<LifeRequest>()
         let runnersMade = ref 0
@@ -286,15 +287,17 @@ module Resume =
           recorder = recorder
           directory = directory }
 
-    let private execute made onLog call = executeWith (Recorder()) made onLog call
-
     let runIdOfOutput (output: string) : Guid =
         runIdIn { exitCode = 0; stdout = output; stderr = ""; invokedAt = Instant.MinValue; exitedAt = Instant.MinValue }
 
-    /// The Run uninterrupted; returns its id.
-    let whole (made: Made) (onLog: string -> unit) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution =
-        let e = execute made onLog (fun recorder log directory -> MonteCarloRoutes.runPreparedWith recorder.Factory log directory 4 p)
+    /// The Run uninterrupted, on the recorder and number of threads given; returns its id.
+    let wholeOn (recorder: Recorder) (threads: int) (made: Made) (onLog: string -> unit) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution =
+        let e =
+            executeWith recorder made onLog (fun recorder log directory -> MonteCarloRoutes.runPreparedWith recorder.Factory log directory threads p)
         runIdOfOutput (orFail e.outcome), e
+
+    /// The Run uninterrupted, on the real Lives and four threads; returns its id.
+    let whole (made: Made) (onLog: string -> unit) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution = wholeOn (Recorder()) 4 made onLog p
 
     /// The id a stopped Run's error names, after the number of units given.
     let stoppedId (k: int) (outcome: Result<string, IAppError>) : Guid =
@@ -306,34 +309,38 @@ module Resume =
         | Error other -> failwith $"the Run was not stopped after {k} units: {other.ToMessage()}"
         | Ok output -> failwith $"the Run was not stopped after {k} units; it completed: {output}"
 
-    /// The Run stopped once k units are stored (0: after its header, before any unit); returns its id.
-    let stopped (made: Made) (onLog: string -> unit) (k: int) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution =
+    /// The Run stopped once k units are stored (0: after its header, before any unit), on the recorder and number of
+    /// threads given; returns its id.
+    let stoppedOn (recorder: Recorder) (threads: int) (made: Made) (onLog: string -> unit) (k: int) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution =
         let e =
-            execute made onLog (fun recorder log directory -> MonteCarloRoutes.runPreparedStoppingAfter recorder.Factory log directory 4 k p)
+            executeWith recorder made onLog (fun recorder log directory ->
+                MonteCarloRoutes.runPreparedStoppingAfter recorder.Factory log directory threads k p)
         // A Run stopped after its header logs nothing: its id is only in the error.
         let runId = stoppedId k e.outcome
         made.Run runId
         runId, e
 
+    let stopped (made: Made) (onLog: string -> unit) (k: int) (p: MonteCarloRoutes.PreparedRun) : Guid * Execution =
+        stoppedOn (Recorder()) 4 made onLog k p
+
     /// The Run stopped once k units are stored, on a runner whose Lives' outcomes `decorate` changes.
     let stoppedDecorated (made: Made) (decorate: LifeRequest -> RetirementOutcome -> RetirementOutcome) (k: int) (p: MonteCarloRoutes.PreparedRun) =
-        let e =
-            executeWith (Recorder decorate) made ignore (fun recorder log directory ->
-                MonteCarloRoutes.runPreparedStoppingAfter recorder.Factory log directory 4 k p)
-        let runId = stoppedId k e.outcome
-        made.Run runId
-        runId, e
+        stoppedOn (Recorder decorate) 4 made ignore k p
 
-    /// A resume of the Run by its id, stopped again after `stopAgain` units when given.
-    let resumed (made: Made) (onLog: string -> unit) (stopAgain: int option) (runId: Guid) : Execution =
-        execute made onLog (fun recorder log directory ->
+    /// A resume of the Run by its id, stopped again after `stopAgain` units when given, on the recorder and number of
+    /// threads given.
+    let resumedOn (recorder: Recorder) (threads: int) (made: Made) (onLog: string -> unit) (stopAgain: int option) (runId: Guid) : Execution =
+        executeWith recorder made onLog (fun recorder log directory ->
             MonteCarloRoutes.resumeWith
                 recorder.Factory
                 log
                 stopAgain
                 { resumeRunId = runId
                   resumeReportDirectory = directory
-                  resumeThreads = 4 })
+                  resumeThreads = threads })
+
+    let resumed (made: Made) (onLog: string -> unit) (stopAgain: int option) (runId: Guid) : Execution =
+        resumedOn (Recorder()) 4 made onLog stopAgain runId
 
     // ---- a Run's stored rows and report, ids and times masked ----
 
@@ -541,7 +548,7 @@ module Resume =
               pollerErrors = List.ofSeq errors
               readSnapshot = snapshot runId e.directory })
 
-    /// The Run stopped after 4 units (both correlation values' candidate units for the first candidate, no
+    /// The Run stopped after 4 units (both correlation values' candidate units for the first candidate, no agreement and no
     /// measurement), its Lives in the Available search at $10,000 under the second correlation value made bankrupt:
     /// under the first value that candidate's least passing Available amount is $10,000, under the second $20,000.
     let private secondValueHigherSlot: Lazy<Guid> option ref = ref None
@@ -653,6 +660,30 @@ module Resume =
     let correlationsReported (entry: JsonNode) : float list =
         entry.["byCorrelation"].AsArray() |> Seq.map (fun c -> c.["correlation"].GetValue<float>()) |> List.ofSeq
 
+    /// The unit's kind as its name gives it: a unit's name is kind|set kind|rules|Assumption Set|...
+    let unitKindIn (unitName: string) : string = unitName.Split('|').[0]
+
+    /// The mean Retirement Lives of the stored units of a kind, of every stored unit when none of the kind is.
+    let meanOfKind (stored: RunUnit.RunUnit list) (kind: string) : float =
+        match stored |> List.filter (fun u -> unitKindIn u.unitName = kind) with
+        | [] -> stored |> List.averageBy (fun u -> float u.lives)
+        | ofKind -> ofKind |> List.averageBy (fun u -> float u.lives)
+
+    /// The seconds per Life the stored units took and the hours left of a Run of the units named, as REQ-MC-13.7 says
+    /// (F2-S11-3): each remaining unit's Retirement Lives as `meanOf` its kind, plus 2 × 2 × 1,000 Projection Lives for each
+    /// set whose Projection Lives have not run. A unit's own Lives are its Retirement Lives, the Projection Lives stored
+    /// with it apart.
+    let hoursExpected (stored: RunUnit.RunUnit list) (names: string list) (meanOf: string -> float) : float * float =
+        let secondsPerLife = (stored |> List.sumBy _.seconds) / float (stored |> List.sumBy (fun u -> u.lives + u.projectionLives))
+        let projectionLives = 4000.0
+        let setOf (name: string) = if unitKindIn name = "final" then None else Some(String.Join("|", name.Split('|').[1..3]))
+        let storedNames = stored |> List.map _.unitName |> Set.ofList
+        let remaining = names |> List.filter (fun n -> not (storedNames.Contains n))
+        let setsStarted = stored |> List.choose (fun u -> setOf u.unitName) |> Set.ofList
+        let setsToStart = remaining |> List.choose setOf |> List.distinct |> List.filter (fun set -> not (setsStarted.Contains set))
+        let remainingLives = (remaining |> List.sumBy (unitKindIn >> meanOf)) + float setsToStart.Length * projectionLives
+        secondsPerLife, remainingLives * secondsPerLife / 3600.0
+
     // ---- which stored rows are which unit's ----
 
     /// A set's scope (kind, rules set, Assumption Set): a sensitivity is a set of its own (REQ-MC-13.6).
@@ -694,10 +725,9 @@ module Resume =
             |> Set.ofList
         here |> List.partition (fun (_, g) -> searched.Contains((g.search, g.amountToday)))
 
-    /// Of a whole Run's rows, those the given units store (REQ-MC-13.6): a candidate unit's grid points, and those an
-    /// agreement added to them; a measurement
-    /// unit's measures under its value (and, under the first value, the candidate's Requirements and replays); a
-    /// present-position unit's rows; the last unit's rows that span candidates; and a set's Projection Lives and
+    /// Of a whole Run's rows, those the given units store (REQ-MC-13.6): a candidate unit's grid points; those an agreement
+    /// added; a measurement unit's measures under its value (and, under the first value, the candidate's Requirements and
+    /// replays); a present-position unit's rows; the last unit's rows that span candidates; and a set's Projection Lives and
     /// Projected Splits with its first unit. The scopes are written with the header.
     let rowsOf (inputs: FiTest.FiTestInputs) (whole: Results) (units: UnitOrder.UnitKey list) : Results =
         let candidates = inputs.candidates |> List.toArray
@@ -724,8 +754,7 @@ module Resume =
             units
             |> List.collect (fun u ->
                 match u with
-                | UnitOrder.CandidateUnit(s, c, k) ->
-                    fst (searchedAndAgreed inputs whole s c k)
+                | UnitOrder.CandidateUnit(s, c, k) -> fst (searchedAndAgreed inputs whole s c k)
                 | UnitOrder.AgreementUnit(s, k) -> [ 0; 1 ] |> List.collect (fun c -> snd (searchedAndAgreed inputs whole s c k))
                 | _ -> [])
             |> List.sort
@@ -966,10 +995,10 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
 
     [<Fact>]
     member _.``REQ-MC-13.6 a Run stopped after a unit in the middle of its order, resumed by its id, ends with stored rows and a report identical to the same Run uninterrupted, ids and times aside`` () =
-        // 27 units: stopped after the 13th, the scheduled Social Security sensitivity's candidate unit under the second
-        // value for the first candidate.
+        // 33 units, each of the three sets' two candidates with an agreement: stopped after the 16th, the scheduled Social
+        // Security sensitivity's agreement for the first candidate.
         let check = Check()
-        check.Equal(27, total (), (+) 1)
+        check.Equal(33, total (), (+) 1)
         stopResumeAndCompare check (total () / 2)
 
     [<Fact>]
@@ -991,12 +1020,12 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     member _.``REQ-MC-13.6 a Run stopped after k units holds in the results database the results of exactly those k units and of no later unit`` () =
         let check = Check()
         let r = reference fixture
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let units = FiTest.unitsOf (p ()).fiTestInputs
-        // The units stored, by their rows: the first six in the order, in that order.
-        check.Equal<string list>(names () |> List.take 6, unitRows s.stoppedRunId |> List.map _.unitName, fun n -> n @ [ "perturbed" ])
+        // The units stored, by their rows: the first seven in the order (the first candidate's agreement the fifth), in that order.
+        check.Equal<string list>(names () |> List.take 7, unitRows s.stoppedRunId |> List.map _.unitName, fun n -> n @ [ "perturbed" ])
         // Their results, each row as the uninterrupted Run stored it for those units, and no other row.
-        let expected = rowsOf (p ()).fiTestInputs r.finalSnapshot.rows (units |> List.take 6)
+        let expected = rowsOf (p ()).fiTestInputs r.finalSnapshot.rows (units |> List.take 7)
         let actual = results s.stoppedRunId
         check.Same("the scopes differ", expected.scopes, actual.scopes, dropFirst)
         check.Same("the Projection Life records differ", expected.projectionLives, actual.projectionLives, dropFirst)
@@ -1011,8 +1040,8 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.True("a later unit's position checks are stored", List.isEmpty actual.positionChecks)
         check.True("a later unit's household path is stored", List.isEmpty actual.householdPath)
         check.True("a later unit's unsettled plans' counts are stored", List.isEmpty actual.unsettledPlans)
-        // And the six units' rows are not the whole Run's: a later unit's grid points exist in the uninterrupted Run.
-        check.True("the six units' grid points are the whole Run's", expected.gridPoints.Length < r.finalSnapshot.rows.gridPoints.Length)
+        // And the seven units' rows are not the whole Run's: a later unit's grid points exist in the uninterrupted Run.
+        check.True("the seven units' grid points are the whole Run's", expected.gridPoints.Length < r.finalSnapshot.rows.gridPoints.Length)
 
     [<Fact>]
     member _.``REQ-MC-13.6 a Run stopped after its first unit holds results for exactly one candidate under one Assumption Set and correlation value`` () =
@@ -1036,18 +1065,25 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.6 a Run resumed after k units were stored runs exactly the units not stored, none of the k again`` () =
         let check = Check()
-        let r = reference fixture
         let x = resumedAfterFirst fixture
         // The resume stored every unit but the first, in order.
         check.Equal<string list>(names().Tail, storedNamesIn x.resume.log, fun n -> n @ [ n.Head ])
-        // The Retirement Lives the stop and the resume asked for, together, are the uninterrupted Run's, Life for Life
-        // and as many times each: a unit run again would ask for its Lives a second time. (A Run asks for some Lives
-        // twice, a scan's at the amount its measurement then measures, so the two executions' Lives are compared as
-        // counts, not as sets.)
-        let stop = x.stop.recorder.Retirements
-        let resume = x.resume.recorder.Retirements
-        check.True("the stop asked for no Life", not stop.IsEmpty)
-        check.Same("the stop's and the resume's Lives are not the uninterrupted Run's", List.sort r.execution.recorder.Retirements, List.sort (stop @ resume), dropFirst)
+        // The same on one thread, where no Life is simulated past the one that decides its amount (REQ-MC-13.9), so the
+        // Lives asked for are exactly the units': the Retirement Lives the stop and the resume asked for, together, are the
+        // uninterrupted Run's, Life for Life and as many times each. A unit run again would ask for its Lives a second time.
+        // (A Run asks for some Lives twice, a search's at the amount its measurement then measures, so the two executions'
+        // Lives are compared as counts, not as sets.)
+        use made = new Made()
+        let _, uninterrupted = wholeOn (Recorder()) 1 made ignore (p ())
+        let runId, stop = stoppedOn (Recorder()) 1 made ignore 1 (p ())
+        let resume = resumedOn (Recorder()) 1 made ignore None runId
+        check.True($"the resume failed: %A{resume.outcome}", Result.isOk resume.outcome)
+        check.True("the stop asked for no Life", not stop.recorder.Retirements.IsEmpty)
+        check.Same(
+            "the stop's and the resume's Lives are not the uninterrupted Run's",
+            List.sort uninterrupted.recorder.Retirements,
+            List.sort (stop.recorder.Retirements @ resume.recorder.Retirements),
+            dropFirst)
 
     [<Fact>]
     member _.``REQ-MC-13.6 a resumed Run keeps the id it was started with, and the resume stores no second Run`` () =
@@ -1075,8 +1111,8 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.6 a Run stopped before it is complete has written no report`` () =
         let check = Check()
-        // Stopped after its first unit, after six, and after its last unit before it was marked complete.
-        for k in [ 1; 6; total () ] do
+        // Stopped after its first unit, after seven, and after its last unit before it was marked complete.
+        for k in [ 1; 7; total () ] do
             let s = sharedStopped fixture k
             check.Equal(k, storedNamesIn s.stoppedExecution.log |> List.length, (+) 1)
             check.Equal<string list>([], reportsIn s.stoppedExecution.directory, fun n -> n @ [ "perturbed" ])
@@ -1169,48 +1205,31 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.7 progress on a Run stopped after k units reports k units done and the Run's other units remaining`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let json = progressJson s.stoppedRunId
-        check.Equal(6, json.["unitsDone"].GetValue<int>(), (+) 1)
-        check.Equal(total () - 6, json.["unitsRemaining"].GetValue<int>(), (+) 1)
-        check.True("the printed progress does not say 6 units done, 21 remaining", (progressText s.stoppedRunId).Contains $"6 units done, {total () - 6} remaining")
+        check.Equal(7, json.["unitsDone"].GetValue<int>(), (+) 1)
+        check.Equal(total () - 7, json.["unitsRemaining"].GetValue<int>(), (+) 1)
+        check.True("the printed progress does not say 7 units done, 26 remaining", (progressText s.stoppedRunId).Contains $"7 units done, {total () - 7} remaining")
 
     [<Fact>]
     member _.``REQ-MC-13.7 progress reports the hours left as the remaining units' Lives at the seconds per Life the stored units took`` () =
         let check = Check()
         let r = reference fixture
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let stored = runUnits s.stoppedRunId
-        let secondsPerLife = (stored |> List.sumBy _.seconds) / float (stored |> List.sumBy (fun u -> u.lives + u.projectionLives))
-        // The remaining units' Lives, estimated as REQ-MC-13.7 says (F2-S11-3): each remaining unit's Retirement Lives at
-        // the mean of the stored units of its kind, plus 2 × 2 × 1,000 Projection Lives for each set whose Projection
-        // Lives have not run. A unit's name is kind|set kind|rules|Assumption Set|...; a unit's own Lives are its
-        // Retirement Lives, the Projection Lives stored with it apart.
-        let projectionLives = 4000L
-        let field (i: int) (name: string) = name.Split('|').[i]
-        let setOf (name: string) = if field 0 name = "final" then None else Some(String.Join("|", name.Split('|').[1..3]))
-        let retirementLives (u: RunUnit.RunUnit) = float u.lives
-        let meanOf (kind: string) =
-            match stored |> List.filter (fun u -> field 0 u.unitName = kind) with
-            | [] -> stored |> List.averageBy retirementLives
-            | ofKind -> ofKind |> List.averageBy retirementLives
-        let storedNames = stored |> List.map _.unitName |> Set.ofList
-        let remaining = r.finalSnapshot.units |> List.map _.unitName |> List.filter (fun n -> not (storedNames.Contains n))
-        let setsStarted = stored |> List.choose (fun u -> setOf u.unitName) |> Set.ofList
-        let setsToStart = remaining |> List.choose setOf |> List.distinct |> List.filter (fun set -> not (setsStarted.Contains set))
-        let remainingLives = (remaining |> List.sumBy (fun n -> meanOf (field 0 n))) + float setsToStart.Length * float projectionLives
+        // Every kind but the last unit's has a stored unit, the agreement among them.
+        let secondsPerLife, expectedHours = hoursExpected stored (r.finalSnapshot.units |> List.map _.unitName) (meanOfKind stored)
         let json = progressJson s.stoppedRunId
         let reportedPerLife = (number json "secondsPerLife").Value
         check.Near(secondsPerLife, reportedPerLife, secondsPerLife * 1e-9)
-        let expectedHours = remainingLives * secondsPerLife / 3600.0
         check.Near(expectedHours, (number json "hoursLeft").Value, expectedHours * 1e-9)
 
     [<Fact>]
     member _.``REQ-MC-13.7 progress reports, for each candidate finished under a set and correlation value, its Available and Total Requirements, the bankruptcy and Stress-free shares at them, and every tested amount that failed above a passing one`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let json = progressJson s.stoppedRunId
-        // Six units: the deciding set's first candidate under both values, its second under the first value.
+        // Seven units: the deciding set's first candidate under both values, agreed and measured, its second under the first value.
         let finished =
             entries json
             |> List.collect (fun e -> correlationsReported e |> List.map (fun c -> text e "kind", text e "candidate", c))
@@ -1284,7 +1303,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.7 every figure progress reports is marked provisional`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let json = progressJson s.stoppedRunId
         let marked (node: JsonNode) = not (isNull node.["provisional"]) && node.["provisional"].GetValue<bool>()
         // Every object holding a figure: the Run's own (units, hours), each Projected Split, each search's figures under
@@ -1330,7 +1349,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
         check.Near(float point.stressFreeCount / float point.livesEvaluated, reported.stressFree.Value, 1e-12)
 
     [<Fact>]
-    member _.``REQ-MC-13.7 once both correlation values are stored for a candidate, progress gives as its Requirement the larger of the two values' least passing amounts`` () =
+    member _.``REQ-MC-13.7 once both correlation values are stored for a candidate but not its agreement, progress gives as its Requirement the larger of the two values' least passing amounts`` () =
         let check = Check()
         let runId = secondValueHigher fixture
         let leastUnder c = (aloneFrom (pointsOf runId Main c (candidate 0) AvailableSearch)).least
@@ -1343,7 +1362,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.7 once a candidate's measurement is stored, progress gives as its shares the measurement's`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let measures = (results s.stoppedRunId).requirementMeasures
         let entry = (entryFor (progressJson s.stoppedRunId) "Main" (candidate 0)).Value
         for search, name in [ AvailableSearch, "Available"; TotalSearch, "Total" ] do
@@ -1363,7 +1382,7 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.7 progress --json writes JSON holding the same units, hours left, figures and provisional marks as the printed progress`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let json = progressJson s.stoppedRunId
         let printed = (progressText s.stoppedRunId).Split('\n') |> Array.map (fun l -> l.TrimEnd '\r') |> List.ofArray
         let invariant = Globalization.CultureInfo.InvariantCulture
@@ -1426,11 +1445,11 @@ type MonteCarloResumeTests(fixture: TestDataFixture, _cleanup: ResumeRunsCleanup
     [<Fact>]
     member _.``REQ-MC-13.7 progress leaves every row of the results database as it was`` () =
         let check = Check()
-        let s = sharedStopped fixture 6
+        let s = sharedStopped fixture 7
         let before = databaseDigest ()
         let printed = progressText s.stoppedRunId
         let json = progressJson s.stoppedRunId
-        check.True("progress said nothing", printed.Length > 0 && json.["unitsDone"].GetValue<int>() = 6)
+        check.True("progress said nothing", printed.Length > 0 && json.["unitsDone"].GetValue<int>() = 7)
         check.Same("progress changed the results database", before, databaseDigest (), dropFirst)
 
     [<Fact>]
