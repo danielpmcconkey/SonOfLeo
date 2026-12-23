@@ -1421,10 +1421,10 @@ Security searches.
 waste, because a Life takes milliseconds and handing one out costs almost nothing.
 
 - **Waste is at most about one Life for each other thread, at each decision:** three on 4 threads, seven on 8.
-- **Measured:** 890 of the whole Run's 462,345 Retirement Lives were thrown away, **0.2%**. Measurements waste none, as they
+- **Measured:** 890 of the whole Run's 462,345 Retirement Lives were thrown away, **0.2%**, or about two for each tested amount. Measurements waste none, as they
   need every Life.
 - **What still idles.** Threads wait briefly at the end of each amount, at its few replays, and between a measurement's Lives
-  and its replays. That is most of the missing 0.2 of a core.
+  and its replays. That is probably most of the missing 0.2 of a core; it was not measured apart.
 
 ### 14.7 `estimate` against a measured Run
 
