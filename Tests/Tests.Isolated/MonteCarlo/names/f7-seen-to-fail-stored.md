@@ -60,3 +60,7 @@ The units now hold an agreement for each candidate, after its unit under the sec
 
 `searchedAndAgreed` and `rowsOf`'s agreement rows (`MonteCarloResume.fs`) are checked against the hand-worked amounts by
 `AgreementStored`'s first test. `MonteCarloCli.fs` counts no units and records no Lives: nothing in it changed.
+
+Added after the code review: `AgreementStored` `REQ-MC-13.7 progress on a completed Run of model version 3.1, whose units held no
+agreement, counts no unit remaining and no hours left`. Rounds 1 and 3 failed on their own assertions; the second failed on
+the Src as it was before the fix (6 units remaining, not 0).
