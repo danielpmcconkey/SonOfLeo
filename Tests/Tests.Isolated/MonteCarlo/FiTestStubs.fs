@@ -128,6 +128,7 @@ type StubRunner(projection: ProjectionRequest -> ProjectionRecord, retirement: L
     let retirements = ConcurrentQueue<LifeRequest>()
     member _.Projections: ProjectionRequest list = projections |> Seq.toList
     member _.Retirements: LifeRequest list = retirements |> Seq.toList
+    member _.RetirementCount: int = retirements.Count
 
     interface ILifeRunner with
         member _.runProjection request =
@@ -179,8 +180,10 @@ let candidate = m 2030 7
 
 let oneCandidate: FiTestInputs = inputs [ candidate ]
 
+/// One thread, because tests read the stub's record as the Lives the Run counted, and in the order it asked for them. On
+/// more, the record also holds the discarded Lives (REQ-MC-13.9): those simulated past the one that decided an amount.
 let runOn (inputs: FiTestInputs) (stub: StubRunner) : FiTestResult =
-    FiTest.run inputs stub 2 LongestFirst
+    FiTest.run inputs stub 1 LongestFirst
     |> Result.defaultWith (fun e -> failwith $"the Run failed: {e}")
 
 let run (inputs: FiTestInputs) (retirement: LifeRequest -> RetirementOutcome) : FiTestResult * StubRunner =
@@ -207,3 +210,27 @@ let variant (v: ScopeVariant) (group: GroupResult) : VariantResult =
 let baselineAt (k: int) (group: GroupResult) : CandidateResult = (variant Baseline group).candidateResults.[k]
 
 let reachable (amount: float) : Requirement.Requirement = Requirement.Reachable(amount * 1.0<usdToday>)
+
+/// Runs the Run's units on one thread, starting afresh and keeping nothing, each with the Retirement Lives it asked the
+/// stub for, in order: what a candidate's own searches, its agreement and its measurement each simulated. The units
+/// refuse fewer than 1,000 Lives.
+let unitsWith
+    (inputs: FiTestInputs)
+    (projection: ProjectionRequest -> ProjectionRecord)
+    (retirement: LifeRequest -> RetirementOutcome)
+    : (UnitResult * LifeRequest list) list =
+    let stub = StubRunner(projection, retirement)
+    // Each unit, and how many Lives had been asked for once it was done.
+    let units = ResizeArray<UnitResult * int>()
+    let journal =
+        { new IUnitJournal with
+            member _.Stored() = Ok Map.empty
+            member _.Store unit =
+                units.Add(unit, stub.RetirementCount)
+                Ok() }
+    match FiTest.runUnits inputs stub 1 LongestFirst (fun () -> 0.0) id journal with
+    | Error e -> failwith $"the Run failed: {e}"
+    | Ok _ ->
+        let asked = stub.Retirements |> List.toArray
+        let starts = 0 :: (units |> Seq.map snd |> Seq.toList)
+        Seq.zip units starts |> Seq.map (fun ((unit, stop), start) -> unit, List.ofArray asked[start .. stop - 1]) |> Seq.toList

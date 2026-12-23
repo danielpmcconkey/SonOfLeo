@@ -55,7 +55,7 @@ let private log2Up (size: int) : int = Seq.initInfinite id |> Seq.find (fun k ->
 
 /// One candidate whose searches both run on `size` grid amounts, `step` apart from zero, with the confirmation count.
 /// Four Lives a Future set, so one bankrupt Life fails an amount.
-let private onGrid (step: float) (size: int) (count: int) : FiTestInputs =
+let onGrid (step: float) (size: int) (count: int) : FiTestInputs =
     let ceiling = step * float (size - 1) * 1.0<usdToday>
     { oneCandidate with
         lives = 4
@@ -64,23 +64,23 @@ let private onGrid (step: float) (size: int) (count: int) : FiTestInputs =
         availableCeiling = ceiling
         confirmationCount = count }
 
-let private runSplit (projection: ProjectionRequest -> ProjectionRecord) (inputs: FiTestInputs) (retirement: LifeRequest -> RetirementOutcome) =
+let runSplit (projection: ProjectionRequest -> ProjectionRecord) (inputs: FiTestInputs) (retirement: LifeRequest -> RetirementOutcome) =
     let stub = StubRunner(projection, retirement)
     // One thread, so the stub's record of Lives is in the order they were asked for.
     let result = FiTest.runAtStatedLives inputs stub 1 LongestFirst |> Result.defaultWith (fun e -> failwith $"the Run failed: {e}")
     result, stub
 
 /// The default Projected Split, 100 available and 300 locked: both searches run.
-let private runSmall (inputs: FiTestInputs) = runSplit (defaultProjection inputs.candidates) inputs
+let runSmall (inputs: FiTestInputs) = runSplit (defaultProjection inputs.candidates) inputs
 
 /// Every replay fine; a Monte Carlo Life fine where `passes` its search, correlation value and tested amount.
-let private passesWhere (passes: SearchKind -> float -> float -> bool) (request: LifeRequest) : RetirementOutcome =
+let passesWhere (passes: SearchKind -> float -> float -> bool) (request: LifeRequest) : RetirementOutcome =
     if isReplay request || request.pair = Unrescaled || passes request.scope.searchKind request.scope.stockBondCorrelation (testedAmount request) then
         fine
     else
         bankrupt
 
-let private searchOf (kind: SearchKind) (result: FiTestResult) : SearchOutcome =
+let searchOf (kind: SearchKind) (result: FiTestResult) : SearchOutcome =
     let c = mainGroup "A" result |> baselineAt 0
     if kind = AvailableSearch then c.availableSearch else c.totalSearch
 
@@ -99,11 +99,11 @@ let private validationLives (kind: SearchKind) (correlation: float) (stub: StubR
 let private amountsAsked (kind: SearchKind) (correlation: float) (stub: StubRunner) : float list =
     validationLives kind correlation stub |> List.map testedAmount |> List.distinct
 
-let private bothSearches = [ AvailableSearch; TotalSearch ]
-let private bothValues = [ oneCandidate.firstCorrelation; oneCandidate.secondCorrelation ]
+let bothSearches = [ AvailableSearch; TotalSearch ]
+let bothValues = [ oneCandidate.firstCorrelation; oneCandidate.secondCorrelation ]
 
 /// The amounts a search holds results for under each correlation value, ascending.
-let private pointAmounts (s: SearchOutcome) : float list list =
+let pointAmounts (s: SearchOutcome) : float list list =
     s.searchesByCorrelation |> List.map (fun c -> c.points |> Array.map (fun p -> float p.amount) |> Array.toList)
 
 /// Runs the search on 10-dollar steps, an amount passing when its position does, and checks the order the amounts were
@@ -427,7 +427,7 @@ let ``REQ-MC-12.4 an Available search failing at the Available ceiling tests tha
     check.Equal("the Total Requirement", reachable 40.0, (searchOf TotalSearch result).requirement)
 
 /// Every Projection Life holds 400 available of 400 countable: the Projected Split's locked funds are zero.
-let private noLockedFunds (inputs: FiTestInputs) (_: ProjectionRequest) : ProjectionRecord = flatRecord inputs.candidates 400.0 400.0 1.0
+let noLockedFunds (inputs: FiTestInputs) (_: ProjectionRequest) : ProjectionRecord = flatRecord inputs.candidates 400.0 400.0 1.0
 
 [<Fact>]
 let ``REQ-MC-12.4 where the Projected Split's locked funds are zero, the one search confirms its least passing amount on the amounts directly above it even when they lie above the Available ceiling`` () =
@@ -457,20 +457,30 @@ let ``REQ-MC-12.4 where the Projected Split's locked funds are zero, no amount i
         [ 160.0; 70.0; 30.0; 50.0; 40.0; 60.0 ] |> List.map (fun amount -> AvailableSearch, amount),
         asked)
 
+/// The amounts, ascending, that one correlation value's own search tested, before the two values agreed: the points of
+/// the deciding set's candidate unit under that value.
+let ownAmounts (units: (UnitResult * LifeRequest list) list) (kind: SearchKind) (correlation: float) : float list =
+    let c = if correlation = oneCandidate.firstCorrelation then 0 else 1
+    let deciding: UnitOrder.RunSet = { groupIndex = 0; variantIndex = 0 }
+    units
+    |> List.pick (fun (unit, _) ->
+        match unit.output with
+        | CandidateDone o when o.candidateSet = deciding && o.candidateCorrelation = c && o.candidateIndex = 0 ->
+            o.scans |> List.find (fun (search, _) -> search = kind) |> snd |> Array.map (fun p -> float p.amount) |> Array.toList |> Some
+        | _ -> None)
+
 [<Fact>]
-let ``REQ-MC-12.4 the amounts tested under each correlation value follow from that value's own outcomes: changing the other value's outcomes changes none of them`` () =
+let ``REQ-MC-12.4 the amounts each correlation value's own search tests, before the two values agree, follow from that value's own outcomes: changing the other value's outcomes changes none of them`` () =
     let check = Check()
     // Seventeen amounts. One value's Lives pass from 40 (tested: 16, 7, 3, 5, 4, 6); the other's from 0, 20, 100 or 160, or
     // never, or from 40 but at 50.
     let others = [ (fun a -> a >= 0.0); (fun a -> a >= 20.0); (fun a -> a >= 100.0); (fun a -> a >= 160.0); (fun _ -> false); (fun a -> a >= 40.0 && a <> 50.0) ]
     let testedUnder (fixedValue: float) (other: float -> bool) =
-        let result, _ =
-            runSmall (onGrid 10.0 17 2) (passesWhere (fun _ correlation amount -> if correlation = fixedValue then amount >= 40.0 else other amount))
-        bothSearches
-        |> List.map (fun kind ->
-            let s = (searchOf kind result).searchesByCorrelation
-            let amounts (own: bool) = s |> List.find (fun x -> (x.searchCorrelation = fixedValue) = own) |> _.points |> Array.map (fun p -> float p.amount) |> Array.toList
-            amounts true, amounts false)
+        let inputs = { onGrid 10.0 17 2 with lives = 1000 }
+        let outcome = passesWhere (fun _ correlation amount -> if correlation = fixedValue then amount >= 40.0 else other amount)
+        let units = unitsWith inputs (defaultProjection inputs.candidates) outcome
+        let otherValue = bothValues |> List.find ((<>) fixedValue)
+        bothSearches |> List.map (fun kind -> ownAmounts units kind fixedValue, ownAmounts units kind otherValue)
     for fixedValue in bothValues do
         let runs = others |> List.map (testedUnder fixedValue)
         let own = runs |> List.collect (List.map fst)
@@ -553,16 +563,16 @@ let ``REQ-MC-14.7 a confirmation count the configuration omitted is printed as 2
 // =============================================================================
 // REQ-MC-14.1, REQ-MC-12.14 - reading results with gaps
 
-let private orFail (r: Result<'T, App.Utility.IAppError.IAppError>) : 'T = r |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
+let orFail (r: Result<'T, App.Utility.IAppError.IAppError>) : 'T = r |> Result.defaultWith (fun e -> failwith (e.ToMessage()))
 
 /// The amounts of $1,000 or more written in a text.
-let private dollarsIn (text: string) : string list =
+let dollarsIn (text: string) : string list =
     Text.RegularExpressions.Regex.Matches(text, @"\$\d{1,3}(,\d{3})+") |> Seq.map _.Value |> Seq.distinct |> Seq.toList
 
 let private asDollars (amount: float) : string = "$" + amount.ToString("N0", Globalization.CultureInfo.InvariantCulture)
 
 /// The invented stored Run of Report.fs as one of the current model version's, reported from the grid points given.
-let private reportedWith (points: StoredGridPoint.GridPoint list) (edit: ResultsConverters.MonteCarloReport -> ResultsConverters.MonteCarloReport) : string =
+let reportedWith (points: StoredGridPoint.GridPoint list) (edit: ResultsConverters.MonteCarloReport -> ResultsConverters.MonteCarloReport) : string =
     let current = { Report.storedRun () with run = { Report.header () with modelVersion = ModelVersion.current } }
     { Report.reportOf current with
         failingAbovePassing = points |> ResultsConverters.``convert [GridPoint list] to [FailingAbovePassing list]`` Report.mainScopes |> orFail
@@ -634,8 +644,10 @@ let ``REQ-MC-12.4 REQ-MC-14.1 the report says each Requirement is the least pass
 
 // Grid amounts of $100,000 to $1,600,000, 1,000 Lives. Under the first correlation value amounts pass from $1,000,000 and
 // under the second from $400,000, so the second's search tests $1,600,000, $700,000, $300,000, $500,000, $400,000 and
-// $600,000 and never the Requirement, $1,000,000. There the last validation Lives are bankrupt, 70 under the first value and
-// 37 under the second (the first value's search, decided after 900 Lives, saw none), and the first 50 and 20 test Lives.
+// $600,000 and never the Requirement, $1,000,000, which only the agreement tests. There the last validation Lives are
+// bankrupt, 70 under the first value and 37 under the second (neither the first value's search nor the second's agreement,
+// both decided after 900 Lives, saw one), and the first 50 and 20 test Lives. The Run's result, its stub, and the amounts
+// each value's own Available search tested.
 let private gapAtRequirement =
     lazy
         (let bankruptAtRequirement (r: LifeRequest) =
@@ -646,15 +658,24 @@ let private gapAtRequirement =
              elif testedAmount r < (if r.scope.stockBondCorrelation = oneCandidate.firstCorrelation then 1000000.0 else 400000.0) then bankrupt
              elif testedAmount r = 1000000.0 && bankruptAtRequirement r then bankrupt
              else fine
-         runSmall { onGrid 100000.0 17 2 with lives = 1000 } outcome)
+         let inputs = { onGrid 100000.0 17 2 with lives = 1000 }
+         let result, stub = runSmall inputs outcome
+         let units = unitsWith inputs (defaultProjection inputs.candidates) outcome
+         result, stub, bothValues |> List.map (ownAmounts units AvailableSearch))
 
-[<Fact>]
-let ``REQ-MC-12.4 REQ-MC-14.1 at a Requirement one correlation value's search never tested, the report prints under that value the shares of that value's own measurement at the Requirement, over all N Lives, not the other value's shares and not zero`` () =
-    let check = Check()
-    let result, _ = gapAtRequirement.Value
+// The Requirement is no amount of the second value's own search, and the one amount its agreement added to it.
+let private checkGap (check: Check) : SearchOutcome * StubRunner =
+    let result, stub, own = gapAtRequirement.Value
     let s = searchOf AvailableSearch result
     check.Equal("the Requirement", reachable 1000000.0, s.requirement)
-    check.Equal("the second value's amounts", [ 300000.0; 400000.0; 500000.0; 600000.0; 700000.0; 1600000.0 ], (pointAmounts s)[1])
+    let searched = [ 300000.0; 400000.0; 500000.0; 600000.0; 700000.0; 1600000.0 ]
+    check.Equal("the second value's amounts, its own search's and with the agreement's", (searched, List.sort (1000000.0 :: searched)), (own[1], (pointAmounts s)[1]))
+    s, stub
+
+[<Fact>]
+let ``REQ-MC-12.4 REQ-MC-14.1 at a Requirement one correlation value's own search never tested, only the agreement, the report prints under that value the shares of that value's own measurement at the Requirement, over all N Lives, not the other value's shares, not those of the Lives the agreement ran, and not zero`` () =
+    let check = Check()
+    let s, _ = checkGap check
     // The Run's own measurement, stored as its shares and standard errors, and reported.
     let key = Report.mainKey Report.deciding Report.c1 AvailableSearch
     let measures =
@@ -685,7 +706,7 @@ let ``REQ-MC-12.4 REQ-MC-14.1 at a Requirement one correlation value's search ne
         rows)
 
 /// The pairs the check names on the Available search under the first correlation value, with which share moved.
-let private pairsNamed (result: FiTestResult) : (WrongWay.WrongWayShare * float * float) list =
+let pairsNamed (result: FiTestResult) : (WrongWay.WrongWayShare * float * float) list =
     WrongWay.wrongWayStepsOf result
     |> List.filter (fun w -> w.scope.variant = Baseline && w.scope.searchKind = AvailableSearch && w.scope.stockBondCorrelation = oneCandidate.firstCorrelation)
     |> List.map (fun w -> w.step.share, float w.step.lowerAmount, float w.step.higherAmount)
@@ -745,31 +766,34 @@ type private Compared =
       searched: CorrelationSearch
       walked: Walked list }
 
+/// The exemplar as the Run's route prepares it, with one Assumption Set (Vanguard) and the configuration's edits.
+let exemplarPrepared (edits: (Text.Json.Nodes.JsonNode -> unit) list) : MonteCarloRoutes.PreparedRun =
+    let embedded = MonteCarloRoutes.embeddedTexts () |> orFail
+    let noRouteReplies: StartStateRouteJson =
+        { asOf = Tests.Helpers.MonteCarloExemplar.asOf
+          personList = "[]"
+          holdingFetchAsOf = "[]"
+          investmentAccountList = "[]"
+          accountFetchAll = "[]"
+          accountFetchBalances = "[]"
+          propertyList = "[]" }
+    let sources: MonteCarloRoutes.RunSources =
+        { startState = noRouteReplies
+          householdJson = edited (put "test.assumptionSets" "[\"Vanguard\"]" :: edits)
+          rulesJson = embedded.embeddedRulesJson
+          alternateRules = []
+          assumptionSetsJson = embedded.embeddedAssumptionSetsJson
+          marketHistoryVersionJson = embedded.embeddedMarketHistoryVersionJson
+          marketHistoryCsv = embedded.embeddedMarketHistoryCsv }
+    MonteCarloRoutes.prepareOn (exemplarStartState ()) sources |> orFail
+
 let private exemplarCompared =
     lazy
-        (let embedded = MonteCarloRoutes.embeddedTexts () |> orFail
-         let noRouteReplies: StartStateRouteJson =
-             { asOf = Tests.Helpers.MonteCarloExemplar.asOf
-               personList = "[]"
-               holdingFetchAsOf = "[]"
-               investmentAccountList = "[]"
-               accountFetchAll = "[]"
-               accountFetchBalances = "[]"
-               propertyList = "[]" }
-         let sources: MonteCarloRoutes.RunSources =
-             { startState = noRouteReplies
-               householdJson =
-                 edited
-                     [ put "test.searchStart" "\"2033-01\""
-                       put "test.searchEnd" "\"2033-01\""
-                       put "test.assumptionSets" "[\"Vanguard\"]"
-                       put "test.gridBands" """[ { "step": 500000, "upTo": null } ]""" ]
-               rulesJson = embedded.embeddedRulesJson
-               alternateRules = []
-               assumptionSetsJson = embedded.embeddedAssumptionSetsJson
-               marketHistoryVersionJson = embedded.embeddedMarketHistoryVersionJson
-               marketHistoryCsv = embedded.embeddedMarketHistoryCsv }
-         let prepared = MonteCarloRoutes.prepareOn (exemplarStartState ()) sources |> orFail
+        (let prepared =
+            exemplarPrepared
+                [ put "test.searchStart" "\"2033-01\""
+                  put "test.searchEnd" "\"2033-01\""
+                  put "test.gridBands" """[ { "step": 500000, "upTo": null } ]""" ]
          let inputs = { prepared.fiTestInputs with lives = 20; spouseIncomeConfigured = false }
          let orFailMc (r: Result<'T, MonteCarloError>) = r |> Result.defaultWith (fun e -> failwith $"{e}")
          let result = FiTest.runAtStatedLives inputs (LifeRunner.create prepared.runnerInputs) 4 LongestFirst |> orFailMc
@@ -870,23 +894,24 @@ let ``REQ-MC-12.4 on the invented exemplar, each amount a search tests has the s
     check.Int(2, ofSearch |> List.map (fun (_, w) -> w.walkedPassed) |> List.distinct |> List.length)
 
 [<Fact>]
-let ``REQ-MC-12.4 on the invented exemplar, a search with no failing confirmation tests at most one, plus the base-2 logarithm of its grid's size rounded up, plus the confirmation count amounts, where testing every grid amount tests its grid's size`` () =
+let ``REQ-MC-12.4 on the invented exemplar, a search with no failing confirmation tests at most one, plus the base-2 logarithm of its grid's size rounded up, plus the confirmation count amounts, plus one in agreement where the other correlation value's amount is larger, where testing every grid amount tests its grid's size`` () =
     let check = Check()
-    // 11 amounts: 1 + 4 (2^4 = 16) + 2 = 7 at most.
+    // 11 amounts: 1 + 4 (2^4 = 16) + 2 = 7 at most, and an eighth, the Requirement, for a value that found a smaller amount.
+    let most (c: Compared) =
+        let others = exemplarCompared.Value |> List.filter (fun x -> x.comparedSearch = c.comparedSearch) |> List.map _.searched.result.leastPassing
+        if c.searched.result.leastPassing < List.max others then 8 else 7
     let unfailing = exemplarCompared.Value |> List.filter (fun c -> c.searched.result.failingAbovePassing.IsEmpty)
     check.True("every search has a failing confirmation", not unfailing.IsEmpty)
     check.Equal("the amounts tested exhaustively", unfailing |> List.map (fun c -> nameOf c, 11), unfailing |> List.map (fun c -> nameOf c, c.walked.Length))
-    check.Equal("searches that tested more than seven amounts", [], unfailing |> List.filter (fun c -> c.searched.points.Length > 7) |> List.map nameOf)
+    check.Equal("searches that tested more than that", [], unfailing |> List.filter (fun c -> c.searched.points.Length > most c) |> List.map nameOf)
 
 [<Fact>]
-let ``REQ-MC-12.6 REQ-MC-12.4 at a Requirement one correlation value's search never tested, all N validation Lives are run under that value and its validation shares are theirs`` () =
+let ``REQ-MC-12.6 REQ-MC-12.4 at a Requirement one correlation value's own search never tested, only the agreement, all N validation Lives are run under that value beside the agreement's and its validation shares are theirs`` () =
     let check = Check()
-    let result, stub = gapAtRequirement.Value
-    let s = searchOf AvailableSearch result
-    check.Equal("the Requirement", reachable 1000000.0, s.requirement)
-    check.True("the second value's search tested the Requirement", not (s |> pointAmounts |> List.last |> List.contains 1000000.0))
-    let lived = validationLives AvailableSearch oneCandidate.secondCorrelation stub |> List.filter (fun r -> testedAmount r = 1000000.0) |> List.map _.n |> List.sort
-    check.Equal("the validation Lives run there under the second value", [ 1..1000 ], lived)
+    let s, stub = checkGap check
+    let lived = validationLives AvailableSearch oneCandidate.secondCorrelation stub |> List.filter (fun r -> testedAmount r = 1000000.0) |> List.map _.n
+    // The agreement's Lives 1 to 900, no bankrupt Life among them; then the measurement's, all 1,000.
+    check.Equal("the validation Lives run there under the second value", [ 1..900 ] @ [ 1..1000 ], lived)
     // Its last 37 are bankrupt and the rest Stress-free.
     let measured = s.measurement.Value.byCorrelation |> List.find (fun m -> m.measuredCorrelation = oneCandidate.secondCorrelation)
     check.Equal("the counts", (37, 963), (measured.validation.bankrupt.count, measured.validation.stressFree.count))
@@ -1016,3 +1041,14 @@ let ``REQ-MC-14.7 a stored Run of a model version before the halving search is g
     let shown (version: ModelVersion.ModelVersion) =
         (reportedWith [] (fun r -> { r with stored = { r.stored with run = { r.stored.run with modelVersion = version } } }) |> Report.parameters)[item]
     check.Equal("3.0, 3.1", [ "not used: this Run tested every amount"; "2" ], [ shown { major = 3; minor = 0 }; shown { major = 3; minor = 1 } ])
+
+[<Fact>]
+let ``REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having tested whether both correlations pass at its Requirements, and Runs of 3.0 and 3.2 are not`` () =
+    let check = Check()
+    let textOf (minor: int) =
+        reportedWith [] (fun r -> { r with stored = { r.stored with run = { r.stored.run with modelVersion = { major = 3; minor = minor } } } }) |> Report.textOf
+    let untested = "this Run did not test whether the one that found the smaller amount also passes at the larger, so the Requirement may not hold under both."
+    check.Equal("said by 3.0, 3.1, 3.2", [ false; true; false ], [ 0; 1; 2 ] |> List.map (fun minor -> (textOf minor).Contains untested))
+    // A 3.2 Run says that they agreed; neither earlier version does.
+    let agreed = "until both have passed at the Requirement."
+    check.Equal("agreement, said by 3.0, 3.1, 3.2", [ false; false; true ], [ 0; 1; 2 ] |> List.map (fun minor -> (textOf minor).Contains agreed))
