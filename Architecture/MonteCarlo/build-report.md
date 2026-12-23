@@ -1327,3 +1327,144 @@ changes"), so it was not done. Recommended as the next speed step.
 - The bench for §13.4 and §13.5 was a throwaway console project outside the repository, and its logs are not in the repo.
 - A Run can only be resumed or rerun by the code version that started it, as before. A Run started before this build
   cannot be continued on it, so the next Run starts fresh.
+
+---
+
+## 14. Seventh build: the correlations agree, and every thread works (branch `montecarlo-build-7`)
+
+Branch `montecarlo-build-7`, made from `montecarlo-build-6`. `main` was not touched. Everything below is on the invented
+exemplar; no household facts were used. The process was the original brief's: tests named from the spec before the Src
+was read (`names/f7-names.md`), each seen to fail (`names/f7-seen-to-fail.md`, `f7-seen-to-fail-stored.md`), every
+spec edit logged in `spec-edits.md` under "Seventh build".
+
+**In short.** Every reachable Requirement has now passed under both correlations, and a Run keeps 3.8 of 4 threads busy
+where the sixth build's searches kept 2.0. On 4 cores the same searches took 1.6 times less time, with every tested amount
+and count identical. On the exemplar the agreement had two amounts to test out of 24 Requirements, and raised none.
+The model version is 3.2. No escalation trigger was hit, and there are no new questions.
+
+### 14.1 Every spec edit
+
+All are in `Specs/Behavioral/MonteCarlo.md`. The first commit on the branch is Dan's own edit of the rules (R-3, R-4). These fill
+in what it left open; none changes what the test tells the household.
+
+| # | Where | What changed | Why |
+|---|---|---|---|
+| F7-1 | REQ-MC-12.4, *Agreement* | Available and Total agree separately. A resumed search confirms its new amount in full before the other correlation tests it. A correlation that passes at the other's amount tests nothing above it. The test is made even with a confirmation count of zero. | The text did not say. Each follows from "one more confirmation" and "every Requirement has passed under both". |
+| F7-2 | REQ-MC-13.6 | Every candidate has one agreement unit under each set, also where it has nothing to test. | Units are counted before any runs. |
+| F7-3 | REQ-MC-13.7 | Until the agreement is stored, `progress` gives the larger of the two amounts; after it, the agreed one. The agreement is its own kind of unit for the hours left. | The requirement had no place for the agreement. |
+| F7-4 | REQ-MC-13.8 | The agreement runs as soon as both correlations' units are stored, and the measurements straight after it. | The order still put the measurements directly after the searches. |
+| F7-5 | REQ-MC-13.9, *The Life named* | The order one thread takes the Lives in, for searches, replays and measurements. | "The Life one thread would have named" needs that order. |
+| F7-6 | REQ-MC-14.1 | "How the Requirement was found" includes the agreement. | The report explains the method. |
+
+### 14.2 What was built
+
+- **Agreement.** The correlation that found the smaller amount tests the larger. If it fails, its search resumes above
+  that failure, and the two take turns until one amount has passed under both. It is stored as its own unit, so a Run can
+  stop and resume on either side of it. F6-8's flag, its report wording and its tests are gone.
+- **Lives in parallel.** The Lives at one tested amount, the replays at it, a measurement's Lives and the Projection Lives all
+  run across the configured threads. Which amounts are tested, and in what order, did not change.
+- **Decisions in order.** Outcomes are read in ascending Life number, and the amount is decided where one thread would
+  decide it. Lives simulated past that point are thrown away whole: no count, no stored row, no unsettled plan, no error.
+- **No migration.** The results schema did not change.
+- **Runs stored before this build.** `progress` does not wait for agreements they never had, and a 3.1 Run's report says its two
+  searches were not made to agree and where to see whether a Requirement misses.
+
+### 14.3 Model version: 3.2
+
+The minor part was bumped, from 3.1. The rule (REQ-MC-13.3) bumps the major part when what a Life does changes. A Life
+does exactly what it did; only which amounts get Lives changed. The `LifeExactness` hash is unchanged. A Requirement the
+agreement raises will still be compared with an older 3.x Run's as like with like, which follows from that rule.
+
+### 14.4 How often the agreement raised a Requirement
+
+One whole Run: three candidates (2031-07, 2032-07, 2033-07), the Vanguard set and its three sensitivities, both correlations,
+N = 1,000, default bands, Total ceiling $3.75 M, Available ceiling $3.25 M.
+
+| | Requirements |
+|---|---|
+| In the Run | 24 |
+| The two correlations found different amounts | 22 |
+| The larger was already among the amounts the other had tested and passed | 20 |
+| The agreement had to test it | 2 |
+| **Raised by the agreement** | **0** |
+
+Both tested amounts passed. The two agreements cost 1,927 Lives, 0.4% of the Run. The positive correlation (0.3) never found the
+smaller amount, and the gaps were one to three $50,000 steps, which the two confirmations usually cover. The tests cover the raising
+itself, with chosen outcomes. This is one invented household, so it does not show the agreement will never raise one of Dan's.
+
+### 14.5 Wall time and cores busy, before and after
+
+The machine had **4 cores, not 8**, so all of this is on 4 threads with nothing else running. Cores busy is processor time divided by
+wall time. Both builds ran the same 14 units: every search and measurement of the deciding set, and two scheduled Social
+Security searches.
+
+| Same units, same Lives | Sixth build | Seventh build |
+|---|---|---|
+| Searches (8 units, 118,053 Lives) | 1,233 s, **2.0 cores** | 783 s, **3.8 cores** |
+| Measurements (6 units, 24,012 Lives) | 141 s, 3.7 cores | 160 s, 3.7 cores |
+| **All 14 units** | **1,374 s, 2.2 cores** | **943 s, 3.8 cores** |
+| Tested amounts, verdicts and counts | | identical at every amount |
+
+- The searches took 1.6 times less time, and the 14 units together 1.5 times less.
+- The gain is below the 1.9 times that the busy cores suggest, because each Life took about 20% more processor time with
+  four running than with two. Some of that is probably the machine that day: the measurements, which already ran four at
+  a time, also took 13% longer.
+- The seventh build's whole Run took 2,757 s with **3.8 of 4 cores busy** throughout. The sixth build's whole Run of the same
+  candidates is given in §13.5 as 6,069 s, but it ran on another day and more slowly per Life, so the two should not be
+  divided.
+- **Eight threads were not measured.** The sixth build could use only two threads in a search, so an 8-core machine has more to gain than
+  this one, but how much depends on how its memory keeps up. The next real Run will show it.
+
+### 14.6 The batch size and its waste
+
+**The batch is one Life.** A free thread takes the next Life not yet taken, until the amount is decided. Larger batches would only add
+waste, because a Life takes milliseconds and handing one out costs almost nothing.
+
+- **Waste is at most about one Life for each other thread, at each decision:** three on 4 threads, seven on 8.
+- **Measured:** 890 of the whole Run's 462,345 Retirement Lives were thrown away, **0.2%**. Measurements waste none, as they
+  need every Life.
+- **What still idles.** Threads wait briefly at the end of each amount, at its few replays, and between a measurement's Lives
+  and its replays. That is most of the missing 0.2 of a core.
+
+### 14.7 `estimate` against a measured Run
+
+| Whole Run, 4 threads | Lives | Wall time |
+|---|---|---|
+| `estimate`, made before the Run | 440,888 | 2,616 s |
+| Measured | 469,455 | 2,757 s |
+| Difference | 6% under | **5% under** |
+
+`estimate` itself took 219 s. It now includes the agreement of the candidate it samples. Where that candidate has nothing
+to agree on, as here, it counts the agreement as nothing, so a Run with many agreements would take a little longer than it says.
+
+### 14.8 Independent reviews
+
+- **Names.** A separate reviewer graded 39 names: 17 scored 90 or more. The other 22 were reworded or split, and the uncovered clauses
+  it found were named, all before the Src was written.
+- **Code.** A separate reviewer found no fault in any simulated or stored result. It raised two medium findings, both about
+  Runs stored by older versions (`progress` waiting for agreements they never had, and an untrue sentence in a 3.1 Run's
+  report), and four small ones. All are settled: fixed, or stated in this section.
+
+### 14.9 Tests and checks
+
+| Gate | Result |
+|---|---|
+| Build | 0 warnings, 0 errors |
+| Isolated | 1,963 / 1,963 |
+| Integrated | 1,961 / 1,961 |
+| `Checks/run-all.sh` | 15 pass; traceability skipped (off `main`) |
+
+- **New tests:** 48, in `Agreement.fs` (24), `Threads.fs` (14) and `AgreementStored.fs` (10), plus one on a 3.1 Run's report.
+- **Seen to fail:** every new or changed assertion. Sixteen deliberate faults were also put into the code. One survived at first; a
+  test was strengthened, and all sixteen are now caught.
+- **No timing luck.** The tests that need Lives to overlap hold them until the others have arrived. The agreement and thread
+  tests passed ten times in a row.
+- **Existing tests renegotiated,** each listed with its reason in the two seen-to-fail files: names that said a correlation "never tested" a
+  Requirement now say its own search did not; the F6-8 flag's test was removed; the tests that count units expect
+  the agreements (33 units, not 27); the stub tests that count requested Lives run on one thread.
+
+### 14.10 Housekeeping
+
+- The bench was a throwaway console project outside the repository, and its logs are not in the repo.
+- As before, a Run can only be resumed or rerun by the code version that started it, so a Run started on the sixth build
+  cannot be continued on this one.

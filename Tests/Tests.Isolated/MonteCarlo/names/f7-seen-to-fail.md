@@ -111,8 +111,9 @@ Two things the first round of mutants showed:
 | `MoneySearch` the F6-8 flag's test (removed with the Src) | Removed | A Requirement now passes under both values, so the flag is gone from the spec |
 | `UnitOrder` `a candidate's measurement unit runs immediately after the later of its two…` (retired with the Src) | Replaced by Agreement's `REQ-MC-13.6 REQ-MC-13.8 a candidate's agreement unit runs immediately after the later of its two correlation values'…` | The agreement now runs between them |
 
-New beside them: `MoneySearch` `REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having tested
-whether both correlations pass at its Requirements, and Runs of 3.0 and 3.2 are not`.
+New beside them: `MoneySearch` `REQ-MC-14.1 REQ-MC-12.4 a stored Run of model version 3.1 is reported as not having made
+its two correlations' searches agree, and Runs of 3.0 and 3.2 are not` (reworded after the code review: a 3.1 Run's
+measurement did run every validation Life at the Requirement; seen to fail again with the version test at 3.0).
 
 Setup only, no assertion changed: `FiTestStubs.runOn` runs on one thread, not two. The stub's log of requested Lives is
 read by several tests as the Lives an amount was given (`REQ-MC-9.2` failed on it), and on two threads it also holds

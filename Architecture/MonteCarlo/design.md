@@ -61,7 +61,8 @@ known pass, then confirms the least pass on the configured number of amounts abo
 confirmation resumes it above the failure (REQ-MC-12.4, *The search*). Only tested amounts exist in
 the results. "Failing above a passing one" means above *any* lower tested amount that passed. A
 point may be decided before all N Lives are simulated when the counts already fix the answer
-(§11.4); that saves time without changing any answer. The listing is made per correlation value.
+(§11.4); that saves time without changing any answer. The listing is made per correlation value. The two
+values' searches then agree (seventh build, §11.3), so every reachable Requirement has passed under both.
 
 **I-2. The Requirement's shares are measured on fully simulated points. (a)** A point decided
 early has no complete shares. At each Requirement the validation set (both correlations) and the
@@ -870,12 +871,20 @@ raises the model version's major number (the Futures change).
 
 ## 6. Parallelism and determinism (REQ-MC-6.3, 6.4)
 
-- **Unit of parallel work:** a task — one (scope, candidate, search kind) search of the grid, its
-  replays included — plus the measurement and check tasks of §11. Units run one at a time
-  (REQ-MC-13.6), so a candidate unit has at most two tasks (its two searches) and keeps at most two
-  threads busy; a measurement unit has four; Projection Lives use every thread. Within a task, Lives run one after another in
-  ascending n; the task owns its `LifeState` and scratch plan state, reset whole before each Life
-  (§3.4). Projection Lives run in parallel over n, each writing its own slots of the snapshot block.
+- **Unit of parallel work: one Life** (seventh build; before it a whole search, which kept at most two
+  threads busy). Units run one at a time (REQ-MC-13.6). Within a unit its searches or measurements run
+  at once, and within each the Lives at one tested amount, the replays at it, and a measurement's Lives run in
+  parallel; so do the Projection Lives, each writing its own slots of the snapshot block. Which amounts are
+  tested, and in what order, is as on one thread: the next amount waits for this one's decision.
+- **One pool for the nested loops.** Every parallel loop of a unit runs on one scheduler limited to the
+  configured threads (`Context.scheduler`), so two searches at once never put more Lives in progress than
+  `--threads` allows, and a search that finishes gives its threads to the other.
+- **Taken in order, read in order.** A free thread takes the lowest Life not yet taken at that amount (a batch
+  of one). Its outcome goes in slot n, and the slots are read in ascending n until the counts decide
+  (`decideInOrder`). Reading stops there and no further Life is started; the ones still in progress are
+  discarded. Each thread owns its `LifeState` and scratch plan state, reset whole before each Life (§3.4).
+- **A discarded Life leaves nothing.** Its counts, unsettled plans and any error are kept only when its slot is
+  read, so none reaches a tally, the store, the report or the Run's failure (REQ-MC-13.9).
 - **Nothing written during simulation is shared between Lives** (AR-5). Shared data is immutable:
   run tables, Future arrays and Future-derived tables, and snapshots once written. A search's
   replay verdicts and points belong to its own task. No locks, no caches, no lazily built shared values, no static mutable state
@@ -883,7 +892,7 @@ raises the model version's major number (the Futures change).
 - **Results are written to preallocated slots** indexed by (task, grid point) or n. All reductions
   (counts, shares, percentiles, sums) run afterwards, single-threaded, in index order, so
   floating-point sums are the same on any number of threads.
-- **Early termination** (§11.4) depends only on the counts of Lives 1..k in a fixed order, so a
+- **Early termination** (§11.4) depends only on the counts of Lives 1..k read in a fixed order, so a
   point's pass/fail, and even how many Lives it evaluated, are the same however tasks are scheduled.
 - **Errors** (AR-15). A Life returns `Result<RetirementOutcome, MonteCarloError>`; no exception
   crosses the parallel loop (an unexpected exception inside a task is caught at the task boundary
@@ -896,7 +905,8 @@ raises the model version's major number (the Futures change).
   name the same Life, whatever the threads did. Within a candidate unit the index is (search, the
   amount's place in the search, replay before Monte Carlo, n): which amounts a search comes to depends
   on its earlier ones, so a search stops at its first failing Life and is ordered whole before or
-  after the other (sixth build).
+  after the other (sixth build). In an agreement unit the same index holds. In a measurement unit it is
+  (validation before test, n, search).
 - **Degree of parallelism and order are parameters.** `FiTest.run` takes `parallelism: int`
   (default the processor count; `--threads`) and `taskOrder: TaskOrder` (`LongestFirst` or
   `Shuffled seed`), so a test compares a Run's results bit for bit across 1 thread, n threads and a
@@ -905,7 +915,7 @@ raises the model version's major number (the Futures change).
   rules set, Assumption Set) with **both** correlation values, validation and test sets. Its
   Futures, Projection Lives and snapshots stay in memory until every measurement
   that needs them is done (§11.2), then are dropped. Groups run one after another; within a group,
-  tasks are queued to `Parallel.ForEach` in `taskOrder`. Peak memory ≈ 2–3.5 GB (I-6).
+  Projection Lives and a unit's searches are queued in `taskOrder`. Peak memory ≈ 2–3.5 GB (I-6).
 
 ---
 
@@ -1259,7 +1269,9 @@ result is x_N, and N = 1 gives x₁ for every p (AR-20). Tests pin p = 0, p = 1 
    Available search pairs (g, L*); Total search pairs g × (A*, L*)/(A* + L*) (I-4).
 6. **Search under both correlations** (§11.3): each scope's least passing amount Lᶜ and
    failing-above-passing list.
-7. **Requirement** = max(L^c₁, L^c₂); unreachable when either is none (REQ-MC-12.4).
+7. **Agreement and Requirement** (§11.3): starting from max(L^c₁, L^c₂), the amount both values have passed;
+   unreachable when either is none (REQ-MC-12.4). A unit of its own, stored between the second value's
+   candidate unit and the measurements.
 8. **Measure** each Requirement in full on the validation and test sets under both correlations
    (all still resident); replays at the Requirement simulated on for the records; test failures by
    the two-standard-error rule (REQ-MC-12.6).
@@ -1306,6 +1318,14 @@ GridSearch.bisect, over grid indices 0..top:
         if any fails: lo ← the greatest that failed; hi ← top
     until none failed
     L ← hi
+GridSearch.agree, for one Requirement, over both values' verdicts:
+    if either found none: unreachable, nothing tested
+    repeat
+        L ← the larger of the two found
+        for the value c that found the smaller: v ← its verdict at L, testing L only if c never did
+            passes: c's amount is now L
+            fails: resume c's bisect with lo ← L, hi ← top; its amount is what that finds, always above L
+    until the two amounts are equal
 failingAbovePassing ← { g tested, failed : some tested g′ < g passed }
 ```
 
@@ -1384,8 +1404,9 @@ Requirement ($3.75 M).** Simultaneous multithreading, if the desktop has it, may
 The `estimate` command (a Run route, `MonteCarloRoutes.estimate`) runs the deciding set's Projection
 Lives and the middle candidate's own units (both correlation values' searches and measurements; a later
 candidate's where the middle one is unreachable) as a Run would, on the Run's thread count, and multiplies their wall time by the number of groups,
-candidates and variants (sixth build). Until then it timed one thread and divided by the processor
-count, but a candidate unit keeps at most two threads busy (§6): on eight threads it came out about
+candidates and variants (sixth build). The sample includes the candidate's agreement (seventh build), which
+is nothing where its two values already agree, so a Run whose other candidates need one takes a little longer. Until then it timed one thread and divided by the processor
+count, but a candidate unit then kept at most two threads busy: on eight threads it came out about
 four times too low. It assumes the sampled candidate is typical, and leaves out the last unit.
 
 §12.2, §12.3 and §12.4 describe the walk over every amount; `build-report.md` §13 has the measured cost now.
@@ -1438,7 +1459,10 @@ assemblies are included.
   without `.git`), `run` and `rerun` fail with `MonteCarloError.CodeVersionUnknown` before
   anything is written, because such a Run could never be reproduced by version.
 - `rerun` refuses under a different code version and names the one to check out (§9.4, AR-12).
-- The model version stays 1.0 through the build (build lead, 2026-12-19, slice 14 fix AR-3): it is the first
+- By build: 2.0 the estimate plan method, 3.0 the fourth build's rules, 3.1 the bisecting search, 3.2 the agreement
+  (minor: only which amounts get Lives changed; the `LifeExactness` hash is unchanged). `ModelVersion.correlationsAgree`
+  tells `progress` and the report whether a stored Run's searches agreed.
+- The model version stayed 1.0 through the build (build lead, 2026-12-19, slice 14 fix AR-3): it is the first
   release and nothing earlier was stored, so no Run compares across a change made before it, such as the
   unsettled-plan fallback (spec-edits CV-1).
 - Results are compared only within a major model version; the report prints both numbers.
@@ -1466,9 +1490,9 @@ plain invented inputs. Names are indicative; the implementing agent may refine t
 | §10 buckets | `Buckets.targets`; `Buckets.arrange`; `Buckets.refill`; `Buckets.assetClassToReduce`; `ForcedEquitySale.check` |
 | §1 Funded Ratio | `FundedRatio.annuityVectors`; `FundedRatio.compute` |
 | §11 outcomes | the `Life.runRetirement` record; `YearsShort.compute` |
-| §12 the test | `PassRule.decide` (counts, early decision); `Grid.amounts` (ceiling always included); `GridSearch.bisect gridSize confirmationCount test` → the tested indices and the one found; `GridSearch.ofDecisions` reads the least amount and the failures above a pass from tested points; `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.qualifies`, `Replay.window` and `Replay.passes` (the configured window, ended at the Horizon); `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
+| §12 the test | `PassRule.decide` (counts, early decision); `Grid.amounts` (ceiling always included); `GridSearch.bisect gridSize confirmationCount test` → the tested indices and the one found; `GridSearch.agree` → the index both values passed; `GridSearch.ofDecisions` reads the least amount and the failures above a pass from tested points; `Requirement.combine` (larger of two, unreachable); `PercentileLife.rank`; `ProjectedSplit.compute`; `Replay.qualifies`, `Replay.window` and `Replay.passes` (the configured window, ended at the Horizon); `HouseholdPath.crossings`; `PositionCheck.compute`; `TestShare.failing` (two standard errors) |
 | §12 orchestration | `FiTest.run inputs lifeRunner parallelism taskOrder`: the orchestration takes the Life functions (`ILifeRunner`, §3.11) as an argument, so tests drive it with a stub whose outcomes are chosen per (n, candidate, amount) and N small; a stub that fails chosen Lives shows the lowest-indexed failure is named whatever the order (AR-15) |
-| §6 determinism (REQ-MC-6.4) | `FiTest.run` with the real `ILifeRunner` on the exemplar at small N: identical results at parallelism 1, at n, and under `Shuffled` orders (AR-14) |
+| §6 determinism (REQ-MC-6.4) | `FiTest.run` with the real `ILifeRunner` on the exemplar at small N: identical results at parallelism 1, at n, and under `Shuffled` orders (AR-14); `Threads.fs` holds eight Lives at a rendezvous to show they run at once |
 | §13 | `ModelVersion.current`, `GeneratorIdentity`; the results store's round trip (integrated); `run` then `rerun` stores identical results (form 5, REQ-MC-13.4, AR-14); `rerun` under a different code version refuses, naming it |
 | §14 | `Percentile.inclusive` (p = 0, p = 1, interior); `MonteCarloReportWriter.write` on a stored-Run value |
 
